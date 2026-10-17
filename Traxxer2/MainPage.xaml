@@ -4,8 +4,56 @@
              xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
              x:Class="Traxxer2.MainPage">
 
-    <mapsui:MapControl x:Name="mapControl"
-                       HorizontalOptions="Fill"
-                       VerticalOptions="Fill" />
+    <Grid RowDefinitions="*,Auto">
+
+        <mapsui:MapControl x:Name="mapControl"
+                           Grid.Row="0"
+                           HorizontalOptions="Fill"
+                           VerticalOptions="Fill" />
+
+        <VerticalStackLayout Grid.Row="1"
+                             Padding="20,12,20,20"
+                             Spacing="12"
+                             BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}">
+
+            <Grid ColumnDefinitions="*,*">
+                <VerticalStackLayout Grid.Column="0" HorizontalOptions="Center">
+                    <Label Text="Time"
+                           FontSize="14"
+                           HorizontalTextAlignment="Center"
+                           TextColor="Gray" />
+                    <Label x:Name="timeLabel"
+                           Text="00:00:00"
+                           FontSize="32"
+                           FontAttributes="Bold"
+                           HorizontalTextAlignment="Center" />
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Grid.Column="1" HorizontalOptions="Center">
+                    <Label Text="Distance"
+                           FontSize="14"
+                           HorizontalTextAlignment="Center"
+                           TextColor="Gray" />
+                    <Label x:Name="distanceLabel"
+                           Text="0.00 mi"
+                           FontSize="32"
+                           FontAttributes="Bold"
+                           HorizontalTextAlignment="Center" />
+                </VerticalStackLayout>
+            </Grid>
+
+            <Button x:Name="startStopButton"
+                    Text="Start"
+                    FontSize="20"
+                    FontAttributes="Bold"
+                    TextColor="White"
+                    BackgroundColor="#2E7D32"
+                    CornerRadius="28"
+                    HeightRequest="56"
+                    IsEnabled="False"
+                    Clicked="OnStartStopClicked" />
+        </VerticalStackLayout>
+
+    </Grid>
 
 </ContentPage>
