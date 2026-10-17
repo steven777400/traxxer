@@ -20,6 +20,9 @@ namespace Traxxer2
         const double MinMovementMeters = 3;
         const double MetersPerMile = 1609.344;
         const double MinMovementMiles = MinMovementMeters / MetersPerMile;
+        static readonly TimeSpan ConfirmedLocationTimeout = TimeSpan.FromSeconds(20);
+        static readonly TimeSpan ConfirmedLocationAttemptTimeout = TimeSpan.FromSeconds(5);
+        static readonly TimeSpan ConfirmedLocationRetryDelay = TimeSpan.FromMilliseconds(500);
 
         static readonly Color StartButtonColor = Color.FromArgb("#2E7D32");
         static readonly Color StopButtonColor = Colors.Firebrick;
@@ -33,6 +36,7 @@ namespace Traxxer2
         MyLocationLayer? _myLocationLayer;
         bool _isLocationInitialized;
         bool _isTracking;
+        MPoint? _currentPoint;
         double _totalMiles;
         Location? _lastAcceptedLocation;
         IDispatcherTimer? _uiTimer;
@@ -86,13 +90,16 @@ namespace Traxxer2
                 var center = ToMapPoint(location);
 
                 _myLocationLayer = new MyLocationLayer(mapControl.Map);
+                _myLocationLayer.IsCentered = false;
                 mapControl.Map.Layers.Add(_myLocationLayer);
                 _myLocationLayer.UpdateMyLocation(center, false);
 
                 mapControl.Map.Navigator.CenterOnAndZoomTo(center, InitialMapResolution);
 
+                _currentPoint = center;
                 _isLocationInitialized = true;
                 startStopButton.IsEnabled = true;
+                recenterButton.IsEnabled = true;
             }
             catch (FeatureNotSupportedException)
             {
@@ -116,10 +123,66 @@ namespace Traxxer2
             return location ?? await Geolocation.Default.GetLastKnownLocationAsync();
         }
 
+        static async Task<Location?> GetConfirmedLocationAsync()
+        {
+            var deadline = DateTime.UtcNow + ConfirmedLocationTimeout;
+
+            while (DateTime.UtcNow < deadline)
+            {
+                var location = await Geolocation.Default.GetLocationAsync(
+                    new GeolocationRequest(GeolocationAccuracy.Best, ConfirmedLocationAttemptTimeout));
+
+                if (location is not null && (location.Accuracy is not { } accuracy || accuracy <= MaxAccuracyMeters))
+                    return location;
+
+                await Task.Delay(ConfirmedLocationRetryDelay);
+            }
+
+            return null;
+        }
+
         static MPoint ToMapPoint(Location location)
         {
             var (x, y) = SphericalMercator.FromLonLat(location.Longitude, location.Latitude);
             return new MPoint(x, y);
+        }
+
+        void CenterMapOn(MPoint point) => mapControl.Map.Navigator.CenterOn(point);
+
+        async void OnRecenterClicked(object? sender, EventArgs e)
+        {
+            recenterButton.IsEnabled = false;
+            try
+            {
+                if (_isTracking && _currentPoint is { } trackedPoint)
+                {
+                    CenterMapOn(trackedPoint);
+                    return;
+                }
+
+                var location = await GetCurrentLocationAsync();
+                if (location is null)
+                    return;
+
+                var point = ToMapPoint(location);
+                _currentPoint = point;
+                _myLocationLayer?.UpdateMyLocation(point, false);
+                CenterMapOn(point);
+            }
+            catch (Exception ex) when (ex is FeatureNotSupportedException or FeatureNotEnabledException or PermissionException)
+            {
+                var message = ex switch
+                {
+                    FeatureNotSupportedException => "This device does not support location services.",
+                    FeatureNotEnabledException => "Turn on location services and try again.",
+                    _ => "Location permission is required to find your position.",
+                };
+                await DisplayAlertAsync("Location unavailable", message, "OK");
+            }
+            finally
+            {
+                recenterButton.IsEnabled = true;
+            }
         }
 
         void ResetTrack()
@@ -169,6 +232,21 @@ namespace Traxxer2
 
         async Task StartTrackingAsync()
         {
+            startStopButton.Text = "Locating...";
+
+            var startLocation = await GetConfirmedLocationAsync();
+            if (startLocation is null)
+            {
+                startStopButton.Text = "Start";
+                await DisplayAlertAsync("Waiting for GPS", "An accurate location could not be confirmed. Move to an open area and try again.", "OK");
+                return;
+            }
+
+            var startPoint = ToMapPoint(startLocation);
+            _currentPoint = startPoint;
+            _myLocationLayer?.UpdateMyLocation(startPoint, false);
+            CenterMapOn(startPoint);
+
             ResetTrack();
             _totalMiles = 0;
             _lastAcceptedLocation = null;
@@ -184,12 +262,16 @@ namespace Traxxer2
             {
                 Geolocation.Default.LocationChanged -= OnLocationChanged;
                 Geolocation.Default.ListeningFailed -= OnListeningFailed;
+                startStopButton.Text = "Start";
                 await DisplayAlertAsync("Tracking failed", "Location updates could not be started.", "OK");
                 return;
             }
 
             _isTracking = true;
             DeviceDisplay.Current.KeepScreenOn = true;
+
+            _lastAcceptedLocation = startLocation;
+            _routePoints.Add(startPoint);
 
             _stopwatch.Start();
             _uiTimer ??= CreateUiTimer();
@@ -228,8 +310,8 @@ namespace Traxxer2
                 return;
 
             var point = ToMapPoint(location);
+            _currentPoint = point;
             _myLocationLayer?.UpdateMyLocation(point, false);
-            mapControl.Map.Navigator.CenterOn(point);
 
             if (_lastAcceptedLocation is null)
             {

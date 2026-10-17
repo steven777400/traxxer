@@ -11,6 +11,25 @@
                            HorizontalOptions="Fill"
                            VerticalOptions="Fill" />
 
+        <ImageButton x:Name="recenterButton"
+                     Grid.Row="0"
+                     Source="my_location"
+                     HorizontalOptions="End"
+                     VerticalOptions="End"
+                     Margin="16"
+                     WidthRequest="48"
+                     HeightRequest="48"
+                     Padding="12"
+                     CornerRadius="24"
+                     BackgroundColor="White"
+                     IsEnabled="False"
+                     SemanticProperties.Description="Center map on my location"
+                     Clicked="OnRecenterClicked">
+            <ImageButton.Shadow>
+                <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
+            </ImageButton.Shadow>
+        </ImageButton>
+
         <VerticalStackLayout Grid.Row="1"
                              Padding="20,12,20,20"
                              Spacing="12"
