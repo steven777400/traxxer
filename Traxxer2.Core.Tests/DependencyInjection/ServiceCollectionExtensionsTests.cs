@@ -1,0 +1,167 @@
+using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using Traxxer2.Core.Abstractions;
+using Traxxer2.Core.DependencyInjection;
+using Traxxer2.Core.Tests.Fakes;
+using Traxxer2.Core.Tracking;
+using Traxxer2.Core.Tracking.Filters;
+using Traxxer2.Core.ViewModels;
+
+namespace Traxxer2.Core.Tests.DependencyInjection;
+
+[TestClass]
+public class ServiceCollectionExtensionsTests
+{
+    /// <summary>Stands in for the platform adapters the host application registers.</summary>
+    static ServiceCollection CreateServicesWithPlatformFakes()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<ILocationService>(new FakeLocationService());
+        services.AddSingleton(Substitute.For<IPermissionService>());
+        services.AddSingleton(Substitute.For<IDialogService>());
+        services.AddSingleton(Substitute.For<IMapService>());
+        services.AddSingleton(Substitute.For<IScreenWakeService>());
+        services.AddSingleton<IUiTicker>(new FakeUiTicker());
+        return services;
+    }
+
+    static ServiceProvider BuildProvider(ServiceCollection services) =>
+        services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+
+    [TestMethod]
+    public void AddTraxxerCore_WithPlatformServices_ResolvesTheViewModel()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.IsNotNull(provider.GetRequiredService<MainViewModel>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_ResolvesTrackingServiceAsASingleton()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        var tracking = provider.GetRequiredService<ITrackingService>();
+        Assert.IsInstanceOfType<TrackingService>(tracking);
+        Assert.AreSame(tracking, provider.GetRequiredService<ITrackingService>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_ViewModelIsASingleton()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreSame(provider.GetRequiredService<MainViewModel>(), provider.GetRequiredService<MainViewModel>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_RegistersTheStandardFiltersInOrder()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        var filters = provider.GetServices<ILocationFilter>().ToArray();
+        Assert.HasCount(2, filters);
+        Assert.IsInstanceOfType<AccuracyFilter>(filters[0]);
+        Assert.IsInstanceOfType<MinMovementFilter>(filters[1]);
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_WithoutOptions_UsesDefaultTrackingOptions()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        var options = provider.GetRequiredService<TrackingOptions>();
+        Assert.AreEqual(new TrackingOptions(), options);
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_WithOptions_UsesTheSuppliedInstance()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        var custom = new TrackingOptions { MaxAccuracyMeters = 10, MinMovementMeters = 1 };
+        services.AddTraxxerCore(custom);
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreSame(custom, provider.GetRequiredService<TrackingOptions>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_UsesTheSystemClockByDefault()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreSame(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_DoesNotOverrideAnExistingTimeProvider()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        var fake = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        services.AddSingleton<TimeProvider>(fake);
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreSame(fake, provider.GetRequiredService<TimeProvider>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_CalledTwice_DoesNotDuplicateFilters()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.HasCount(2, provider.GetServices<ILocationFilter>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_AdditionalFilters_RunAfterTheStandardOnes()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+        services.AddSingleton<ILocationFilter>(Substitute.For<ILocationFilter>());
+
+        using var provider = BuildProvider(services);
+
+        var filters = provider.GetServices<ILocationFilter>().ToArray();
+        Assert.HasCount(3, filters);
+        Assert.IsInstanceOfType<AccuracyFilter>(filters[0]);
+        Assert.IsInstanceOfType<MinMovementFilter>(filters[1]);
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_NullServices_Throws() =>
+        Assert.Throws<ArgumentNullException>(() => ServiceCollectionExtensions.AddTraxxerCore(null!));
+
+    [TestMethod]
+    public void AddTraxxerCore_WithoutPlatformServices_FailsValidationOnBuild()
+    {
+        var services = new ServiceCollection();
+        services.AddTraxxerCore();
+
+        Assert.Throws<AggregateException>(() => BuildProvider(services));
+    }
+}

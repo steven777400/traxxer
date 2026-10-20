@@ -1,0 +1,158 @@
+using Microsoft.Maui.Devices.Sensors;
+using Traxxer2.Core.Abstractions;
+using Traxxer2.Core.Tracking.Filters;
+
+namespace Traxxer2.Core.Tracking;
+
+public sealed class TrackingService : ITrackingService
+{
+    readonly ILocationService _locationService;
+    readonly IScreenWakeService _screenWake;
+    readonly LocationFilterPipeline _filters;
+    readonly TrackingOptions _options;
+    readonly TimeProvider _timeProvider;
+
+    public TrackingService(
+        ILocationService locationService,
+        IScreenWakeService screenWake,
+        LocationFilterPipeline filters,
+        TrackingOptions options,
+        TimeProvider timeProvider)
+    {
+        _locationService = locationService;
+        _screenWake = screenWake;
+        _filters = filters;
+        _options = options;
+        _timeProvider = timeProvider;
+
+        Session = CreateSession();
+    }
+
+    public TrackingState State { get; private set; }
+
+    public TrackingSession Session { get; private set; }
+
+    public event EventHandler? StateChanged;
+    public event EventHandler<Location>? StartLocationConfirmed;
+    public event EventHandler<Location>? PositionUpdated;
+    public event EventHandler? TrackUpdated;
+    public event EventHandler<GeolocationError>? ListeningFailed;
+    public event EventHandler<WalkSummary>? WalkFinished;
+
+    public async Task<Location?> GetCurrentLocationAsync(CancellationToken cancellationToken = default)
+    {
+        var location = await _locationService.GetLocationAsync(_options.CurrentLocationTimeout, cancellationToken);
+        return location ?? await _locationService.GetLastKnownLocationAsync();
+    }
+
+    public async Task<StartResult> StartAsync(CancellationToken cancellationToken = default)
+    {
+        if (State != TrackingState.Idle)
+            throw new InvalidOperationException($"Cannot start while {State}.");
+
+        SetState(TrackingState.Locating);
+
+        var started = false;
+        try
+        {
+            var startLocation = await GetConfirmedLocationAsync(cancellationToken);
+            if (startLocation is null)
+                return StartResult.LocationNotConfirmed;
+
+            StartLocationConfirmed?.Invoke(this, startLocation);
+
+            Session = CreateSession();
+            TrackUpdated?.Invoke(this, EventArgs.Empty);
+
+            _locationService.LocationChanged += OnLocationChanged;
+            _locationService.ListeningFailed += OnListeningFailed;
+
+            if (!await _locationService.StartListeningAsync(_options.ListeningInterval))
+                return StartResult.ListeningFailedToStart;
+
+            Session.Start(startLocation);
+            _screenWake.KeepScreenOn = true;
+
+            started = true;
+            SetState(TrackingState.Tracking);
+            return StartResult.Started;
+        }
+        finally
+        {
+            if (!started)
+                Teardown();
+        }
+    }
+
+    public void Stop()
+    {
+        var summary = Session.IsActive ? Session.Stop() : null;
+
+        Teardown();
+
+        if (summary is not null)
+            WalkFinished?.Invoke(this, summary);
+    }
+
+    void Teardown()
+    {
+        _locationService.LocationChanged -= OnLocationChanged;
+        _locationService.ListeningFailed -= OnListeningFailed;
+
+        if (_locationService.IsListening)
+            _locationService.StopListening();
+
+        _screenWake.KeepScreenOn = false;
+        SetState(TrackingState.Idle);
+    }
+
+    TrackingSession CreateSession() => new(_filters, _timeProvider);
+
+    void SetState(TrackingState state)
+    {
+        if (State == state)
+            return;
+
+        State = state;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    async Task<Location?> GetConfirmedLocationAsync(CancellationToken cancellationToken)
+    {
+        var startedAt = _timeProvider.GetTimestamp();
+
+        while (_timeProvider.GetElapsedTime(startedAt) < _options.ConfirmedLocationTimeout)
+        {
+            var location = await _locationService.GetLocationAsync(
+                _options.ConfirmedLocationAttemptTimeout, cancellationToken);
+
+            if (location is not null && (location.Accuracy is not { } accuracy || accuracy <= _options.MaxAccuracyMeters))
+                return location;
+
+            await Task.Delay(_options.ConfirmedLocationRetryDelay, _timeProvider, cancellationToken);
+        }
+
+        return null;
+    }
+
+    void OnLocationChanged(object? sender, Location location)
+    {
+        var decision = Session.Process(location);
+        if (decision == LocationDecision.Reject)
+            return;
+
+        PositionUpdated?.Invoke(this, location);
+
+        if (decision == LocationDecision.AddToTrack)
+            TrackUpdated?.Invoke(this, EventArgs.Empty);
+    }
+
+    void OnListeningFailed(object? sender, GeolocationError error)
+    {
+        if (State != TrackingState.Tracking)
+            return;
+
+        Stop();
+        ListeningFailed?.Invoke(this, error);
+    }
+}

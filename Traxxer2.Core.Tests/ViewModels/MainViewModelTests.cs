@@ -1,0 +1,588 @@
+using Microsoft.Extensions.Time.Testing;
+using Microsoft.Maui.ApplicationModel;
+using Microsoft.Maui.Devices.Sensors;
+using NSubstitute;
+using Traxxer2.Core.Abstractions;
+using Traxxer2.Core.Formatting;
+using Traxxer2.Core.Messaging;
+using Traxxer2.Core.Tests.Fakes;
+using Traxxer2.Core.Tests.TestData;
+using Traxxer2.Core.Tracking;
+using Traxxer2.Core.Tracking.Filters;
+using Traxxer2.Core.ViewModels;
+
+namespace Traxxer2.Core.Tests.ViewModels;
+
+[TestClass]
+public class MainViewModelTests
+{
+    readonly FakeTimeProvider _time = new(new DateTimeOffset(2025, 1, 15, 8, 30, 0, TimeSpan.Zero));
+    readonly TrackingOptions _options = new();
+    readonly TrackingSession _session;
+    readonly FakeTrackingService _tracking;
+    readonly FakeUiTicker _ticker = new();
+    readonly IPermissionService _permissions = Substitute.For<IPermissionService>();
+    readonly IDialogService _dialogs = Substitute.For<IDialogService>();
+    readonly IMapService _map = Substitute.For<IMapService>();
+    readonly MainViewModel _vm;
+
+    readonly Location _home = LocationBuilder.At(40.0, -75.0, accuracy: 5);
+
+    public MainViewModelTests()
+    {
+        var pipeline = new LocationFilterPipeline([new AccuracyFilter(_options), new MinMovementFilter(_options)]);
+        _session = new TrackingSession(pipeline, _time);
+        _tracking = new FakeTrackingService(_session) { CurrentLocation = _home };
+
+        _permissions.RequestLocationWhenInUseAsync().Returns(true);
+
+        _vm = CreateViewModel();
+    }
+
+    MainViewModel CreateViewModel() => new(_tracking, _permissions, _dialogs, _map, _ticker);
+
+    async Task InitializeAsync()
+    {
+        await _vm.InitializeAsync();
+        Assert.IsTrue(_vm.IsInitialized);
+        _map.ClearReceivedCalls();
+        _dialogs.ClearReceivedCalls();
+    }
+
+    void VerifyAlert(UserMessage message) =>
+        _ = _dialogs.Received(1).ShowAlertAsync(message.Title, message.Body, "OK");
+
+    void VerifyNoAlert() =>
+        _ = _dialogs.DidNotReceiveWithAnyArgs().ShowAlertAsync(default!, default!, default!);
+
+    /// <summary>Starts a session and raises the state change the real service would raise.</summary>
+    void BeginWalk(Location? start = null)
+    {
+        _session.Start(start ?? _home);
+        _tracking.RaiseStateChanged(TrackingState.Tracking);
+    }
+
+    // ---------------------------------------------------------------- Construction
+
+    [TestMethod]
+    public void Constructor_StartsIdleWithZeroedStats()
+    {
+        Assert.AreEqual(TrackingState.Idle, _vm.State);
+        Assert.IsFalse(_vm.IsTracking);
+        Assert.IsFalse(_vm.IsInitialized);
+        Assert.AreEqual("Start", _vm.StartStopText);
+        Assert.AreEqual("00:00:00", _vm.ElapsedText);
+        Assert.AreEqual(DistanceFormatter.Format(0), _vm.DistanceText);
+    }
+
+    [TestMethod]
+    public void Constructor_AdoptsTheTrackingServiceState()
+    {
+        _tracking.State = TrackingState.Tracking;
+
+        using var vm = CreateViewModel();
+
+        Assert.AreEqual(TrackingState.Tracking, vm.State);
+        Assert.IsTrue(vm.IsTracking);
+        Assert.AreEqual("Stop", vm.StartStopText);
+    }
+
+    [TestMethod]
+    public void Constructor_CommandsAreDisabledUntilInitialized()
+    {
+        Assert.IsFalse(_vm.StartStopCommand.CanExecute(null));
+        Assert.IsFalse(_vm.RecenterCommand.CanExecute(null));
+    }
+
+    // ---------------------------------------------------------------- InitializeAsync
+
+    [TestMethod]
+    public async Task InitializeAsync_Success_ShowsAndCentersOnTheCurrentLocation()
+    {
+        await _vm.InitializeAsync();
+
+        Assert.IsTrue(_vm.IsInitialized);
+        _map.Received(1).ShowMyLocation(_home);
+        _map.Received(1).CenterAndZoomTo(_home);
+        VerifyNoAlert();
+    }
+
+    [TestMethod]
+    public async Task InitializeAsync_Success_EnablesCommandsAndRaisesCanExecuteChanged()
+    {
+        var startStopChanged = 0;
+        var recenterChanged = 0;
+        _vm.StartStopCommand.CanExecuteChanged += (_, _) => startStopChanged++;
+        _vm.RecenterCommand.CanExecuteChanged += (_, _) => recenterChanged++;
+
+        await _vm.InitializeAsync();
+
+        Assert.IsTrue(_vm.StartStopCommand.CanExecute(null));
+        Assert.IsTrue(_vm.RecenterCommand.CanExecute(null));
+        Assert.IsGreaterThan(0, startStopChanged);
+        Assert.IsGreaterThan(0, recenterChanged);
+    }
+
+    [TestMethod]
+    public async Task InitializeAsync_PermissionDenied_ShowsAlertAndStaysUninitialized()
+    {
+        _permissions.RequestLocationWhenInUseAsync().Returns(false);
+
+        await _vm.InitializeAsync();
+
+        Assert.IsFalse(_vm.IsInitialized);
+        Assert.AreEqual(0, _tracking.GetCurrentLocationCalls);
+        VerifyAlert(LocationErrorMessages.PermissionRequired);
+        _map.DidNotReceiveWithAnyArgs().ShowMyLocation(default!);
+        Assert.IsFalse(_vm.StartStopCommand.CanExecute(null));
+    }
+
+    [TestMethod]
+    public async Task InitializeAsync_NoLocationAvailable_ShowsAlertAndStaysUninitialized()
+    {
+        _tracking.CurrentLocation = null;
+
+        await _vm.InitializeAsync();
+
+        Assert.IsFalse(_vm.IsInitialized);
+        VerifyAlert(LocationErrorMessages.LocationNotDetermined);
+        _map.DidNotReceiveWithAnyArgs().ShowMyLocation(default!);
+        _map.DidNotReceiveWithAnyArgs().CenterAndZoomTo(default!);
+    }
+
+    [TestMethod]
+    [DataRow(typeof(FeatureNotSupportedException))]
+    [DataRow(typeof(FeatureNotEnabledException))]
+    [DataRow(typeof(PermissionException))]
+    public async Task InitializeAsync_LocationException_ShowsInitializeMessage(Type exceptionType)
+    {
+        var exception = (Exception)Activator.CreateInstance(exceptionType, "boom")!;
+        _tracking.GetCurrentLocationException = exception;
+
+        await _vm.InitializeAsync();
+
+        Assert.IsFalse(_vm.IsInitialized);
+        VerifyAlert(LocationErrorMessages.ForException(exception, LocationOperation.Initialize));
+    }
+
+    [TestMethod]
+    public async Task InitializeAsync_AfterAFailure_RetriesOnTheNextCall()
+    {
+        _permissions.RequestLocationWhenInUseAsync().Returns(false, true);
+
+        await _vm.InitializeAsync();
+        Assert.IsFalse(_vm.IsInitialized);
+
+        await _vm.InitializeAsync();
+
+        Assert.IsTrue(_vm.IsInitialized);
+        _map.Received(1).CenterAndZoomTo(_home);
+    }
+
+    [TestMethod]
+    public async Task InitializeAsync_AlreadyInitialized_DoesNothing()
+    {
+        await InitializeAsync();
+        _permissions.ClearReceivedCalls();
+        _tracking.CurrentLocation = LocationBuilder.At(41.0, -74.0);
+
+        await _vm.InitializeAsync();
+
+        _ = _permissions.DidNotReceive().RequestLocationWhenInUseAsync();
+        Assert.AreEqual(1, _tracking.GetCurrentLocationCalls);
+        _map.DidNotReceiveWithAnyArgs().ShowMyLocation(default!);
+    }
+
+    [TestMethod]
+    public async Task InitializeAsync_WhileAnotherCallIsInFlight_IsIgnored()
+    {
+        var permission = new TaskCompletionSource<bool>();
+        _permissions.RequestLocationWhenInUseAsync().Returns(permission.Task);
+
+        var first = _vm.InitializeAsync();
+        await _vm.InitializeAsync();
+
+        _ = _permissions.Received(1).RequestLocationWhenInUseAsync();
+
+        permission.SetResult(true);
+        await first;
+
+        Assert.IsTrue(_vm.IsInitialized);
+        _map.Received(1).CenterAndZoomTo(_home);
+    }
+
+    [TestMethod]
+    public async Task InitializeAsync_UnexpectedException_PropagatesAndAllowsRetry()
+    {
+        _tracking.GetCurrentLocationException = new InvalidOperationException("bug");
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _vm.InitializeAsync());
+
+        Assert.IsFalse(_vm.IsInitialized);
+        VerifyNoAlert();
+
+        _tracking.GetCurrentLocationException = null;
+        await _vm.InitializeAsync();
+
+        Assert.IsTrue(_vm.IsInitialized);
+    }
+
+    // ---------------------------------------------------------------- StartStopCommand
+
+    [TestMethod]
+    public async Task StartStop_WhenIdle_StartsTracking()
+    {
+        await InitializeAsync();
+
+        await _vm.StartStopCommand.ExecuteAsync(null);
+
+        Assert.AreEqual(1, _tracking.StartCalls);
+        Assert.AreEqual(0, _tracking.StopCalls);
+        VerifyNoAlert();
+    }
+
+    [TestMethod]
+    public async Task StartStop_LocationNotConfirmed_ShowsGpsAlert()
+    {
+        await InitializeAsync();
+        _tracking.NextStartResult = StartResult.LocationNotConfirmed;
+
+        await _vm.StartStopCommand.ExecuteAsync(null);
+
+        VerifyAlert(LocationErrorMessages.GpsNotConfirmed);
+        Assert.AreEqual(0, _tracking.StopCalls);
+    }
+
+    [TestMethod]
+    public async Task StartStop_ListeningFailedToStart_ShowsUpdatesAlert()
+    {
+        await InitializeAsync();
+        _tracking.NextStartResult = StartResult.ListeningFailedToStart;
+
+        await _vm.StartStopCommand.ExecuteAsync(null);
+
+        VerifyAlert(LocationErrorMessages.UpdatesNotStarted);
+        Assert.AreEqual(0, _tracking.StopCalls);
+    }
+
+    [TestMethod]
+    public async Task StartStop_WhenTracking_StopsInsteadOfStarting()
+    {
+        await InitializeAsync();
+        BeginWalk();
+
+        await _vm.StartStopCommand.ExecuteAsync(null);
+
+        Assert.AreEqual(1, _tracking.StopCalls);
+        Assert.AreEqual(0, _tracking.StartCalls);
+        VerifyNoAlert();
+    }
+
+    [TestMethod]
+    [DataRow(typeof(FeatureNotSupportedException))]
+    [DataRow(typeof(FeatureNotEnabledException))]
+    [DataRow(typeof(PermissionException))]
+    public async Task StartStop_LocationException_StopsAndShowsTrackMessage(Type exceptionType)
+    {
+        await InitializeAsync();
+        var exception = (Exception)Activator.CreateInstance(exceptionType, "boom")!;
+        _tracking.StartException = exception;
+
+        await _vm.StartStopCommand.ExecuteAsync(null);
+
+        Assert.AreEqual(1, _tracking.StopCalls);
+        VerifyAlert(LocationErrorMessages.ForException(exception, LocationOperation.Track));
+    }
+
+    [TestMethod]
+    public async Task StartStop_UnexpectedException_Propagates()
+    {
+        await InitializeAsync();
+        _tracking.StartException = new InvalidOperationException("bug");
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _vm.StartStopCommand.ExecuteAsync(null));
+
+        VerifyNoAlert();
+    }
+
+    // ---------------------------------------------------------------- RecenterCommand
+
+    [TestMethod]
+    public async Task Recenter_WhenIdle_FetchesAndCentersOnTheFreshLocation()
+    {
+        await InitializeAsync();
+        var moved = LocationBuilder.At(41.0, -74.0);
+        _tracking.CurrentLocation = moved;
+
+        await _vm.RecenterCommand.ExecuteAsync(null);
+
+        Assert.AreEqual(2, _tracking.GetCurrentLocationCalls);
+        _map.Received(1).ShowMyLocation(moved);
+        _map.Received(1).CenterOn(moved);
+        _map.DidNotReceiveWithAnyArgs().CenterAndZoomTo(default!);
+    }
+
+    [TestMethod]
+    public async Task Recenter_WhenIdleAndNoLocation_DoesNothing()
+    {
+        await InitializeAsync();
+        _tracking.CurrentLocation = null;
+
+        await _vm.RecenterCommand.ExecuteAsync(null);
+
+        _map.DidNotReceiveWithAnyArgs().ShowMyLocation(default!);
+        _map.DidNotReceiveWithAnyArgs().CenterOn(default!);
+        VerifyNoAlert();
+    }
+
+    [TestMethod]
+    public async Task Recenter_WhileTracking_CentersOnTheLastKnownPositionWithoutANewLookup()
+    {
+        await InitializeAsync();
+        BeginWalk();
+        var latest = _home.MetersNorthOf(20, accuracy: 5);
+        _tracking.RaisePositionUpdated(latest);
+        _map.ClearReceivedCalls();
+
+        await _vm.RecenterCommand.ExecuteAsync(null);
+
+        Assert.AreEqual(1, _tracking.GetCurrentLocationCalls);
+        _map.Received(1).CenterOn(latest);
+        _map.DidNotReceiveWithAnyArgs().ShowMyLocation(default!);
+    }
+
+    [TestMethod]
+    [DataRow(typeof(FeatureNotSupportedException))]
+    [DataRow(typeof(FeatureNotEnabledException))]
+    [DataRow(typeof(PermissionException))]
+    public async Task Recenter_LocationException_ShowsRecenterMessage(Type exceptionType)
+    {
+        await InitializeAsync();
+        var exception = (Exception)Activator.CreateInstance(exceptionType, "boom")!;
+        _tracking.GetCurrentLocationException = exception;
+
+        await _vm.RecenterCommand.ExecuteAsync(null);
+
+        VerifyAlert(LocationErrorMessages.ForException(exception, LocationOperation.Recenter));
+        _map.DidNotReceiveWithAnyArgs().CenterOn(default!);
+    }
+
+    // ---------------------------------------------------------------- State changes
+
+    [TestMethod]
+    public void StateChanged_ToLocating_ShowsLocatingAndKeepsTickerStopped()
+    {
+        _tracking.RaiseStateChanged(TrackingState.Locating);
+
+        Assert.AreEqual(TrackingState.Locating, _vm.State);
+        Assert.AreEqual("Locating...", _vm.StartStopText);
+        Assert.IsFalse(_vm.IsTracking);
+        Assert.IsFalse(_ticker.IsRunning);
+    }
+
+    [TestMethod]
+    public void StateChanged_ToTracking_ShowsStopAndStartsTheTickerEverySecond()
+    {
+        _tracking.RaiseStateChanged(TrackingState.Tracking);
+
+        Assert.AreEqual(TrackingState.Tracking, _vm.State);
+        Assert.AreEqual("Stop", _vm.StartStopText);
+        Assert.IsTrue(_vm.IsTracking);
+        Assert.IsTrue(_ticker.IsRunning);
+        Assert.AreEqual(TimeSpan.FromSeconds(1), _ticker.Interval);
+    }
+
+    [TestMethod]
+    public void StateChanged_BackToIdle_ShowsStartAndStopsTheTicker()
+    {
+        BeginWalk();
+
+        _session.Stop();
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        Assert.AreEqual("Start", _vm.StartStopText);
+        Assert.IsFalse(_vm.IsTracking);
+        Assert.IsFalse(_ticker.IsRunning);
+    }
+
+    [TestMethod]
+    public void StateChanged_RaisesPropertyChangedForDerivedProperties()
+    {
+        var changed = new List<string?>();
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _tracking.RaiseStateChanged(TrackingState.Tracking);
+
+        CollectionAssert.Contains(changed, nameof(MainViewModel.State));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.StartStopText));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.IsTracking));
+    }
+
+    [TestMethod]
+    public void StateChanged_ToIdleAfterAWalk_KeepsTheFinalStatsVisible()
+    {
+        BeginWalk();
+        _session.Process(_home.MetersNorthOf(DistanceFormatter.MetersPerMile, accuracy: 5));
+        _time.Advance(TimeSpan.FromMinutes(20));
+
+        _session.Stop();
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        Assert.AreEqual("00:20:00", _vm.ElapsedText);
+        Assert.AreEqual(DistanceFormatter.Format(_session.TotalMeters), _vm.DistanceText);
+        Assert.AreNotEqual(DistanceFormatter.Format(0), _vm.DistanceText);
+    }
+
+    // ---------------------------------------------------------------- Service events
+
+    [TestMethod]
+    public void StartLocationConfirmed_ShowsAndCentersOnTheLocation()
+    {
+        var fix = LocationBuilder.At(40.5, -75.5);
+
+        _tracking.RaiseStartLocationConfirmed(fix);
+
+        _map.Received(1).ShowMyLocation(fix);
+        _map.Received(1).CenterOn(fix);
+    }
+
+    [TestMethod]
+    public void PositionUpdated_MovesTheMarkerWithoutRecentering()
+    {
+        var fix = LocationBuilder.At(40.5, -75.5);
+
+        _tracking.RaisePositionUpdated(fix);
+
+        _map.Received(1).ShowMyLocation(fix);
+        _map.DidNotReceiveWithAnyArgs().CenterOn(default!);
+        _map.DidNotReceiveWithAnyArgs().CenterAndZoomTo(default!);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_WithASinglePoint_ClearsTheTrack()
+    {
+        _session.Start(_home);
+
+        _tracking.RaiseTrackUpdated();
+
+        _map.Received(1).ClearTrack();
+        _map.DidNotReceiveWithAnyArgs().SetTrack(default!);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_WithTwoOrMorePoints_DrawsTheTrackAndUpdatesDistance()
+    {
+        _session.Start(_home);
+        _session.Process(_home.MetersNorthOf(DistanceFormatter.MetersPerMile, accuracy: 5));
+
+        _tracking.RaiseTrackUpdated();
+
+        _map.Received(1).SetTrack(_session.Points);
+        _map.DidNotReceive().ClearTrack();
+        Assert.AreEqual(DistanceFormatter.Format(_session.TotalMeters), _vm.DistanceText);
+        Assert.AreNotEqual(DistanceFormatter.Format(0), _vm.DistanceText);
+    }
+
+    [TestMethod]
+    public void ListeningFailed_ShowsTrackingStoppedAlert()
+    {
+        _tracking.RaiseListeningFailed(GeolocationError.PositionUnavailable);
+
+        VerifyAlert(LocationErrorMessages.TrackingStopped(GeolocationError.PositionUnavailable));
+    }
+
+    // ---------------------------------------------------------------- Ticker
+
+    [TestMethod]
+    public void Tick_WhileTracking_RefreshesElapsedTime()
+    {
+        BeginWalk();
+        Assert.AreEqual("00:00:00", _vm.ElapsedText);
+
+        _time.Advance(TimeSpan.FromSeconds(75));
+        _ticker.RaiseTick();
+
+        Assert.AreEqual("00:01:15", _vm.ElapsedText);
+    }
+
+    [TestMethod]
+    public void Tick_AfterTrackingEnds_NoLongerRefreshes()
+    {
+        BeginWalk();
+        _time.Advance(TimeSpan.FromSeconds(10));
+        _session.Stop();
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        _time.Advance(TimeSpan.FromSeconds(30));
+        _ticker.RaiseTick();
+
+        Assert.AreEqual("00:00:10", _vm.ElapsedText);
+    }
+
+    // ---------------------------------------------------------------- OnUnloaded
+
+    [TestMethod]
+    public void OnUnloaded_WhileTracking_StopsTheWalk()
+    {
+        _tracking.State = TrackingState.Tracking;
+
+        _vm.OnUnloaded();
+
+        Assert.AreEqual(1, _tracking.StopCalls);
+    }
+
+    [TestMethod]
+    [DataRow(TrackingState.Idle)]
+    [DataRow(TrackingState.Locating)]
+    public void OnUnloaded_WhenNotTracking_DoesNotStop(TrackingState state)
+    {
+        _tracking.State = state;
+
+        _vm.OnUnloaded();
+
+        Assert.AreEqual(0, _tracking.StopCalls);
+    }
+
+    // ---------------------------------------------------------------- Dispose
+
+    [TestMethod]
+    public void Dispose_UnsubscribesFromTheTrackingService()
+    {
+        Assert.IsTrue(_tracking.HasSubscribers);
+
+        _vm.Dispose();
+
+        Assert.IsFalse(_tracking.HasSubscribers);
+    }
+
+    [TestMethod]
+    public void Dispose_StopsTheTickerAndIgnoresLaterEvents()
+    {
+        BeginWalk();
+
+        _vm.Dispose();
+        _map.ClearReceivedCalls();
+        _time.Advance(TimeSpan.FromSeconds(30));
+        _ticker.Start(TimeSpan.FromSeconds(1));
+        _ticker.RaiseTick();
+        _tracking.RaisePositionUpdated(LocationBuilder.At(41.0, -74.0));
+        _tracking.RaiseStartLocationConfirmed(LocationBuilder.At(41.0, -74.0));
+        _tracking.RaiseTrackUpdated();
+        _tracking.RaiseListeningFailed(GeolocationError.PositionUnavailable);
+
+        Assert.AreEqual("00:00:00", _vm.ElapsedText);
+        Assert.IsEmpty(_map.ReceivedCalls());
+        VerifyNoAlert();
+    }
+
+    [TestMethod]
+    public void Dispose_StopsARunningTicker()
+    {
+        BeginWalk();
+        Assert.IsTrue(_ticker.IsRunning);
+
+        _vm.Dispose();
+
+        Assert.IsFalse(_ticker.IsRunning);
+    }
+}

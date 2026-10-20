@@ -2,7 +2,9 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
-             x:Class="Traxxer2.MainPage">
+             xmlns:vm="clr-namespace:Traxxer2.Core.ViewModels;assembly=Traxxer2.Core"
+             x:Class="Traxxer2.MainPage"
+             x:DataType="vm:MainViewModel">
 
     <Grid RowDefinitions="*,Auto">
 
@@ -11,8 +13,7 @@
                            HorizontalOptions="Fill"
                            VerticalOptions="Fill" />
 
-        <ImageButton x:Name="recenterButton"
-                     Grid.Row="0"
+        <ImageButton Grid.Row="0"
                      Source="my_location"
                      HorizontalOptions="End"
                      VerticalOptions="End"
@@ -22,9 +23,8 @@
                      Padding="12"
                      CornerRadius="24"
                      BackgroundColor="White"
-                     IsEnabled="False"
-                     SemanticProperties.Description="Center map on my location"
-                     Clicked="OnRecenterClicked">
+                     Command="{Binding RecenterCommand}"
+                     SemanticProperties.Description="Center map on my location">
             <ImageButton.Shadow>
                 <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
             </ImageButton.Shadow>
@@ -41,8 +41,7 @@
                            FontSize="14"
                            HorizontalTextAlignment="Center"
                            TextColor="Gray" />
-                    <Label x:Name="timeLabel"
-                           Text="00:00:00"
+                    <Label Text="{Binding ElapsedText}"
                            FontSize="32"
                            FontAttributes="Bold"
                            HorizontalTextAlignment="Center" />
@@ -53,24 +52,29 @@
                            FontSize="14"
                            HorizontalTextAlignment="Center"
                            TextColor="Gray" />
-                    <Label x:Name="distanceLabel"
-                           Text="0.00 mi"
+                    <Label Text="{Binding DistanceText}"
                            FontSize="32"
                            FontAttributes="Bold"
                            HorizontalTextAlignment="Center" />
                 </VerticalStackLayout>
             </Grid>
 
-            <Button x:Name="startStopButton"
-                    Text="Start"
+            <Button Text="{Binding StartStopText}"
                     FontSize="20"
                     FontAttributes="Bold"
                     TextColor="White"
                     BackgroundColor="#2E7D32"
                     CornerRadius="28"
                     HeightRequest="56"
-                    IsEnabled="False"
-                    Clicked="OnStartStopClicked" />
+                    Command="{Binding StartStopCommand}">
+                <Button.Triggers>
+                    <DataTrigger TargetType="Button"
+                                 Binding="{Binding IsTracking}"
+                                 Value="True">
+                        <Setter Property="BackgroundColor" Value="Firebrick" />
+                    </DataTrigger>
+                </Button.Triggers>
+            </Button>
         </VerticalStackLayout>
 
     </Grid>

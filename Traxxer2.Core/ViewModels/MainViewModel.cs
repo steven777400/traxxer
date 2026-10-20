@@ -1,0 +1,239 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Maui.Devices.Sensors;
+using Traxxer2.Core.Abstractions;
+using Traxxer2.Core.Formatting;
+using Traxxer2.Core.Messaging;
+using Traxxer2.Core.Tracking;
+
+namespace Traxxer2.Core.ViewModels;
+
+/// <summary>
+/// View model for the tracking page. Knows nothing about MAUI controls or Mapsui: it drives the map through
+/// <see cref="IMapService"/>, shows alerts through <see cref="IDialogService"/> and reads walk state from
+/// <see cref="ITrackingService"/>. Must be used from the UI thread.
+/// </summary>
+public sealed partial class MainViewModel : ObservableObject, IDisposable
+{
+    const DistanceUnit DisplayUnit = DistanceUnit.Miles;
+    static readonly TimeSpan StatsRefreshInterval = TimeSpan.FromSeconds(1);
+
+    readonly ITrackingService _tracking;
+    readonly IPermissionService _permissions;
+    readonly IDialogService _dialogs;
+    readonly IMapService _map;
+    readonly IUiTicker _ticker;
+
+    Location? _currentLocation;
+    bool _isInitializing;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartStopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RecenterCommand))]
+    bool _isInitialized;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StartStopText))]
+    [NotifyPropertyChangedFor(nameof(IsTracking))]
+    TrackingState _state;
+
+    [ObservableProperty]
+    string _elapsedText = DurationFormatter.Format(TimeSpan.Zero);
+
+    [ObservableProperty]
+    string _distanceText = DistanceFormatter.Format(0, DisplayUnit);
+
+    public MainViewModel(
+        ITrackingService tracking,
+        IPermissionService permissions,
+        IDialogService dialogs,
+        IMapService map,
+        IUiTicker ticker)
+    {
+        _tracking = tracking;
+        _permissions = permissions;
+        _dialogs = dialogs;
+        _map = map;
+        _ticker = ticker;
+
+        _state = tracking.State;
+
+        _tracking.StateChanged += OnStateChanged;
+        _tracking.StartLocationConfirmed += OnStartLocationConfirmed;
+        _tracking.PositionUpdated += OnPositionUpdated;
+        _tracking.TrackUpdated += OnTrackUpdated;
+        _tracking.ListeningFailed += OnListeningFailed;
+        _ticker.Tick += OnTick;
+    }
+
+    public bool IsTracking => State == TrackingState.Tracking;
+
+    public string StartStopText => State switch
+    {
+        TrackingState.Locating => "Locating...",
+        TrackingState.Tracking => "Stop",
+        _ => "Start",
+    };
+
+    /// <summary>
+    /// Requests permission and centers the map on the user. Safe to call repeatedly (e.g. every time the page
+    /// appears): it does nothing once initialization has succeeded, and retries if a previous attempt failed.
+    /// </summary>
+    public async Task InitializeAsync()
+    {
+        if (IsInitialized || _isInitializing)
+            return;
+
+        _isInitializing = true;
+        try
+        {
+            if (!await _permissions.RequestLocationWhenInUseAsync())
+            {
+                await ShowAsync(LocationErrorMessages.PermissionRequired);
+                return;
+            }
+
+            var location = await _tracking.GetCurrentLocationAsync();
+            if (location is null)
+            {
+                await ShowAsync(LocationErrorMessages.LocationNotDetermined);
+                return;
+            }
+
+            _currentLocation = location;
+            _map.ShowMyLocation(location);
+            _map.CenterAndZoomTo(location);
+
+            IsInitialized = true;
+        }
+        catch (Exception ex) when (LocationErrorMessages.IsLocationException(ex))
+        {
+            await ShowAsync(LocationErrorMessages.ForException(ex, LocationOperation.Initialize));
+        }
+        finally
+        {
+            _isInitializing = false;
+        }
+    }
+
+    /// <summary>Called when the page is unloaded. Ends an in-progress walk so location updates are released.</summary>
+    public void OnUnloaded()
+    {
+        if (_tracking.State == TrackingState.Tracking)
+            _tracking.Stop();
+    }
+
+    [RelayCommand(CanExecute = nameof(IsInitialized))]
+    async Task StartStopAsync()
+    {
+        try
+        {
+            if (_tracking.State == TrackingState.Tracking)
+            {
+                _tracking.Stop();
+                return;
+            }
+
+            switch (await _tracking.StartAsync())
+            {
+                case StartResult.LocationNotConfirmed:
+                    await ShowAsync(LocationErrorMessages.GpsNotConfirmed);
+                    break;
+                case StartResult.ListeningFailedToStart:
+                    await ShowAsync(LocationErrorMessages.UpdatesNotStarted);
+                    break;
+            }
+        }
+        catch (Exception ex) when (LocationErrorMessages.IsLocationException(ex))
+        {
+            _tracking.Stop();
+            await ShowAsync(LocationErrorMessages.ForException(ex, LocationOperation.Track));
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsInitialized))]
+    async Task RecenterAsync()
+    {
+        try
+        {
+            if (IsTracking && _currentLocation is { } trackedLocation)
+            {
+                _map.CenterOn(trackedLocation);
+                return;
+            }
+
+            var location = await _tracking.GetCurrentLocationAsync();
+            if (location is null)
+                return;
+
+            _currentLocation = location;
+            _map.ShowMyLocation(location);
+            _map.CenterOn(location);
+        }
+        catch (Exception ex) when (LocationErrorMessages.IsLocationException(ex))
+        {
+            await ShowAsync(LocationErrorMessages.ForException(ex, LocationOperation.Recenter));
+        }
+    }
+
+    void OnStateChanged(object? sender, EventArgs e)
+    {
+        State = _tracking.State;
+
+        if (State == TrackingState.Tracking)
+            _ticker.Start(StatsRefreshInterval);
+        else
+            _ticker.Stop();
+
+        RefreshStats();
+    }
+
+    void OnStartLocationConfirmed(object? sender, Location location)
+    {
+        _currentLocation = location;
+        _map.ShowMyLocation(location);
+        _map.CenterOn(location);
+    }
+
+    void OnPositionUpdated(object? sender, Location location)
+    {
+        _currentLocation = location;
+        _map.ShowMyLocation(location);
+    }
+
+    void OnTrackUpdated(object? sender, EventArgs e)
+    {
+        var points = _tracking.Session.Points;
+        if (points.Count < 2)
+            _map.ClearTrack();
+        else
+            _map.SetTrack(points);
+
+        RefreshStats();
+    }
+
+    async void OnListeningFailed(object? sender, GeolocationError error) =>
+        await ShowAsync(LocationErrorMessages.TrackingStopped(error));
+
+    void OnTick(object? sender, EventArgs e) => RefreshStats();
+
+    void RefreshStats()
+    {
+        var session = _tracking.Session;
+        ElapsedText = DurationFormatter.Format(session.Elapsed);
+        DistanceText = DistanceFormatter.Format(session.TotalMeters, DisplayUnit);
+    }
+
+    Task ShowAsync(UserMessage message) => _dialogs.ShowAlertAsync(message.Title, message.Body);
+
+    public void Dispose()
+    {
+        _tracking.StateChanged -= OnStateChanged;
+        _tracking.StartLocationConfirmed -= OnStartLocationConfirmed;
+        _tracking.PositionUpdated -= OnPositionUpdated;
+        _tracking.TrackUpdated -= OnTrackUpdated;
+        _tracking.ListeningFailed -= OnListeningFailed;
+        _ticker.Tick -= OnTick;
+        _ticker.Stop();
+    }
+}

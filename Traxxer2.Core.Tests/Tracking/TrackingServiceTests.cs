@@ -1,0 +1,442 @@
+using Microsoft.Extensions.Time.Testing;
+using Microsoft.Maui.ApplicationModel;
+using Microsoft.Maui.Devices.Sensors;
+using NSubstitute;
+using Traxxer2.Core.Abstractions;
+using Traxxer2.Core.Tests.Fakes;
+using Traxxer2.Core.Tests.TestData;
+using Traxxer2.Core.Tracking;
+using Traxxer2.Core.Tracking.Filters;
+
+namespace Traxxer2.Core.Tests.Tracking;
+
+[TestClass]
+public class TrackingServiceTests
+{
+    readonly FakeTimeProvider _time = new(new DateTimeOffset(2025, 1, 15, 8, 30, 0, TimeSpan.Zero));
+    readonly FakeLocationService _location = new();
+    readonly IScreenWakeService _screenWake = Substitute.For<IScreenWakeService>();
+    readonly TrackingOptions _options = new();
+    readonly TrackingService _service;
+
+    readonly List<string> _log = [];
+    readonly List<Location> _positions = [];
+    readonly List<WalkSummary> _finishedWalks = [];
+    readonly List<GeolocationError> _failures = [];
+    int _trackUpdates;
+
+    public TrackingServiceTests()
+    {
+        var pipeline = new LocationFilterPipeline([new AccuracyFilter(_options), new MinMovementFilter(_options)]);
+        _service = new TrackingService(_location, _screenWake, pipeline, _options, _time);
+
+        _service.StateChanged += (_, _) => _log.Add($"State:{_service.State}");
+        _service.StartLocationConfirmed += (_, _) => _log.Add("StartLocationConfirmed");
+        _service.TrackUpdated += (_, _) =>
+        {
+            _trackUpdates++;
+            _log.Add("TrackUpdated");
+        };
+        _service.PositionUpdated += (_, location) => _positions.Add(location);
+        _service.WalkFinished += (_, summary) => _finishedWalks.Add(summary);
+        _service.ListeningFailed += (_, error) => _failures.Add(error);
+    }
+
+    static Location AccurateFix(double? accuracy = 5) => LocationBuilder.At(accuracy: accuracy);
+
+    Task<T> AdvanceUntilCompleteAsync<T>(Task<T> task) =>
+        _time.AdvanceUntilCompleteAsync(task, _options.ConfirmedLocationRetryDelay);
+
+    async Task<Location> StartTrackingAsync(Location? startFix = null)
+    {
+        var fix = startFix ?? AccurateFix();
+        _location.EnqueueLocations(fix);
+
+        var result = await _service.StartAsync();
+
+        Assert.AreEqual(StartResult.Started, result);
+        return fix;
+    }
+
+    // ---------------------------------------------------------------- StartAsync: success
+
+    [TestMethod]
+    public async Task StartAsync_AccurateFirstFix_StartsTracking()
+    {
+        var fix = await StartTrackingAsync();
+
+        Assert.AreEqual(TrackingState.Tracking, _service.State);
+        Assert.IsTrue(_service.Session.IsActive);
+        Assert.HasCount(1, _service.Session.Points);
+        Assert.AreSame(fix, _service.Session.Points[0]);
+        Assert.IsTrue(_location.IsListening);
+        Assert.AreEqual(_options.ListeningInterval, _location.RequestedListeningInterval);
+        Assert.IsTrue(_screenWake.KeepScreenOn);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_Success_RaisesEventsInOrder()
+    {
+        await StartTrackingAsync();
+
+        CollectionAssert.AreEqual(
+            new[] { "State:Locating", "StartLocationConfirmed", "TrackUpdated", "State:Tracking" },
+            _log);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_Success_RaisesStartLocationConfirmedWithTheFix()
+    {
+        Location? confirmed = null;
+        _service.StartLocationConfirmed += (_, location) => confirmed = location;
+
+        var fix = await StartTrackingAsync();
+
+        Assert.AreSame(fix, confirmed);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_FixWithoutAccuracy_IsAccepted()
+    {
+        await StartTrackingAsync(AccurateFix(accuracy: null));
+
+        Assert.AreEqual(TrackingState.Tracking, _service.State);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_RequestsFixesWithAttemptTimeout()
+    {
+        await StartTrackingAsync();
+
+        Assert.HasCount(1, _location.RequestedTimeouts);
+        Assert.AreEqual(_options.ConfirmedLocationAttemptTimeout, _location.RequestedTimeouts[0]);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_AfterPreviousWalk_StartsFreshSession()
+    {
+        var start = await StartTrackingAsync();
+        _location.RaiseLocation(start.MetersNorthOf(50, accuracy: 5));
+        _service.Stop();
+        var previousSession = _service.Session;
+
+        await StartTrackingAsync();
+
+        Assert.AreNotSame(previousSession, _service.Session);
+        Assert.AreEqual(0, _service.Session.TotalMeters);
+        Assert.HasCount(1, _service.Session.Points);
+    }
+
+    // ---------------------------------------------------------------- StartAsync: confirming the start fix
+
+    [TestMethod]
+    public async Task StartAsync_InaccurateFixThenAccurateFix_RetriesAndSucceeds()
+    {
+        var poor = AccurateFix(accuracy: 80);
+        var good = AccurateFix(accuracy: 10);
+        _location.EnqueueLocations(poor, good);
+
+        var result = await AdvanceUntilCompleteAsync(_service.StartAsync());
+
+        Assert.AreEqual(StartResult.Started, result);
+        Assert.AreSame(good, _service.Session.Points[0]);
+        Assert.HasCount(2, _location.RequestedTimeouts);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_NullFixThenAccurateFix_RetriesAndSucceeds()
+    {
+        var good = AccurateFix();
+        _location.EnqueueLocations(null, good);
+
+        var result = await AdvanceUntilCompleteAsync(_service.StartAsync());
+
+        Assert.AreEqual(StartResult.Started, result);
+        Assert.AreSame(good, _service.Session.Points[0]);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_NoFixWithinTimeout_ReturnsLocationNotConfirmed()
+    {
+        _location.DefaultLocation = null;
+
+        var result = await AdvanceUntilCompleteAsync(_service.StartAsync());
+
+        Assert.AreEqual(StartResult.LocationNotConfirmed, result);
+        AssertReturnedToIdle();
+        CollectionAssert.AreEqual(new[] { "State:Locating", "State:Idle" }, _log);
+        Assert.AreEqual(0, _location.StartListeningCalls);
+        Assert.IsGreaterThan(1, _location.RequestedTimeouts.Count);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_OnlyInaccurateFixes_ReturnsLocationNotConfirmed()
+    {
+        _location.DefaultLocation = AccurateFix(accuracy: _options.MaxAccuracyMeters + 1);
+
+        var result = await AdvanceUntilCompleteAsync(_service.StartAsync());
+
+        Assert.AreEqual(StartResult.LocationNotConfirmed, result);
+        AssertReturnedToIdle();
+        Assert.AreEqual(0, _location.StartListeningCalls);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_AccuracyExactlyAtLimit_IsAccepted()
+    {
+        await StartTrackingAsync(AccurateFix(accuracy: _options.MaxAccuracyMeters));
+
+        Assert.AreEqual(TrackingState.Tracking, _service.State);
+    }
+
+    // ---------------------------------------------------------------- StartAsync: failures
+
+    [TestMethod]
+    public async Task StartAsync_ListeningCannotStart_ReturnsListeningFailedToStartAndCleansUp()
+    {
+        _location.StartListeningResult = false;
+        _location.EnqueueLocations(AccurateFix());
+
+        var result = await _service.StartAsync();
+
+        Assert.AreEqual(StartResult.ListeningFailedToStart, result);
+        AssertReturnedToIdle();
+        Assert.IsFalse(_service.Session.IsActive);
+        Assert.IsEmpty(_finishedWalks);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_LocationLookupThrows_PropagatesAndReturnsToIdle()
+    {
+        _location.GetLocationException = new FeatureNotEnabledException("off");
+
+        await Assert.ThrowsAsync<FeatureNotEnabledException>(() => _service.StartAsync());
+
+        AssertReturnedToIdle();
+    }
+
+    [TestMethod]
+    public async Task StartAsync_StartListeningThrows_PropagatesUnsubscribesAndReturnsToIdle()
+    {
+        _location.StartListeningException = new PermissionException("denied");
+        _location.EnqueueLocations(AccurateFix());
+
+        await Assert.ThrowsAsync<PermissionException>(() => _service.StartAsync());
+
+        AssertReturnedToIdle();
+    }
+
+    [TestMethod]
+    public async Task StartAsync_Cancelled_ThrowsAndReturnsToIdle()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => _service.StartAsync(cts.Token));
+
+        AssertReturnedToIdle();
+    }
+
+    [TestMethod]
+    public async Task StartAsync_WhenAlreadyTracking_Throws()
+    {
+        await StartTrackingAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.StartAsync());
+
+        Assert.AreEqual(TrackingState.Tracking, _service.State);
+    }
+
+    // ---------------------------------------------------------------- Location updates while tracking
+
+    [TestMethod]
+    public async Task LocationChanged_FixBeyondMinMovement_UpdatesPositionAndTrack()
+    {
+        var start = await StartTrackingAsync();
+        _positions.Clear();
+        _trackUpdates = 0;
+        var next = start.MetersNorthOf(20, accuracy: 5);
+
+        _location.RaiseLocation(next);
+
+        CollectionAssert.AreEqual(new[] { next }, _positions);
+        Assert.AreEqual(1, _trackUpdates);
+        Assert.HasCount(2, _service.Session.Points);
+        Assert.AreEqual(20, _service.Session.TotalMeters, 0.1);
+    }
+
+    [TestMethod]
+    public async Task LocationChanged_FixBelowMinMovement_UpdatesPositionButNotTrack()
+    {
+        var start = await StartTrackingAsync();
+        _positions.Clear();
+        _trackUpdates = 0;
+        var next = start.MetersNorthOf(1, accuracy: 5);
+
+        _location.RaiseLocation(next);
+
+        CollectionAssert.AreEqual(new[] { next }, _positions);
+        Assert.AreEqual(0, _trackUpdates);
+        Assert.HasCount(1, _service.Session.Points);
+    }
+
+    [TestMethod]
+    public async Task LocationChanged_PoorAccuracy_IsIgnored()
+    {
+        var start = await StartTrackingAsync();
+        _positions.Clear();
+        _trackUpdates = 0;
+
+        _location.RaiseLocation(start.MetersNorthOf(50, accuracy: 100));
+
+        Assert.IsEmpty(_positions);
+        Assert.AreEqual(0, _trackUpdates);
+        Assert.HasCount(1, _service.Session.Points);
+    }
+
+    [TestMethod]
+    public async Task Session_Elapsed_FollowsTimeWhileTracking()
+    {
+        await StartTrackingAsync();
+
+        _time.Advance(TimeSpan.FromMinutes(2));
+
+        Assert.AreEqual(TimeSpan.FromMinutes(2), _service.Session.Elapsed);
+    }
+
+    // ---------------------------------------------------------------- Stop
+
+    [TestMethod]
+    public async Task Stop_WhileTracking_ReleasesEverythingAndRaisesWalkFinished()
+    {
+        var start = await StartTrackingAsync();
+        _location.RaiseLocation(start.MetersNorthOf(30, accuracy: 5));
+        _time.Advance(TimeSpan.FromMinutes(3));
+
+        _service.Stop();
+
+        AssertReturnedToIdle();
+        Assert.IsFalse(_service.Session.IsActive);
+        Assert.HasCount(1, _finishedWalks);
+        var summary = _finishedWalks[0];
+        Assert.AreEqual(TimeSpan.FromMinutes(3), summary.Duration);
+        Assert.AreEqual(30, summary.DistanceMeters, 0.1);
+        Assert.HasCount(2, summary.Points);
+    }
+
+    [TestMethod]
+    public async Task Stop_FreezesElapsedTime()
+    {
+        await StartTrackingAsync();
+        _time.Advance(TimeSpan.FromMinutes(1));
+        _service.Stop();
+
+        _time.Advance(TimeSpan.FromMinutes(10));
+
+        Assert.AreEqual(TimeSpan.FromMinutes(1), _service.Session.Elapsed);
+    }
+
+    [TestMethod]
+    public async Task Stop_ThenLocationRaised_IsIgnored()
+    {
+        var start = await StartTrackingAsync();
+        _service.Stop();
+        _positions.Clear();
+
+        _location.RaiseLocation(start.MetersNorthOf(50, accuracy: 5));
+
+        Assert.IsEmpty(_positions);
+        Assert.HasCount(1, _service.Session.Points);
+    }
+
+    [TestMethod]
+    public void Stop_WhenIdle_DoesNothing()
+    {
+        _service.Stop();
+
+        Assert.AreEqual(TrackingState.Idle, _service.State);
+        Assert.IsEmpty(_log);
+        Assert.IsEmpty(_finishedWalks);
+        Assert.AreEqual(0, _location.StopListeningCalls);
+    }
+
+    [TestMethod]
+    public async Task Stop_CalledTwice_RaisesWalkFinishedOnce()
+    {
+        await StartTrackingAsync();
+
+        _service.Stop();
+        _service.Stop();
+
+        Assert.HasCount(1, _finishedWalks);
+    }
+
+    // ---------------------------------------------------------------- Listening failures
+
+    [TestMethod]
+    public async Task ListeningFailed_WhileTracking_StopsTrackingAndRaisesEvent()
+    {
+        await StartTrackingAsync();
+
+        _location.RaiseListeningFailed(GeolocationError.PositionUnavailable);
+
+        AssertReturnedToIdle();
+        CollectionAssert.AreEqual(new[] { GeolocationError.PositionUnavailable }, _failures);
+        Assert.HasCount(1, _finishedWalks);
+    }
+
+    // ---------------------------------------------------------------- GetCurrentLocationAsync
+
+    [TestMethod]
+    public async Task GetCurrentLocationAsync_FreshFix_ReturnsItWithoutFallback()
+    {
+        var fix = AccurateFix();
+        _location.EnqueueLocations(fix);
+        _location.LastKnownLocation = LocationBuilder.At(1, 1);
+
+        var result = await _service.GetCurrentLocationAsync();
+
+        Assert.AreSame(fix, result);
+        Assert.AreEqual(_options.CurrentLocationTimeout, _location.RequestedTimeouts.Single());
+        Assert.AreEqual(0, _location.GetLastKnownLocationCalls);
+    }
+
+    [TestMethod]
+    public async Task GetCurrentLocationAsync_NoFreshFix_FallsBackToLastKnown()
+    {
+        var lastKnown = LocationBuilder.At(1, 1);
+        _location.DefaultLocation = null;
+        _location.LastKnownLocation = lastKnown;
+
+        var result = await _service.GetCurrentLocationAsync();
+
+        Assert.AreSame(lastKnown, result);
+    }
+
+    [TestMethod]
+    public async Task GetCurrentLocationAsync_NothingAvailable_ReturnsNull()
+    {
+        var result = await _service.GetCurrentLocationAsync();
+
+        Assert.IsNull(result);
+    }
+
+    [TestMethod]
+    public async Task GetCurrentLocationAsync_PlatformThrows_Propagates()
+    {
+        _location.GetLocationException = new FeatureNotSupportedException("nope");
+
+        await Assert.ThrowsAsync<FeatureNotSupportedException>(() => _service.GetCurrentLocationAsync());
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    void AssertReturnedToIdle()
+    {
+        Assert.AreEqual(TrackingState.Idle, _service.State);
+        Assert.IsFalse(_location.IsListening);
+        Assert.AreEqual(0, _location.LocationChangedSubscriberCount, "LocationChanged still subscribed.");
+        Assert.AreEqual(0, _location.ListeningFailedSubscriberCount, "ListeningFailed still subscribed.");
+        Assert.IsFalse(_screenWake.KeepScreenOn);
+    }
+}

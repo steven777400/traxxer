@@ -1,0 +1,231 @@
+using Microsoft.Extensions.Time.Testing;
+using Traxxer2.Core.Tests.TestData;
+using Traxxer2.Core.Tracking;
+using Traxxer2.Core.Tracking.Filters;
+
+namespace Traxxer2.Core.Tests.Tracking;
+
+[TestClass]
+public class TrackingSessionTests
+{
+    const double DistanceTolerance = 0.1;
+
+    readonly FakeTimeProvider _time = new(new DateTimeOffset(2025, 1, 15, 8, 30, 0, TimeSpan.Zero));
+    readonly TrackingOptions _options = new();
+    readonly TrackingSession _session;
+
+    public TrackingSessionTests()
+    {
+        var pipeline = new LocationFilterPipeline([new AccuracyFilter(_options), new MinMovementFilter(_options)]);
+        _session = new TrackingSession(pipeline, _time);
+    }
+
+    [TestMethod]
+    public void NewSession_IsInactiveAndEmpty()
+    {
+        Assert.IsFalse(_session.IsActive);
+        Assert.AreEqual(0, _session.TotalMeters);
+        Assert.AreEqual(TimeSpan.Zero, _session.Elapsed);
+        Assert.IsEmpty(_session.Points);
+        Assert.IsNull(_session.StartedAt);
+    }
+
+    [TestMethod]
+    public void Start_SeedsTrackWithStartLocation()
+    {
+        var start = LocationBuilder.At();
+
+        _session.Start(start);
+
+        Assert.IsTrue(_session.IsActive);
+        Assert.AreEqual(0, _session.TotalMeters);
+        Assert.HasCount(1, _session.Points);
+        Assert.AreSame(start, _session.Points[0]);
+        Assert.AreEqual(_time.GetUtcNow(), _session.StartedAt);
+    }
+
+    [TestMethod]
+    public void Start_WhenAlreadyActive_Throws()
+    {
+        _session.Start(LocationBuilder.At());
+
+        Assert.Throws<InvalidOperationException>(() => _session.Start(LocationBuilder.At()));
+    }
+
+    [TestMethod]
+    public void Process_BeforeStart_Rejects()
+    {
+        var decision = _session.Process(LocationBuilder.At());
+
+        Assert.AreEqual(LocationDecision.Reject, decision);
+        Assert.IsEmpty(_session.Points);
+    }
+
+    [TestMethod]
+    public void Process_FixBeyondMinMovement_AddsPointAndDistance()
+    {
+        var start = LocationBuilder.At();
+        _session.Start(start);
+        var next = start.MetersNorthOf(10, accuracy: 5);
+
+        var decision = _session.Process(next);
+
+        Assert.AreEqual(LocationDecision.AddToTrack, decision);
+        Assert.HasCount(2, _session.Points);
+        Assert.AreSame(next, _session.Points[1]);
+        Assert.AreEqual(10, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Process_MultipleFixes_AccumulatesDistanceFromLastAcceptedPoint()
+    {
+        var start = LocationBuilder.At();
+        _session.Start(start);
+        var second = start.MetersNorthOf(10);
+        var third = second.MetersNorthOf(20);
+
+        _session.Process(second);
+        _session.Process(third);
+
+        Assert.HasCount(3, _session.Points);
+        Assert.AreEqual(30, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Process_FixBelowMinMovement_UpdatesPositionOnlyAndLeavesTrackUnchanged()
+    {
+        var start = LocationBuilder.At();
+        _session.Start(start);
+
+        var decision = _session.Process(start.MetersNorthOf(1));
+
+        Assert.AreEqual(LocationDecision.UpdatePositionOnly, decision);
+        Assert.HasCount(1, _session.Points);
+        Assert.AreEqual(0, _session.TotalMeters);
+    }
+
+    [TestMethod]
+    public void Process_FixesAreComparedAgainstLastAcceptedPoint()
+    {
+        var start = LocationBuilder.At();
+        _session.Start(start);
+
+        // Each fix is only ~1 m from the previous one, but they are measured against the last *accepted*
+        // point (the start), so small steps do not get lost and the 3.5 m fix is accepted.
+        Assert.AreEqual(LocationDecision.UpdatePositionOnly, _session.Process(start.MetersNorthOf(1)));
+        Assert.AreEqual(LocationDecision.UpdatePositionOnly, _session.Process(start.MetersNorthOf(2)));
+        var decision = _session.Process(start.MetersNorthOf(3.5));
+
+        Assert.AreEqual(LocationDecision.AddToTrack, decision);
+        Assert.HasCount(2, _session.Points);
+        Assert.AreEqual(3.5, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Process_PoorAccuracy_RejectsAndLeavesTrackUnchanged()
+    {
+        var start = LocationBuilder.At();
+        _session.Start(start);
+
+        var decision = _session.Process(start.MetersNorthOf(50, accuracy: 100));
+
+        Assert.AreEqual(LocationDecision.Reject, decision);
+        Assert.HasCount(1, _session.Points);
+        Assert.AreEqual(0, _session.TotalMeters);
+    }
+
+    [TestMethod]
+    public void Elapsed_WhileActive_FollowsTimeProvider()
+    {
+        _session.Start(LocationBuilder.At());
+
+        _time.Advance(TimeSpan.FromSeconds(90));
+
+        Assert.AreEqual(TimeSpan.FromSeconds(90), _session.Elapsed);
+    }
+
+    [TestMethod]
+    public void Elapsed_AfterStop_IsFrozen()
+    {
+        _session.Start(LocationBuilder.At());
+        _time.Advance(TimeSpan.FromMinutes(5));
+        _session.Stop();
+
+        _time.Advance(TimeSpan.FromMinutes(10));
+
+        Assert.AreEqual(TimeSpan.FromMinutes(5), _session.Elapsed);
+    }
+
+    [TestMethod]
+    public void Stop_ReturnsSummaryOfTheWalk()
+    {
+        var start = LocationBuilder.At();
+        _session.Start(start);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        var next = start.MetersNorthOf(25);
+        _session.Process(next);
+        _time.Advance(TimeSpan.FromMinutes(2));
+
+        var summary = _session.Stop();
+
+        Assert.IsFalse(_session.IsActive);
+        Assert.AreEqual(_session.Id, summary.Id);
+        Assert.AreEqual(new DateTimeOffset(2025, 1, 15, 8, 30, 0, TimeSpan.Zero), summary.StartedAt);
+        Assert.AreEqual(TimeSpan.FromMinutes(3), summary.Duration);
+        Assert.AreEqual(25, summary.DistanceMeters, DistanceTolerance);
+        Assert.HasCount(2, summary.Points);
+        Assert.AreSame(start, summary.Points[0]);
+        Assert.AreSame(next, summary.Points[1]);
+    }
+
+    [TestMethod]
+    public void Stop_WhenNotActive_Throws()
+    {
+        Assert.Throws<InvalidOperationException>(() => _session.Stop());
+    }
+
+    [TestMethod]
+    public void Process_AfterStop_Rejects()
+    {
+        var start = LocationBuilder.At();
+        _session.Start(start);
+        _session.Stop();
+
+        var decision = _session.Process(start.MetersNorthOf(50));
+
+        Assert.AreEqual(LocationDecision.Reject, decision);
+        Assert.HasCount(1, _session.Points);
+    }
+
+    [TestMethod]
+    public void Start_AfterStop_ResetsDistanceTimeAndPoints()
+    {
+        var start = LocationBuilder.At();
+        _session.Start(start);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        _session.Process(start.MetersNorthOf(100));
+        var firstId = _session.Id;
+        _session.Stop();
+
+        _session.Start(start);
+
+        Assert.IsTrue(_session.IsActive);
+        Assert.AreEqual(0, _session.TotalMeters);
+        Assert.AreEqual(TimeSpan.Zero, _session.Elapsed);
+        Assert.HasCount(1, _session.Points);
+        Assert.AreNotEqual(firstId, _session.Id);
+    }
+
+    [TestMethod]
+    public void Summary_PointsAreASnapshotUnaffectedByLaterSessions()
+    {
+        var start = LocationBuilder.At();
+        _session.Start(start);
+        var summary = _session.Stop();
+
+        _session.Start(start);
+        _session.Process(start.MetersNorthOf(50));
+
+        Assert.HasCount(1, summary.Points);
+    }
+}

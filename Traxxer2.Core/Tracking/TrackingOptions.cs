@@ -1,0 +1,28 @@
+namespace Traxxer2.Core.Tracking;
+
+/// <summary>
+/// Tunable values for location acquisition and track filtering. Defaults match the original app behavior.
+/// </summary>
+public sealed record TrackingOptions
+{
+    /// <summary>Fixes reporting a horizontal accuracy worse than this are ignored.</summary>
+    public double MaxAccuracyMeters { get; init; } = 25;
+
+    /// <summary>Fixes closer than this to the last accepted track point do not extend the track.</summary>
+    public double MinMovementMeters { get; init; } = 3;
+
+    /// <summary>Timeout for a one-off "where am I" lookup before falling back to the last known location.</summary>
+    public TimeSpan CurrentLocationTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Total time allowed to obtain an accurate starting fix.</summary>
+    public TimeSpan ConfirmedLocationTimeout { get; init; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>Timeout of each individual attempt while confirming the starting fix.</summary>
+    public TimeSpan ConfirmedLocationAttemptTimeout { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Delay between failed attempts while confirming the starting fix.</summary>
+    public TimeSpan ConfirmedLocationRetryDelay { get; init; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Requested interval between location updates while tracking.</summary>
+    public TimeSpan ListeningInterval { get; init; } = TimeSpan.FromSeconds(1);
+}

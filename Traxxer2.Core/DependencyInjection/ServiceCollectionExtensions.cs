@@ -1,0 +1,38 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Traxxer2.Core.Tracking;
+using Traxxer2.Core.Tracking.Filters;
+using Traxxer2.Core.ViewModels;
+
+namespace Traxxer2.Core.DependencyInjection;
+
+public static class ServiceCollectionExtensions
+{
+    /// <summary>
+    /// Registers the platform-independent services: tracking options, the location filter pipeline,
+    /// <see cref="ITrackingService"/> and <see cref="MainViewModel"/>.
+    /// The host must still register the platform services (<c>ILocationService</c>, <c>IPermissionService</c>,
+    /// <c>IDialogService</c>, <c>IMapService</c>, <c>IScreenWakeService</c> and <c>IUiTicker</c>).
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="options">Tracking thresholds; the defaults are used when omitted.</param>
+    /// <remarks>
+    /// Add more <see cref="ILocationFilter"/> registrations to extend filtering; they run in registration order.
+    /// </remarks>
+    public static IServiceCollection AddTraxxerCore(this IServiceCollection services, TrackingOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton(options ?? new TrackingOptions());
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ILocationFilter, AccuracyFilter>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ILocationFilter, MinMovementFilter>());
+        services.TryAddSingleton<LocationFilterPipeline>();
+
+        services.TryAddSingleton<ITrackingService, TrackingService>();
+        services.TryAddSingleton<MainViewModel>();
+
+        return services;
+    }
+}
