@@ -13,12 +13,14 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Recover an in-progress walk if the app process is killed (currently `MainViewModel.OnUnloaded` just stops tracking)
 - [ ] Let the user choose the distance unit (`TrackingStatusFormatter.DisplayUnit` is a compile-time constant)
 - [ ] Expose `TrackingOptions` (accuracy / minimum movement) in a settings page
+- [ ] Calorie burn estimation
+- [ ] Bike vs walk mode (different distance filters, different calorie burn formula)
+- [ ] Bike mode display with circle compass, map rotation, and speedometer (like Google Maps navigation)
 
 ## Platform support
 
 ### Android
 - [ ] Review `SupportedOSPlatformVersion` (currently `36.0`, which limits installs to the newest Android release only)
-- [ ] Decide on `android:allowBackup` in `AndroidManifest.xml`
 - [ ] Test the foreground service and notification on Android 13+ with notification permission denied
 - [ ] Test behavior with the screen off / app backgrounded for a long walk (battery optimization, OEM task killers)
 
