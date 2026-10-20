@@ -10,8 +10,8 @@
   <ItemGroup>
     <!-- Version must match the MAUI version the app resolves (Microsoft.Maui.Controls $(MauiVersion)). -->
     <PackageReference Include="Microsoft.Maui.Essentials" Version="10.0.110" />
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.13" />
   </ItemGroup>
 
 </Project>
