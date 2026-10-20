@@ -33,6 +33,9 @@ public sealed class FakeTrackingService : ITrackingService
     /// <summary>Thrown by <see cref="GetCurrentLocationAsync"/> when set.</summary>
     public Exception? GetCurrentLocationException { get; set; }
 
+    /// <summary>When set, <see cref="GetCurrentLocationAsync"/> does not complete until this task does.</summary>
+    public Task? GetCurrentLocationGate { get; set; }
+
     public StartResult NextStartResult { get; set; } = StartResult.Started;
 
     /// <summary>Thrown by <see cref="StartAsync"/> when set.</summary>
@@ -53,13 +56,16 @@ public sealed class FakeTrackingService : ITrackingService
         || ListeningFailed is not null
         || WalkFinished is not null;
 
-    public Task<Location?> GetCurrentLocationAsync(CancellationToken cancellationToken = default)
+    public async Task<Location?> GetCurrentLocationAsync(CancellationToken cancellationToken = default)
     {
         GetCurrentLocationCalls++;
 
+        if (GetCurrentLocationGate is { } gate)
+            await gate;
+
         return GetCurrentLocationException is { } exception
-            ? Task.FromException<Location?>(exception)
-            : Task.FromResult(CurrentLocation);
+            ? throw exception
+            : CurrentLocation;
     }
 
     public Task<StartResult> StartAsync(CancellationToken cancellationToken = default)

@@ -62,6 +62,9 @@ public class MainViewModelTests
         _tracking.RaiseStateChanged(TrackingState.Tracking);
     }
 
+    /// <summary>Raises the map event the real map service raises when the user drags the map.</summary>
+    void UserPansTheMap() => _map.UserMovedMap += Raise.Event();
+
     // ---------------------------------------------------------------- Construction
 
     [TestMethod]
@@ -342,6 +345,7 @@ public class MainViewModelTests
         BeginWalk();
         var latest = _home.MetersNorthOf(20, accuracy: 5);
         _tracking.RaisePositionUpdated(latest);
+        UserPansTheMap();
         _map.ClearReceivedCalls();
 
         await _vm.RecenterCommand.ExecuteAsync(null);
@@ -365,6 +369,160 @@ public class MainViewModelTests
 
         VerifyAlert(LocationErrorMessages.ForException(exception, LocationOperation.Recenter));
         _map.DidNotReceiveWithAnyArgs().CenterOn(default!);
+    }
+
+    // ---------------------------------------------------------------- Location lock
+
+    [TestMethod]
+    public void LocationLock_StartsOff()
+    {
+        Assert.IsFalse(_vm.IsLocationLocked);
+    }
+
+    [TestMethod]
+    public void LocationLock_EngagesWhenTrackingStarts()
+    {
+        BeginWalk();
+
+        Assert.IsTrue(_vm.IsLocationLocked);
+    }
+
+    [TestMethod]
+    public void LocationLock_StaysOffWhileLocating()
+    {
+        _tracking.RaiseStateChanged(TrackingState.Locating);
+
+        Assert.IsFalse(_vm.IsLocationLocked);
+    }
+
+    [TestMethod]
+    public void LocationLock_ClearsWhenTrackingStops()
+    {
+        BeginWalk();
+
+        _session.Stop();
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        Assert.IsFalse(_vm.IsLocationLocked);
+    }
+
+    [TestMethod]
+    public void LocationLock_StaysOffWhenStartingFails()
+    {
+        _tracking.RaiseStateChanged(TrackingState.Locating);
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        Assert.IsFalse(_vm.IsLocationLocked);
+    }
+
+    [TestMethod]
+    public void LocationLock_ClearsWhenTheUserPansTheMap()
+    {
+        BeginWalk();
+
+        UserPansTheMap();
+
+        Assert.IsFalse(_vm.IsLocationLocked);
+    }
+
+    [TestMethod]
+    public void LocationLock_RaisesPropertyChanged()
+    {
+        var changed = new List<string?>();
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        BeginWalk();
+        UserPansTheMap();
+
+        Assert.AreEqual(2, changed.Count(name => name == nameof(MainViewModel.IsLocationLocked)));
+    }
+
+    [TestMethod]
+    public void PositionUpdated_WhileLocked_FollowsTheLocation()
+    {
+        BeginWalk();
+        _map.ClearReceivedCalls();
+        var fix = _home.MetersNorthOf(20, accuracy: 5);
+
+        _tracking.RaisePositionUpdated(fix);
+
+        _map.Received(1).ShowMyLocation(fix);
+        _map.Received(1).CenterOn(fix);
+        _map.DidNotReceiveWithAnyArgs().CenterAndZoomTo(default!);
+    }
+
+    [TestMethod]
+    public void PositionUpdated_AfterTheUserPans_NoLongerFollows()
+    {
+        BeginWalk();
+        UserPansTheMap();
+        _map.ClearReceivedCalls();
+        var fix = _home.MetersNorthOf(20, accuracy: 5);
+
+        _tracking.RaisePositionUpdated(fix);
+
+        _map.Received(1).ShowMyLocation(fix);
+        _map.DidNotReceiveWithAnyArgs().CenterOn(default!);
+    }
+
+    [TestMethod]
+    public async Task Recenter_WhileLocked_UnlocksWithoutMovingTheMap()
+    {
+        await InitializeAsync();
+        BeginWalk();
+        _map.ClearReceivedCalls();
+
+        await _vm.RecenterCommand.ExecuteAsync(null);
+
+        Assert.IsFalse(_vm.IsLocationLocked);
+        Assert.AreEqual(1, _tracking.GetCurrentLocationCalls);
+        _map.DidNotReceiveWithAnyArgs().CenterOn(default!);
+    }
+
+    [TestMethod]
+    public async Task Recenter_WhileTrackingAfterAPan_RelocksAndFollowsAgain()
+    {
+        await InitializeAsync();
+        BeginWalk();
+        UserPansTheMap();
+
+        await _vm.RecenterCommand.ExecuteAsync(null);
+        _map.ClearReceivedCalls();
+        var fix = _home.MetersNorthOf(20, accuracy: 5);
+        _tracking.RaisePositionUpdated(fix);
+
+        Assert.IsTrue(_vm.IsLocationLocked);
+        _map.Received(1).CenterOn(fix);
+    }
+
+    [TestMethod]
+    public async Task Recenter_WhenIdle_DoesNotLockTheMap()
+    {
+        await InitializeAsync();
+
+        await _vm.RecenterCommand.ExecuteAsync(null);
+        _map.ClearReceivedCalls();
+        _tracking.RaisePositionUpdated(_home.MetersNorthOf(20, accuracy: 5));
+
+        Assert.IsFalse(_vm.IsLocationLocked);
+        _map.DidNotReceiveWithAnyArgs().CenterOn(default!);
+    }
+
+    [TestMethod]
+    public async Task Recenter_LookupFinishingAfterTheWalkEnded_DoesNotLock()
+    {
+        await InitializeAsync();
+        var lookup = new TaskCompletionSource();
+        _tracking.GetCurrentLocationGate = lookup.Task;
+        var recenter = _vm.RecenterCommand.ExecuteAsync(null);
+
+        BeginWalk();
+        _session.Stop();
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+        lookup.SetResult();
+        await recenter;
+
+        Assert.IsFalse(_vm.IsLocationLocked);
     }
 
     // ---------------------------------------------------------------- State changes
@@ -573,6 +731,17 @@ public class MainViewModelTests
         Assert.AreEqual("00:00:00", _vm.ElapsedText);
         Assert.IsEmpty(_map.ReceivedCalls());
         VerifyNoAlert();
+    }
+
+    [TestMethod]
+    public void Dispose_StopsListeningForUserMapMoves()
+    {
+        BeginWalk();
+
+        _vm.Dispose();
+        UserPansTheMap();
+
+        Assert.IsTrue(_vm.IsLocationLocked);
     }
 
     [TestMethod]

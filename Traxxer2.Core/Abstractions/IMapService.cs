@@ -8,6 +8,12 @@ namespace Traxxer2.Core.Abstractions;
 /// </summary>
 public interface IMapService
 {
+    /// <summary>
+    /// Raised when the user pans the map by hand. Never raised for moves made through this service, and not raised
+    /// for zooming or rotating.
+    /// </summary>
+    event EventHandler? UserMovedMap;
+
     /// <summary>Moves the "my location" marker.</summary>
     void ShowMyLocation(Location location);
 

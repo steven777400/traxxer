@@ -43,6 +43,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     string _distanceText = DistanceFormatter.Format(0, DisplayUnit);
 
+    /// <summary>
+    /// True while the map follows the user's location. Only ever set while tracking; cleared when the user pans
+    /// the map, taps the location button again, or tracking ends.
+    /// </summary>
+    [ObservableProperty]
+    bool _isLocationLocked;
+
     public MainViewModel(
         ITrackingService tracking,
         IPermissionService permissions,
@@ -64,6 +71,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _tracking.TrackUpdated += OnTrackUpdated;
         _tracking.ListeningFailed += OnListeningFailed;
         _ticker.Tick += OnTick;
+        _map.UserMovedMap += OnUserMovedMap;
     }
 
     public bool IsTracking => State == TrackingState.Tracking;
@@ -154,11 +162,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(IsInitialized))]
     async Task RecenterAsync()
     {
+        if (IsLocationLocked)
+        {
+            IsLocationLocked = false;
+            return;
+        }
+
         try
         {
             if (IsTracking && _currentLocation is { } trackedLocation)
             {
                 _map.CenterOn(trackedLocation);
+                IsLocationLocked = true;
                 return;
             }
 
@@ -169,6 +184,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _currentLocation = location;
             _map.ShowMyLocation(location);
             _map.CenterOn(location);
+
+            if (IsTracking)
+                IsLocationLocked = true;
         }
         catch (Exception ex) when (LocationErrorMessages.IsLocationException(ex))
         {
@@ -179,6 +197,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     void OnStateChanged(object? sender, EventArgs e)
     {
         State = _tracking.State;
+        IsLocationLocked = State == TrackingState.Tracking;
 
         if (State == TrackingState.Tracking)
             _ticker.Start(StatsRefreshInterval);
@@ -199,7 +218,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         _currentLocation = location;
         _map.ShowMyLocation(location);
+
+        if (IsLocationLocked)
+            _map.CenterOn(location);
     }
+
+    void OnUserMovedMap(object? sender, EventArgs e) => IsLocationLocked = false;
 
     void OnTrackUpdated(object? sender, EventArgs e)
     {
@@ -234,6 +258,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _tracking.TrackUpdated -= OnTrackUpdated;
         _tracking.ListeningFailed -= OnListeningFailed;
         _ticker.Tick -= OnTick;
+        _map.UserMovedMap -= OnUserMovedMap;
         _ticker.Stop();
     }
 }

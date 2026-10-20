@@ -28,6 +28,15 @@
             <ImageButton.Shadow>
                 <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
             </ImageButton.Shadow>
+            <ImageButton.Triggers>
+                <DataTrigger TargetType="ImageButton"
+                             Binding="{Binding IsLocationLocked}"
+                             Value="True">
+                    <Setter Property="Source" Value="my_location_active" />
+                    <Setter Property="BackgroundColor" Value="#E3F2FD" />
+                    <Setter Property="SemanticProperties.Description" Value="Stop following my location" />
+                </DataTrigger>
+            </ImageButton.Triggers>
         </ImageButton>
 
         <VerticalStackLayout Grid.Row="1"

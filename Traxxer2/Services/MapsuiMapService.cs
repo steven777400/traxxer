@@ -21,6 +21,8 @@ public sealed class MapsuiMapService : IMapService
 {
     const double InitialMapResolution = 2;
     const double TrackLineWidth = 6;
+    const double MinPanPixels = 0.1;
+    const double ChangeTolerance = 1e-9;
 
     readonly MemoryLayer _trackLayer = new("Track")
     {
@@ -29,6 +31,10 @@ public sealed class MapsuiMapService : IMapService
 
     MapsuiMap? _map;
     MyLocationLayer? _myLocationLayer;
+    ViewState _lastView;
+    bool _isMovingProgrammatically;
+
+    public event EventHandler? UserMovedMap;
 
     /// <summary>Adds the base tiles and track layer to <paramref name="map"/> and starts driving it.</summary>
     public void Attach(MapsuiMap map)
@@ -38,11 +44,17 @@ public sealed class MapsuiMapService : IMapService
         if (ReferenceEquals(_map, map))
             return;
 
+        if (_map is not null)
+            _map.Navigator.ViewportChanged -= OnViewportChanged;
+
         _map = map;
         _myLocationLayer = null;
 
         map.Layers.Add(OpenStreetMap.CreateTileLayer("Traxxer2"));
         map.Layers.Add(_trackLayer);
+
+        _lastView = CaptureView(map);
+        map.Navigator.ViewportChanged += OnViewportChanged;
     }
 
     public void ShowMyLocation(Location location)
@@ -61,10 +73,17 @@ public sealed class MapsuiMapService : IMapService
         _myLocationLayer.UpdateMyLocation(point, false);
     }
 
-    public void CenterOn(Location location) => _map?.Navigator.CenterOn(ToMapPoint(location));
+    public void CenterOn(Location location)
+    {
+        var point = ToMapPoint(location);
+        MoveProgrammatically(navigator => navigator.CenterOn(point));
+    }
 
-    public void CenterAndZoomTo(Location location) =>
-        _map?.Navigator.CenterOnAndZoomTo(ToMapPoint(location), InitialMapResolution);
+    public void CenterAndZoomTo(Location location)
+    {
+        var point = ToMapPoint(location);
+        MoveProgrammatically(navigator => navigator.CenterOnAndZoomTo(point, InitialMapResolution));
+    }
 
     public void SetTrack(IReadOnlyList<Location> points)
     {
@@ -93,9 +112,67 @@ public sealed class MapsuiMapService : IMapService
         _trackLayer.DataHasChanged();
     }
 
+    /// <summary>
+    /// Runs a navigator move made by this service. These must stay non-animated so the viewport change is raised
+    /// inside the call, otherwise they would be mistaken for user pans.
+    /// </summary>
+    void MoveProgrammatically(Action<Navigator> move)
+    {
+        if (_map is null)
+            return;
+
+        _isMovingProgrammatically = true;
+        try
+        {
+            move(_map.Navigator);
+        }
+        finally
+        {
+            _isMovingProgrammatically = false;
+            _lastView = CaptureView(_map);
+        }
+    }
+
+    void OnViewportChanged(object? sender, EventArgs e)
+    {
+        if (_map is null)
+            return;
+
+        var previous = _lastView;
+        var current = CaptureView(_map);
+        _lastView = current;
+
+        if (!_isMovingProgrammatically && IsUserPan(previous, current))
+            UserMovedMap?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// A pan moves the center without changing zoom or rotation. Resizes (center unchanged) and pinch-zoom or
+    /// rotation gestures (resolution or rotation changed) are not pans.
+    /// </summary>
+    static bool IsUserPan(ViewState previous, ViewState current)
+    {
+        var resolutionChanged = Math.Abs(current.Resolution - previous.Resolution) > previous.Resolution * ChangeTolerance;
+        var rotationChanged = Math.Abs(current.Rotation - previous.Rotation) > ChangeTolerance;
+        if (resolutionChanged || rotationChanged)
+            return false;
+
+        var minPan = MinPanPixels * current.Resolution;
+        return Math.Abs(current.CenterX - previous.CenterX) > minPan
+            || Math.Abs(current.CenterY - previous.CenterY) > minPan;
+    }
+
+    static ViewState CaptureView(MapsuiMap map)
+    {
+        var viewport = map.Navigator.Viewport;
+        return new ViewState(viewport.CenterX, viewport.CenterY, viewport.Resolution, viewport.Rotation);
+    }
+
     static MPoint ToMapPoint(Location location)
     {
         var (x, y) = SphericalMercator.FromLonLat(location.Longitude, location.Latitude);
         return new MPoint(x, y);
     }
+
+    readonly record struct ViewState(double CenterX, double CenterY, double Resolution, double Rotation);
 }
