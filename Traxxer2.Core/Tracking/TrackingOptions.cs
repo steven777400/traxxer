@@ -25,4 +25,7 @@ public sealed record TrackingOptions
 
     /// <summary>Requested interval between location updates while tracking.</summary>
     public TimeSpan ListeningInterval { get; init; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>How often the ongoing background-tracking notification refreshes its time and distance.</summary>
+    public TimeSpan BackgroundNotificationInterval { get; init; } = TimeSpan.FromSeconds(5);
 }

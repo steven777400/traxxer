@@ -31,12 +31,17 @@ public sealed class MapsuiMapService : IMapService
 
     MapsuiMap? _map;
     MyLocationLayer? _myLocationLayer;
+    Location? _lastLocation;
     ViewState _lastView;
     bool _isMovingProgrammatically;
 
     public event EventHandler? UserMovedMap;
 
-    /// <summary>Adds the base tiles and track layer to <paramref name="map"/> and starts driving it.</summary>
+    /// <summary>
+    /// Adds the base tiles and track layer to <paramref name="map"/> and starts driving it. When a different map
+    /// replaces an earlier one (the page was recreated while a walk kept running), the last known position is shown
+    /// and centered again; the track layer is shared, so the recorded track is already there.
+    /// </summary>
     public void Attach(MapsuiMap map)
     {
         ArgumentNullException.ThrowIfNull(map);
@@ -55,10 +60,18 @@ public sealed class MapsuiMapService : IMapService
 
         _lastView = CaptureView(map);
         map.Navigator.ViewportChanged += OnViewportChanged;
+
+        if (_lastLocation is { } location)
+        {
+            ShowMyLocation(location);
+            CenterAndZoomTo(location);
+        }
     }
 
     public void ShowMyLocation(Location location)
     {
+        _lastLocation = location;
+
         if (_map is null)
             return;
 

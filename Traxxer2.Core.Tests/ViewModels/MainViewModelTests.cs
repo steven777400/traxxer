@@ -35,6 +35,7 @@ public class MainViewModelTests
         _tracking = new FakeTrackingService(_session) { CurrentLocation = _home };
 
         _permissions.RequestLocationWhenInUseAsync().Returns(true);
+        _permissions.RequestNotificationsAsync().Returns(true);
 
         _vm = CreateViewModel();
     }
@@ -306,6 +307,54 @@ public class MainViewModelTests
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _vm.StartStopCommand.ExecuteAsync(null));
 
         VerifyNoAlert();
+    }
+
+    [TestMethod]
+    public async Task StartStop_WhenIdle_RequestsNotificationPermissionBeforeStarting()
+    {
+        await InitializeAsync();
+
+        await _vm.StartStopCommand.ExecuteAsync(null);
+
+        _ = _permissions.Received(1).RequestNotificationsAsync();
+        Assert.AreEqual(1, _tracking.StartCalls);
+        VerifyNoAlert();
+    }
+
+    [TestMethod]
+    public async Task StartStop_NotificationPermissionDenied_ShowsExplanationAndStillStarts()
+    {
+        await InitializeAsync();
+        _permissions.RequestNotificationsAsync().Returns(false);
+
+        await _vm.StartStopCommand.ExecuteAsync(null);
+
+        VerifyAlert(NotificationMessages.PermissionDenied);
+        Assert.AreEqual(1, _tracking.StartCalls);
+    }
+
+    [TestMethod]
+    public async Task StartStop_NotificationPermissionDeniedAgain_WarnsOnlyOncePerRun()
+    {
+        await InitializeAsync();
+        _permissions.RequestNotificationsAsync().Returns(false);
+
+        await _vm.StartStopCommand.ExecuteAsync(null);
+        await _vm.StartStopCommand.ExecuteAsync(null);
+
+        VerifyAlert(NotificationMessages.PermissionDenied);
+        Assert.AreEqual(2, _tracking.StartCalls);
+    }
+
+    [TestMethod]
+    public async Task StartStop_WhenTracking_DoesNotRequestNotificationPermission()
+    {
+        await InitializeAsync();
+        BeginWalk();
+
+        await _vm.StartStopCommand.ExecuteAsync(null);
+
+        _ = _permissions.DidNotReceive().RequestNotificationsAsync();
     }
 
     // ---------------------------------------------------------------- RecenterCommand

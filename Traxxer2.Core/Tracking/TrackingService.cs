@@ -8,6 +8,7 @@ public sealed class TrackingService : ITrackingService
 {
     readonly ILocationService _locationService;
     readonly IScreenWakeService _screenWake;
+    readonly IBackgroundTrackingService _background;
     readonly LocationFilterPipeline _filters;
     readonly TrackingOptions _options;
     readonly TimeProvider _timeProvider;
@@ -15,12 +16,14 @@ public sealed class TrackingService : ITrackingService
     public TrackingService(
         ILocationService locationService,
         IScreenWakeService screenWake,
+        IBackgroundTrackingService background,
         LocationFilterPipeline filters,
         TrackingOptions options,
         TimeProvider timeProvider)
     {
         _locationService = locationService;
         _screenWake = screenWake;
+        _background = background;
         _filters = filters;
         _options = options;
         _timeProvider = timeProvider;
@@ -72,6 +75,7 @@ public sealed class TrackingService : ITrackingService
 
             Session.Start(startLocation);
             _screenWake.KeepScreenOn = true;
+            _background.Start();
 
             started = true;
             SetState(TrackingState.Tracking);
@@ -102,6 +106,7 @@ public sealed class TrackingService : ITrackingService
         if (_locationService.IsListening)
             _locationService.StopListening();
 
+        _background.Stop();
         _screenWake.KeepScreenOn = false;
         SetState(TrackingState.Idle);
     }

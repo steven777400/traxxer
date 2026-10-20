@@ -15,7 +15,7 @@ namespace Traxxer2.Core.ViewModels;
 /// </summary>
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
-    const DistanceUnit DisplayUnit = DistanceUnit.Miles;
+    const DistanceUnit DisplayUnit = TrackingStatusFormatter.DisplayUnit;
     static readonly TimeSpan StatsRefreshInterval = TimeSpan.FromSeconds(1);
 
     readonly ITrackingService _tracking;
@@ -26,6 +26,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     Location? _currentLocation;
     bool _isInitializing;
+    bool _notificationWarningShown;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartStopCommand))]
@@ -142,6 +143,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            await EnsureNotificationPermissionAsync();
+
             switch (await _tracking.StartAsync())
             {
                 case StartResult.LocationNotConfirmed:
@@ -157,6 +160,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _tracking.Stop();
             await ShowAsync(LocationErrorMessages.ForException(ex, LocationOperation.Track));
         }
+    }
+
+    /// <summary>
+    /// Asks for the permission the background-tracking notification needs. A denial does not block the walk: the
+    /// user is told once per app run that the notification will be hidden, then tracking proceeds.
+    /// </summary>
+    async Task EnsureNotificationPermissionAsync()
+    {
+        if (await _permissions.RequestNotificationsAsync() || _notificationWarningShown)
+            return;
+
+        _notificationWarningShown = true;
+        await ShowAsync(NotificationMessages.PermissionDenied);
     }
 
     [RelayCommand(CanExecute = nameof(IsInitialized))]

@@ -16,6 +16,7 @@ public class TrackingServiceTests
     readonly FakeTimeProvider _time = new(new DateTimeOffset(2025, 1, 15, 8, 30, 0, TimeSpan.Zero));
     readonly FakeLocationService _location = new();
     readonly IScreenWakeService _screenWake = Substitute.For<IScreenWakeService>();
+    readonly IBackgroundTrackingService _background = Substitute.For<IBackgroundTrackingService>();
     readonly TrackingOptions _options = new();
     readonly TrackingService _service;
 
@@ -28,7 +29,7 @@ public class TrackingServiceTests
     public TrackingServiceTests()
     {
         var pipeline = new LocationFilterPipeline([new AccuracyFilter(_options), new MinMovementFilter(_options)]);
-        _service = new TrackingService(_location, _screenWake, pipeline, _options, _time);
+        _service = new TrackingService(_location, _screenWake, _background, pipeline, _options, _time);
 
         _service.StateChanged += (_, _) => _log.Add($"State:{_service.State}");
         _service.StartLocationConfirmed += (_, _) => _log.Add("StartLocationConfirmed");
@@ -427,6 +428,73 @@ public class TrackingServiceTests
         _location.GetLocationException = new FeatureNotSupportedException("nope");
 
         await Assert.ThrowsAsync<FeatureNotSupportedException>(() => _service.GetCurrentLocationAsync());
+    }
+
+    // ---------------------------------------------------------------- Background tracking
+
+    [TestMethod]
+    public async Task StartAsync_Success_StartsBackgroundTrackingOnce()
+    {
+        await StartTrackingAsync();
+
+        _background.Received(1).Start();
+        _background.DidNotReceive().Stop();
+    }
+
+    [TestMethod]
+    public async Task StartAsync_Success_StartsBackgroundTrackingOnlyOnceSessionIsActive()
+    {
+        var sessionWasActive = false;
+        _background.When(b => b.Start()).Do(_ => sessionWasActive = _service.Session.IsActive);
+
+        await StartTrackingAsync();
+
+        Assert.IsTrue(sessionWasActive);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_LocationNotConfirmed_NeverStartsBackgroundTracking()
+    {
+        _location.DefaultLocation = null;
+
+        await AdvanceUntilCompleteAsync(_service.StartAsync());
+
+        _background.DidNotReceive().Start();
+        _background.Received().Stop();
+    }
+
+    [TestMethod]
+    public async Task StartAsync_ListeningCannotStart_NeverStartsBackgroundTracking()
+    {
+        _location.StartListeningResult = false;
+        _location.EnqueueLocations(AccurateFix());
+
+        await _service.StartAsync();
+
+        _background.DidNotReceive().Start();
+        _background.Received().Stop();
+    }
+
+    [TestMethod]
+    public async Task Stop_WhileTracking_StopsBackgroundTracking()
+    {
+        await StartTrackingAsync();
+        _background.ClearReceivedCalls();
+
+        _service.Stop();
+
+        _background.Received(1).Stop();
+    }
+
+    [TestMethod]
+    public async Task ListeningFailed_WhileTracking_StopsBackgroundTracking()
+    {
+        await StartTrackingAsync();
+        _background.ClearReceivedCalls();
+
+        _location.RaiseListeningFailed(GeolocationError.PositionUnavailable);
+
+        _background.Received(1).Stop();
     }
 
     // ---------------------------------------------------------------- helpers

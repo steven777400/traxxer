@@ -21,6 +21,7 @@ public class ServiceCollectionExtensionsTests
         services.AddSingleton(Substitute.For<IDialogService>());
         services.AddSingleton(Substitute.For<IMapService>());
         services.AddSingleton(Substitute.For<IScreenWakeService>());
+        services.AddSingleton(Substitute.For<IBackgroundTrackingService>());
         services.AddSingleton<IUiTicker>(new FakeUiTicker());
         return services;
     }

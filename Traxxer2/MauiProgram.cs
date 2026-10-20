@@ -43,6 +43,11 @@ namespace Traxxer2
             services.AddSingleton<ILocationService, MauiLocationService>();
             services.AddSingleton<IPermissionService, MauiPermissionService>();
             services.AddSingleton<IScreenWakeService, MauiScreenWakeService>();
+#if ANDROID
+            services.AddSingleton<IBackgroundTrackingService, AndroidBackgroundTrackingService>();
+#else
+            services.AddSingleton<IBackgroundTrackingService, NoOpBackgroundTrackingService>();
+#endif
             services.AddSingleton<IDialogService, MauiDialogService>();
             services.AddSingleton<IUiTicker, DispatcherUiTicker>();
 

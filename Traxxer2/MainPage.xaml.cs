@@ -20,7 +20,11 @@ namespace Traxxer2
 
             mapService.Attach(mapControl.Map);
 
-            Unloaded += (_, _) => _viewModel.OnUnloaded();
+            #if !ANDROID
+                        // On Android the walk keeps running in a foreground service after the UI closes, and ends only when the
+                        // user taps Stop. Elsewhere, closing the page ends the walk so location updates are released.
+                        Unloaded += (_, _) => _viewModel.OnUnloaded();
+            #endif
         }
 
         protected override async void OnAppearing()

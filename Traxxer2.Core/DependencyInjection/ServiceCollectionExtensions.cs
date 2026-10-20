@@ -12,7 +12,8 @@ public static class ServiceCollectionExtensions
     /// Registers the platform-independent services: tracking options, the location filter pipeline,
     /// <see cref="ITrackingService"/> and <see cref="MainViewModel"/>.
     /// The host must still register the platform services (<c>ILocationService</c>, <c>IPermissionService</c>,
-    /// <c>IDialogService</c>, <c>IMapService</c>, <c>IScreenWakeService</c> and <c>IUiTicker</c>).
+    /// <c>IDialogService</c>, <c>IMapService</c>, <c>IScreenWakeService</c>, <c>IBackgroundTrackingService</c> and
+    /// <c>IUiTicker</c>).
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="options">Tracking thresholds; the defaults are used when omitted.</param>
