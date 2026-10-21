@@ -93,4 +93,6 @@ public sealed class FakeTrackingService : ITrackingService
     public void RaiseTrackUpdated() => TrackUpdated?.Invoke(this, EventArgs.Empty);
 
     public void RaiseListeningFailed(GeolocationError error) => ListeningFailed?.Invoke(this, error);
+
+    public void RaiseWalkFinished(WalkSummary walk) => WalkFinished?.Invoke(this, walk);
 }

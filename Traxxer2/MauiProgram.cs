@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using SkiaSharp.Views.Maui.Controls.Hosting;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.DependencyInjection;
+using Traxxer2.Core.Persistence;
 using Traxxer2.Services;
 
 namespace Traxxer2
@@ -27,7 +28,13 @@ namespace Traxxer2
             builder.Logging.AddDebug();
 #endif
 
-            return builder.Build();
+            var app = builder.Build();
+
+            // Singletons are lazy; create the walk saver now so it hears about every walk, even one that ends
+            // in the background service before any page has been shown.
+            app.Services.GetRequiredService<WalkPersistenceService>();
+
+            return app;
         }
 
         static void RegisterServices(IServiceCollection services)
@@ -50,6 +57,15 @@ namespace Traxxer2
 #endif
             services.AddSingleton<IDialogService, MauiDialogService>();
             services.AddSingleton<IUiTicker, DispatcherUiTicker>();
+#if ANDROID
+            services.AddSingleton<IUserNotificationService, AndroidUserNotificationService>();
+#else
+            services.AddSingleton<IUserNotificationService, NoOpUserNotificationService>();
+#endif
+
+            // Finished walks are stored as one JSON file each in the app's private data directory.
+            services.AddSingleton<IWalkRepository>(_ =>
+                new JsonWalkRepository(Path.Combine(FileSystem.AppDataDirectory, "walks")));
 
             // The page attaches its map control to this instance, so the view model and the page share it.
             services.AddSingleton<MapsuiMapService>();

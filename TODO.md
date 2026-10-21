@@ -5,7 +5,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 
 ## Core features
 
-- [ ] Persist finished walks (`ITrackingService.WalkFinished` is raised but nothing consumes it yet)
+- [x] Persist finished walks (one JSON file per walk, retry once then notify/alert on failure)
 - [ ] Walk history page (list past walks with date, duration, distance)
 - [ ] Walk detail page showing the recorded route on the map
 - [ ] Export a walk as GPX (`WalkSummary` is designed for this)

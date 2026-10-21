@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.DependencyInjection;
+using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tests.Fakes;
 using Traxxer2.Core.Tracking;
 using Traxxer2.Core.Tracking.Filters;
@@ -23,6 +25,8 @@ public class ServiceCollectionExtensionsTests
         services.AddSingleton(Substitute.For<IScreenWakeService>());
         services.AddSingleton(Substitute.For<IBackgroundTrackingService>());
         services.AddSingleton<IUiTicker>(new FakeUiTicker());
+        services.AddSingleton(Substitute.For<IUserNotificationService>());
+        services.AddSingleton(Substitute.For<IWalkRepository>());
         return services;
     }
 
@@ -151,6 +155,62 @@ public class ServiceCollectionExtensionsTests
         Assert.HasCount(3, filters);
         Assert.IsInstanceOfType<AccuracyFilter>(filters[0]);
         Assert.IsInstanceOfType<MinMovementFilter>(filters[1]);
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_ResolvesTheWalkPersistenceServiceAsASingleton()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        var persistence = provider.GetRequiredService<WalkPersistenceService>();
+        Assert.AreSame(persistence, provider.GetRequiredService<WalkPersistenceService>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_WithoutPersistenceOptions_UsesDefaults()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreEqual(new WalkPersistenceOptions(), provider.GetRequiredService<WalkPersistenceOptions>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_DoesNotOverrideExistingPersistenceOptions()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        var custom = new WalkPersistenceOptions { MinDistanceMeters = 50 };
+        services.AddSingleton(custom);
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreSame(custom, provider.GetRequiredService<WalkPersistenceOptions>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_WithoutAWalkRepository_FailsValidationOnBuild()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.RemoveAll<IWalkRepository>();
+        services.AddTraxxerCore();
+
+        Assert.Throws<AggregateException>(() => BuildProvider(services));
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_WithoutANotificationService_FailsValidationOnBuild()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.RemoveAll<IUserNotificationService>();
+        services.AddTraxxerCore();
+
+        Assert.Throws<AggregateException>(() => BuildProvider(services));
     }
 
     [TestMethod]
