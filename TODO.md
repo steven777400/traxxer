@@ -16,6 +16,10 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Calorie burn estimation
 - [ ] Bike vs walk mode (different distance filters, different calorie burn formula)
 - [ ] Bike mode display with circle compass, map rotation, and speedometer (like Google Maps navigation)
+- [ ] display list of previous walks with date, duration, distance, and calories burned
+- [ ] merge similar previous walks into one record
+- [ ] when standing still, mark a point on the map indicated a stop there, persist this with the walk
+- [ ] Saved walks near me option, to show a list of walks that are near the current location
 
 ## Platform support
 
