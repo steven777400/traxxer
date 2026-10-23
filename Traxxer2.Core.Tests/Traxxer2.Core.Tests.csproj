@@ -23,4 +23,8 @@
     <ProjectReference Include="..\Traxxer2.Core\Traxxer2.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="GPX\" />
+  </ItemGroup>
+
 </Project>
