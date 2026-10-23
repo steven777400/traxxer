@@ -25,6 +25,10 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Edit/trim mode to remove unwanted segments of a walk (e.g., if the user forgot to stop tracking when they got home)
 - [ ] Estimate distance back to start point and display on map, with a "return to start" button that will show the route back to the starting point, following the shortest path based on the path already taken. e.g. if the user walked in a loop several times, it should show the shortest way along the loop back, not just reverse the track
 - [ ] Calendar view that shows total miles and calories burned per day, week, month, and year, with the ability to drill down into each day to see the individual walks
+- [ ] If data/cellular signal is lost, ensure the app still works even though map tiles may not load, and the app should still be able to record the walk and save it for later viewing when the data signal is restored.
+- [ ] Is there a way when the saved walks can be assigned a name automatically based on nearby features on the map?
+- [ ] When the walk ends, or a saved walk is selected, zoom the map to show the entire walk.
+- [ ] Place a green flag at the start, and a checkered flag at the end of the walk, and a yellow dot for any stops along the way. If the start and end are very near each other, the checkered flag should be placed slightly offset from the start so that both are visible.
 
 ## Platform support
 
