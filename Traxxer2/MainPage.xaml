@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
              xmlns:vm="clr-namespace:Traxxer2.Core.ViewModels;assembly=Traxxer2.Core"
+             xmlns:services="clr-namespace:Traxxer2.Services"
              x:Class="Traxxer2.MainPage"
              x:DataType="vm:MainViewModel">
 
@@ -84,6 +85,11 @@
                     </DataTrigger>
                 </Button.Triggers>
             </Button>
+
+            <Label Text="{x:Static services:BuildInfo.DisplayText}"
+                   FontSize="10"
+                   HorizontalTextAlignment="Center"
+                   TextColor="Gray" />
         </VerticalStackLayout>
 
     </Grid>
