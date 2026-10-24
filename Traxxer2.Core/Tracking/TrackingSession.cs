@@ -12,19 +12,22 @@ public sealed class TrackingSession
 {
     readonly LocationFilterPipeline _filters;
     readonly TimeProvider _timeProvider;
+    readonly TrackingOptions _options;
     readonly List<Location> _points = [];
 
     Location? _lastAccepted;
     long? _runningSince;
     TimeSpan _accumulated;
 
-    public TrackingSession(LocationFilterPipeline filters, TimeProvider timeProvider)
+    // options is optional so existing callers keep working with the defaults.
+    public TrackingSession(LocationFilterPipeline filters, TimeProvider timeProvider, TrackingOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(filters);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
         _filters = filters;
         _timeProvider = timeProvider;
+        _options = options ?? new TrackingOptions();
     }
 
     public Guid Id { get; private set; }
@@ -63,6 +66,8 @@ public sealed class TrackingSession
 
     /// <summary>
     /// Evaluates a new fix against the filters and, if accepted, extends the track and distance.
+    /// When the new fix shows that the previous track point was a GPS spike (see <see cref="SpikeDetector"/>),
+    /// that point is removed from the track and distance first.
     /// Returns <see cref="LocationDecision.Reject"/> when the session is not active.
     /// </summary>
     public LocationDecision Process(Location location)
@@ -75,6 +80,8 @@ public sealed class TrackingSession
         var decision = _filters.Evaluate(location, _lastAccepted);
         if (decision == LocationDecision.AddToTrack)
         {
+            RemoveLastPointIfSpike(location);
+
             if (_lastAccepted is not null)
                 TotalMeters += _lastAccepted.DistanceMetersTo(location);
 
@@ -83,6 +90,22 @@ public sealed class TrackingSession
         }
 
         return decision;
+    }
+
+    // The start point (index 0) is never removed because a spike needs a point before it.
+    void RemoveLastPointIfSpike(Location next)
+    {
+        if (_points.Count < 2)
+            return;
+
+        var a = _points[^2];
+        var b = _points[^1];
+        if (!SpikeDetector.IsSpike(a, b, next, _options.SpikeMinLegMeters))
+            return;
+
+        TotalMeters -= a.DistanceMetersTo(b);
+        _points.RemoveAt(_points.Count - 1);
+        _lastAccepted = a;
     }
 
     /// <summary>Ends the walk, freezing elapsed time, and returns its summary.</summary>

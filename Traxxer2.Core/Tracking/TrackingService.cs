@@ -111,7 +111,7 @@ public sealed class TrackingService : ITrackingService
         SetState(TrackingState.Idle);
     }
 
-    TrackingSession CreateSession() => new(_filters, _timeProvider);
+    TrackingSession CreateSession() => new(_filters, _timeProvider, _options);
 
     void SetState(TrackingState state)
     {

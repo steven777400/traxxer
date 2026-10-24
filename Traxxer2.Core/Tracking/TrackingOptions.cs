@@ -11,6 +11,13 @@ public sealed record TrackingOptions
     /// <summary>Fixes closer than this to the last accepted track point do not extend the track.</summary>
     public double MinMovementMeters { get; init; } = 3;
 
+    /// <summary>
+    /// A track point B between neighbours A and C is removed as a GPS glitch when A–C is shorter than both
+    /// A–B and B–C and both of those legs are at least this long. The minimum keeps tight turns and
+    /// U-turns from being mistaken for glitches.
+    /// </summary>
+    public double SpikeMinLegMeters { get; init; } = 10;
+
     /// <summary>Timeout for a one-off "where am I" lookup before falling back to the last known location.</summary>
     public TimeSpan CurrentLocationTimeout { get; init; } = TimeSpan.FromSeconds(10);
 

@@ -228,4 +228,75 @@ public class TrackingSessionTests
 
         Assert.HasCount(1, summary.Points);
     }
+
+    [TestMethod]
+    public void Process_SingleFixJumpingFarAwayAndBack_IsRemovedOnTheNextFix()
+    {
+        // A walker moving ~1.4 m/s, with one GPS glitch that reports a good accuracy but lands ~55 m away.
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        var first = start.MetersNorthOf(4.2, accuracy: 5, secondsLater: 3);
+        var glitch = start.MetersNorthOf(60, accuracy: 5, secondsLater: 4);
+        var next = start.MetersNorthOf(8.4, accuracy: 5, secondsLater: 6);
+
+        _session.Process(first);
+        var glitchDecision = _session.Process(glitch);
+
+        // The glitch cannot be recognised until the following fix arrives.
+        Assert.AreEqual(LocationDecision.AddToTrack, glitchDecision);
+        Assert.AreEqual(60, _session.TotalMeters, DistanceTolerance);
+
+        var nextDecision = _session.Process(next);
+
+        Assert.AreEqual(LocationDecision.AddToTrack, nextDecision);
+        Assert.HasCount(3, _session.Points);
+        Assert.AreSame(start, _session.Points[0]);
+        Assert.AreSame(first, _session.Points[1]);
+        Assert.AreSame(next, _session.Points[2]);
+        Assert.AreEqual(8.4, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Process_GlitchRightAfterStart_IsRemovedButTheStartPointIsKept()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        var glitch = start.MetersNorthOf(80, accuracy: 5, secondsLater: 1);
+        var next = start.MetersNorthOf(4, accuracy: 5, secondsLater: 3);
+
+        _session.Process(glitch);
+        _session.Process(next);
+
+        Assert.HasCount(2, _session.Points);
+        Assert.AreSame(start, _session.Points[0]);
+        Assert.AreSame(next, _session.Points[1]);
+        Assert.AreEqual(4, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Process_StraightWalkWithLongSteps_KeepsEveryPoint()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+
+        for (var i = 1; i <= 5; i++)
+            _session.Process(start.MetersNorthOf(15 * i, accuracy: 5, secondsLater: 10 * i));
+
+        Assert.HasCount(6, _session.Points);
+        Assert.AreEqual(75, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Process_TurnbackWithShortLegs_IsNotTreatedAsAGlitch()
+    {
+        // Out-and-back turnaround with ~4 m between fixes: shorter than SpikeMinLegMeters, so the apex stays.
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+
+        _session.Process(start.MetersNorthOf(4, accuracy: 5, secondsLater: 3));
+        _session.Process(start.MetersNorthOf(8, accuracy: 5, secondsLater: 6));
+        _session.Process(start.MetersNorthOf(4.5, accuracy: 5, secondsLater: 9));
+
+        Assert.HasCount(4, _session.Points);
+    }
 }

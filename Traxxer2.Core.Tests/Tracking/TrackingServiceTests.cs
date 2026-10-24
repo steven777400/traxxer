@@ -282,6 +282,24 @@ public class TrackingServiceTests
     }
 
     [TestMethod]
+    public async Task LocationChanged_FixRevealingAGpsSpike_RemovesItAndRaisesTrackUpdated()
+    {
+        var start = await StartTrackingAsync();
+        _location.RaiseLocation(start.MetersNorthOf(4, accuracy: 5, secondsLater: 3));
+        var glitch = start.MetersNorthOf(60, accuracy: 5, secondsLater: 4);
+        _location.RaiseLocation(glitch);
+        _trackUpdates = 0;
+        var next = start.MetersNorthOf(8, accuracy: 5, secondsLater: 6);
+
+        _location.RaiseLocation(next);
+
+        Assert.AreEqual(1, _trackUpdates);
+        Assert.HasCount(3, _service.Session.Points);
+        Assert.DoesNotContain(glitch, _service.Session.Points);
+        Assert.AreEqual(8, _service.Session.TotalMeters, 0.1);
+    }
+
+    [TestMethod]
     public async Task LocationChanged_PoorAccuracy_IsIgnored()
     {
         var start = await StartTrackingAsync();
