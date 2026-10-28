@@ -47,6 +47,15 @@
 		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
 	</PropertyGroup>
 
+	<!-- Android: auto-increment the version on every build -->
+	<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+		<!-- android:versionCode = minutes since 2025-01-01 (UTC); must always increase and stay below 2,100,000,000 -->
+		<ApplicationVersion>$([System.Math]::Floor($([System.DateTime]::UtcNow.Subtract($([System.DateTime]::Parse('2025-01-01'))).TotalMinutes)))</ApplicationVersion>
+
+		<!-- android:versionName = build date (UTC) as a version, e.g. 2026.5.14 -->
+		<ApplicationDisplayVersion>$([System.DateTime]::UtcNow.ToString('yyyy.M.d'))</ApplicationDisplayVersion>
+	</PropertyGroup>
+
 	<ItemGroup>
 		<!-- App Icon -->
 		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\traxxer.png" Color="#512BD4" />

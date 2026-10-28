@@ -38,7 +38,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 
 - [ ] Test the foreground service and notification on Android 13+ with notification permission denied
 - [ ] Test behavior with the screen off / app backgrounded for a long walk (battery optimization, OEM task killers)
-- [ ] Is it possible for the Android manifest version number and name to autoincrement with each build?  If so, implement that.
+- [x] Is it possible for the Android manifest version number and name to autoincrement with each build?  If so, implement that.
 - [ ] While tracking, appear on the lock screen
 
 ## UI / UX
