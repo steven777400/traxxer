@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Traxxer2.Core.Menu;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tracking;
 using Traxxer2.Core.Tracking.Filters;
@@ -11,10 +12,12 @@ public static class ServiceCollectionExtensions
 {
     /// <summary>
     /// Registers the platform-independent services: tracking options, the location filter pipeline,
-    /// <see cref="ITrackingService"/>, <see cref="WalkPersistenceService"/> and <see cref="MainViewModel"/>.
+    /// <see cref="ITrackingService"/>, <see cref="WalkPersistenceService"/>, <see cref="MainViewModel"/> and
+    /// <see cref="MenuViewModel"/> (listing <see cref="AppMenuCatalog.Default"/> unless the host registers its own
+    /// <c>IReadOnlyList&lt;AppMenuItem&gt;</c> first).
     /// The host must still register the platform services (<c>ILocationService</c>, <c>IPermissionService</c>,
     /// <c>IDialogService</c>, <c>IMapService</c>, <c>IScreenWakeService</c>, <c>IBackgroundTrackingService</c>,
-    /// <c>IUiTicker</c>, <c>IUserNotificationService</c>) and <see cref="IWalkRepository"/>.
+    /// <c>IUiTicker</c>, <c>IUserNotificationService</c>, <c>INavigationService</c>) and <see cref="IWalkRepository"/>.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="options">Tracking thresholds; the defaults are used when omitted.</param>
@@ -40,6 +43,9 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<WalkPersistenceService>();
 
         services.TryAddSingleton<MainViewModel>();
+
+        services.TryAddSingleton(AppMenuCatalog.Default);
+        services.TryAddSingleton<MenuViewModel>();
 
         return services;
     }

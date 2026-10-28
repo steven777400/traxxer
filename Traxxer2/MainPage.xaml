@@ -4,8 +4,10 @@
              xmlns:mapsui="clr-namespace:Mapsui.UI.Maui;assembly=Mapsui.UI.Maui"
              xmlns:vm="clr-namespace:Traxxer2.Core.ViewModels;assembly=Traxxer2.Core"
              xmlns:services="clr-namespace:Traxxer2.Services"
+             xmlns:controls="clr-namespace:Traxxer2.Controls"
              x:Class="Traxxer2.MainPage"
-             x:DataType="vm:MainViewModel">
+             x:DataType="vm:MainViewModel"
+             Shell.NavBarIsVisible="False">
 
     <Grid RowDefinitions="*,Auto">
 
@@ -91,6 +93,10 @@
                    HorizontalTextAlignment="Center"
                    TextColor="Gray" />
         </VerticalStackLayout>
+
+        <controls:MenuOverlay x:Name="menuOverlay"
+                              Grid.Row="0"
+                              Grid.RowSpan="2" />
 
     </Grid>
 

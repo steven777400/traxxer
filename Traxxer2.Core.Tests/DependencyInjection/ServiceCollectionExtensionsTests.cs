@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.DependencyInjection;
+using Traxxer2.Core.Menu;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tests.Fakes;
 using Traxxer2.Core.Tracking;
@@ -26,6 +27,7 @@ public class ServiceCollectionExtensionsTests
         services.AddSingleton(Substitute.For<IBackgroundTrackingService>());
         services.AddSingleton<IUiTicker>(new FakeUiTicker());
         services.AddSingleton(Substitute.For<IUserNotificationService>());
+        services.AddSingleton(Substitute.For<INavigationService>());
         services.AddSingleton(Substitute.For<IWalkRepository>());
         return services;
     }
@@ -208,6 +210,52 @@ public class ServiceCollectionExtensionsTests
     {
         var services = CreateServicesWithPlatformFakes();
         services.RemoveAll<IUserNotificationService>();
+        services.AddTraxxerCore();
+
+        Assert.Throws<AggregateException>(() => BuildProvider(services));
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_ResolvesTheMenuViewModelAsASingleton()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        var menu = provider.GetRequiredService<MenuViewModel>();
+        Assert.AreSame(menu, provider.GetRequiredService<MenuViewModel>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_MenuListsTheDefaultCatalog()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreSame(AppMenuCatalog.Default, provider.GetRequiredService<MenuViewModel>().Items);
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_DoesNotOverrideExistingMenuItems()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        IReadOnlyList<AppMenuItem> custom = [new AppMenuItem("custom", "Custom", "custom", "custom-route")];
+        services.AddSingleton(custom);
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreSame(custom, provider.GetRequiredService<MenuViewModel>().Items);
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_WithoutANavigationService_FailsValidationOnBuild()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.RemoveAll<INavigationService>();
         services.AddTraxxerCore();
 
         Assert.Throws<AggregateException>(() => BuildProvider(services));

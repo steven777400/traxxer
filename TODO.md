@@ -43,6 +43,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 
 ## UI / UX
 
+- [x] Hamburger menu (upper-left overlay drawer). To add a menu entry, append it to `AppMenuCatalog` and register its route (placeholder entries open the "Coming soon" page)
 - [ ] Make the recenter button background and entire app theme-aware (colors/contrast/dark mode)
 - [ ] Add a confirmation before stopping a walk, or an undo option
 - [ ] Add a pause / resume option

@@ -4,18 +4,23 @@ using Traxxer2.Services;
 namespace Traxxer2
 {
     /// <summary>
-    /// Thin view: all behavior lives in <see cref="MainViewModel"/>. The page only hands its map control to the
-    /// map service and forwards lifecycle events.
+    /// Thin view: all behavior lives in <see cref="MainViewModel"/> and <see cref="MenuViewModel"/>. The page only hands
+    /// its map control to the map service and forwards lifecycle events.
     /// </summary>
     public partial class MainPage : ContentPage
     {
         readonly MainViewModel _viewModel;
+        readonly MenuViewModel _menu;
 
-        public MainPage(MainViewModel viewModel, MapsuiMapService mapService)
+        public MainPage(MainViewModel viewModel, MenuViewModel menu, MapsuiMapService mapService)
         {
             InitializeComponent();
 
             _viewModel = viewModel;
+            _menu = menu;
+
+            // The overlay has its own binding context, set before the page's so it never briefly sees MainViewModel.
+            menuOverlay.BindingContext = menu;
             BindingContext = viewModel;
 
             mapService.Attach(mapControl.Map);
@@ -32,6 +37,16 @@ namespace Traxxer2
             base.OnAppearing();
 
             await _viewModel.InitializeAsync();
+        }
+
+        /// <summary>Lets the back button dismiss an open menu before it leaves the page.</summary>
+        protected override bool OnBackButtonPressed()
+        {
+            if (!_menu.IsOpen)
+                return base.OnBackButtonPressed();
+
+            _menu.CloseCommand.Execute(null);
+            return true;
         }
     }
 }

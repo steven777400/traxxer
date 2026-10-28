@@ -56,6 +56,7 @@ namespace Traxxer2
             services.AddSingleton<IBackgroundTrackingService, NoOpBackgroundTrackingService>();
 #endif
             services.AddSingleton<IDialogService, MauiDialogService>();
+            services.AddSingleton<INavigationService, ShellNavigationService>();
             services.AddSingleton<IUiTicker, DispatcherUiTicker>();
 #if ANDROID
             services.AddSingleton<IUserNotificationService, AndroidUserNotificationService>();
@@ -72,6 +73,7 @@ namespace Traxxer2
             services.AddSingleton<IMapService>(sp => sp.GetRequiredService<MapsuiMapService>());
 
             services.AddTransient<MainPage>();
+            services.AddTransient<ComingSoonPage>();
         }
     }
 }

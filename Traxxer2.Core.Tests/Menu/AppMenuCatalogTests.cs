@@ -1,0 +1,43 @@
+using Traxxer2.Core.Menu;
+using Traxxer2.Core.Navigation;
+
+namespace Traxxer2.Core.Tests.Menu;
+
+[TestClass]
+public class AppMenuCatalogTests
+{
+    [TestMethod]
+    public void Default_ListsHistorySettingsAndAboutInOrder()
+    {
+        var titles = AppMenuCatalog.Default.Select(item => item.Title).ToArray();
+
+        CollectionAssert.AreEqual(new[] { "History", "Settings", "About" }, titles);
+    }
+
+    [TestMethod]
+    public void Default_IdsAreUnique()
+    {
+        var ids = AppMenuCatalog.Default.Select(item => item.Id).ToArray();
+
+        Assert.HasCount(ids.Length, ids.Distinct());
+    }
+
+    [TestMethod]
+    public void Default_EveryEntryHasAnIdTitleIconAndRoute()
+    {
+        foreach (var item in AppMenuCatalog.Default)
+        {
+            Assert.IsFalse(string.IsNullOrWhiteSpace(item.Id), "Id");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(item.Title), $"Title of '{item.Id}'");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(item.Icon), $"Icon of '{item.Id}'");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(item.Route), $"Route of '{item.Id}'");
+        }
+    }
+
+    [TestMethod]
+    public void Default_PlaceholderEntriesOpenTheComingSoonPageWithTheirTitle()
+    {
+        foreach (var item in AppMenuCatalog.Default)
+            Assert.AreEqual(AppRoutes.ComingSoonFor(item.Title), item.Route, $"Route of '{item.Id}'");
+    }
+}
