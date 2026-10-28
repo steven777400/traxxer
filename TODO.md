@@ -16,9 +16,9 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Expose `TrackingOptions` (accuracy / minimum movement) in a settings page
 - [ ] Calorie burn estimation (see CalorieEstimation.md for details)
 - [ ] Bike vs walk mode (different distance filters, different calorie burn formula)
-- [ ] Bike mode display with circle compass, map rotation, and speedometer (like Google Maps navigation)
+- [ ] Compass mode display with circle compass, map rotation, and speedometer
 - [ ] display list of previous walks with date, duration, distance, and calories burned
-- [ ] merge similar previous walks into one record group
+- [ ] merge similar previous walks - defined not strictly by route but by location area - into one record group
 - [ ] when standing still, mark a point on the map indicated a stop there, persist this with the walk
 - [ ] Saved walks near me option, to show a list of walks that are near the current location
 - [ ] When GPS signal is lost, such as going through a tunnel, when its reacquired, assume the entire distance traveled during that time was in a straight line between the last known location and the new location, and add that distance to the total distance traveled.
@@ -29,6 +29,8 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Is there a way when the saved walks can be assigned a name automatically based on nearby features on the map?
 - [ ] When the walk ends, or a saved walk is selected, zoom the map to show the entire walk.
 - [ ] Place a green flag at the start, and a checkered flag at the end of the walk, and a yellow dot for any stops along the way. If the start and end are very near each other, the checkered flag should be placed slightly offset from the start so that both are visible.
+- [ ] Auto stop walk if speed exceeds a certain threshold (e.g., 15 mph) for a certain duration (e.g., 30 seconds), to prevent accidental tracking of car rides.
+- [ ] Review if the spike detection is ok.  If not, consider an alternative approach which looks at the percent by which AB and BC exceed AC , and if that percent exceeds a threshold, then consider it a spike.  This would be more robust to GPS noise and would not require a fixed distance threshold.
 
 ## Platform support
 
@@ -36,6 +38,8 @@ Items are based on the current state of the code; adjust priorities as needed.
 
 - [ ] Test the foreground service and notification on Android 13+ with notification permission denied
 - [ ] Test behavior with the screen off / app backgrounded for a long walk (battery optimization, OEM task killers)
+- [ ] Is it possible for the Android manifest version number and name to autoincrement with each build?  If so, implement that.
+- [ ] While tracking, appear on the lock screen
 
 ## UI / UX
 

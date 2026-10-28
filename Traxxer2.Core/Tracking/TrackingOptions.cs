@@ -16,7 +16,7 @@ public sealed record TrackingOptions
     /// A–B and B–C and both of those legs are at least this long. The minimum keeps tight turns and
     /// U-turns from being mistaken for glitches.
     /// </summary>
-    public double SpikeMinLegMeters { get; init; } = 10;
+    public double SpikeMinLegMeters { get; init; } = 5;
 
     /// <summary>Timeout for a one-off "where am I" lookup before falling back to the last known location.</summary>
     public TimeSpan CurrentLocationTimeout { get; init; } = TimeSpan.FromSeconds(10);
