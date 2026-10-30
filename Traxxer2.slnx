@@ -1,5 +1,7 @@
 <Solution>
   <Project Path="Traxxer2.Core.Tests/Traxxer2.Core.Tests.csproj" />
   <Project Path="Traxxer2.Core/Traxxer2.Core.csproj" />
-  <Project Path="Traxxer2/Traxxer2.csproj" />
+  <Project Path="Traxxer2/Traxxer2.csproj">
+    <Deploy Solution="Debug|*" />
+  </Project>
 </Solution>

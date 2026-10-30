@@ -3,6 +3,9 @@ namespace Traxxer2.Core.Navigation;
 /// <summary>Route names understood by <see cref="Abstractions.INavigationService"/>. Add a constant here for each new page.</summary>
 public static class AppRoutes
 {
+    /// <summary>The list of saved walks.</summary>
+    public const string History = "history";
+
     /// <summary>Shared placeholder page for menu entries whose feature is not built yet.</summary>
     public const string ComingSoon = "coming-soon";
 

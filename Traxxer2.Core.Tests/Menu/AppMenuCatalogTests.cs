@@ -35,9 +35,20 @@ public class AppMenuCatalogTests
     }
 
     [TestMethod]
-    public void Default_PlaceholderEntriesOpenTheComingSoonPageWithTheirTitle()
+    public void Default_HistoryOpensTheHistoryPage()
     {
-        foreach (var item in AppMenuCatalog.Default)
+        var history = AppMenuCatalog.Default.Single(item => item.Id == "history");
+
+        Assert.AreEqual(AppRoutes.History, history.Route);
+    }
+
+    [TestMethod]
+    public void Default_EntriesWithoutAPageOpenTheComingSoonPageWithTheirTitle()
+    {
+        var placeholders = AppMenuCatalog.Default.Where(item => item.Id != "history").ToArray();
+
+        Assert.IsNotEmpty(placeholders);
+        foreach (var item in placeholders)
             Assert.AreEqual(AppRoutes.ComingSoonFor(item.Title), item.Route, $"Route of '{item.Id}'");
     }
 }

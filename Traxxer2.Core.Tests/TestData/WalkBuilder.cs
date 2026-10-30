@@ -10,10 +10,11 @@ public static class WalkBuilder
     public static WalkSummary Create(
         double distanceMeters = 100,
         Guid? id = null,
-        IReadOnlyList<Location>? points = null) =>
+        IReadOnlyList<Location>? points = null,
+        DateTimeOffset? startedAt = null) =>
         new(
             id ?? Guid.NewGuid(),
-            StartedAt,
+            startedAt ?? StartedAt,
             TimeSpan.FromMinutes(12) + TimeSpan.FromSeconds(34),
             distanceMeters,
             points ?? new[] { LocationBuilder.At(40.0, -75.0, accuracy: 5), LocationBuilder.At(40.001, -75.0, accuracy: 5) });

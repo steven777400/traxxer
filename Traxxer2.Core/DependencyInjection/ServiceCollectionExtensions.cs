@@ -12,7 +12,8 @@ public static class ServiceCollectionExtensions
 {
     /// <summary>
     /// Registers the platform-independent services: tracking options, the location filter pipeline,
-    /// <see cref="ITrackingService"/>, <see cref="WalkPersistenceService"/>, <see cref="MainViewModel"/> and
+    /// <see cref="ITrackingService"/>, <see cref="WalkPersistenceService"/> (also exposed as
+    /// <see cref="IWalkSavedSource"/>), <see cref="MainViewModel"/>, <see cref="HistoryViewModel"/> and
     /// <see cref="MenuViewModel"/> (listing <see cref="AppMenuCatalog.Default"/> unless the host registers its own
     /// <c>IReadOnlyList&lt;AppMenuItem&gt;</c> first).
     /// The host must still register the platform services (<c>ILocationService</c>, <c>IPermissionService</c>,
@@ -41,8 +42,10 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton(new WalkPersistenceOptions());
         services.TryAddSingleton<WalkPersistenceService>();
+        services.TryAddSingleton<IWalkSavedSource>(sp => sp.GetRequiredService<WalkPersistenceService>());
 
         services.TryAddSingleton<MainViewModel>();
+        services.TryAddSingleton<HistoryViewModel>();
 
         services.TryAddSingleton(AppMenuCatalog.Default);
         services.TryAddSingleton<MenuViewModel>();

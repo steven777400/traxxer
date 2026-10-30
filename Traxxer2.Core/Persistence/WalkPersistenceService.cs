@@ -8,8 +8,9 @@ namespace Traxxer2.Core.Persistence;
 /// Saves every walk that <see cref="ITrackingService"/> reports as finished. A failed save is retried once; if that
 /// also fails the user is told through a notification (the UI may be closed while a walk ends in the background),
 /// falling back to an alert when no notification can be shown. Must be created at startup so no walk is missed.
+/// Each walk that is stored is announced through <see cref="WalkSaved"/>.
 /// </summary>
-public sealed class WalkPersistenceService : IDisposable
+public sealed class WalkPersistenceService : IWalkSavedSource, IDisposable
 {
     const int MaxSaveAttempts = 2;
 
@@ -40,6 +41,12 @@ public sealed class WalkPersistenceService : IDisposable
         _tracking.WalkFinished += OnWalkFinished;
     }
 
+    /// <summary>
+    /// Raised after a walk has been stored, on the thread that finished the walk (the UI thread). Persisting
+    /// continues on that thread, so do not add <c>ConfigureAwait(false)</c> to the awaits that lead here.
+    /// </summary>
+    public event EventHandler<WalkSummary>? WalkSaved;
+
     public void Dispose()
     {
         if (_disposed)
@@ -61,13 +68,36 @@ public sealed class WalkPersistenceService : IDisposable
             return;
 
         if (await TrySaveWithRetryAsync(walk, cancellationToken))
+        {
+            RaiseWalkSaved(walk);
             return;
+        }
 
         await ReportFailureAsync(walk);
     }
 
     // Fire and forget: PersistAsync handles its own failures, so the discarded task never faults.
     void OnWalkFinished(object? sender, WalkSummary walk) => _ = PersistAsync(walk);
+
+    // The walk is already stored, so a misbehaving subscriber must neither fault the fire-and-forget task nor
+    // stop the remaining subscribers from hearing about it.
+    void RaiseWalkSaved(WalkSummary walk)
+    {
+        if (WalkSaved is not { } handlers)
+            return;
+
+        foreach (var handler in handlers.GetInvocationList().Cast<EventHandler<WalkSummary>>())
+        {
+            try
+            {
+                handler(this, walk);
+            }
+            catch (Exception)
+            {
+                // Nothing useful can be done with a subscriber's failure here.
+            }
+        }
+    }
 
     async Task<bool> TrySaveWithRetryAsync(WalkSummary walk, CancellationToken cancellationToken)
     {

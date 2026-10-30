@@ -10,7 +10,7 @@ public static class AppMenuCatalog
 {
     public static IReadOnlyList<AppMenuItem> Default { get; } =
     [
-        Placeholder("history", "History", icon: "history"),
+        new("history", "History", "history", AppRoutes.History),
         Placeholder("settings", "Settings", icon: "settings"),
         Placeholder("about", "About", icon: "info"),
     ];

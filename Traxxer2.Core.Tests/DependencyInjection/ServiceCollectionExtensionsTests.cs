@@ -196,6 +196,31 @@ public class ServiceCollectionExtensionsTests
     }
 
     [TestMethod]
+    public void AddTraxxerCore_ResolvesTheHistoryViewModelAsASingleton()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        var history = provider.GetRequiredService<HistoryViewModel>();
+        Assert.AreSame(history, provider.GetRequiredService<HistoryViewModel>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_WalkSavedSourceIsTheWalkPersistenceService()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreSame(
+            provider.GetRequiredService<WalkPersistenceService>(),
+            provider.GetRequiredService<IWalkSavedSource>());
+    }
+
+    [TestMethod]
     public void AddTraxxerCore_WithoutAWalkRepository_FailsValidationOnBuild()
     {
         var services = CreateServicesWithPlatformFakes();

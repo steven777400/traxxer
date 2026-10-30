@@ -7,10 +7,10 @@ Items are based on the current state of the code; adjust priorities as needed.
 
 - [x] Persist finished walks (one JSON file per walk, retry once then notify/alert on failure)
 - [ ] Add elevation data to the walk and display (from GPS)
-- [ ] Walk history page (list past walks with date, duration, distance)
+- [x] Walk history page (list past walks with date, duration, distance)
 - [ ] Walk detail page showing the recorded route on the map
 - [ ] Export a walk as GPX (`WalkSummary` is designed for this)
-- [ ] Delete / rename saved walks
+- [ ] Delete / rename saved walks, including corrupt files
 - [ ] Recover an in-progress walk if the app process is killed (currently `MainViewModel.OnUnloaded` just stops tracking)
 - [ ] Let the user choose the distance unit (`TrackingStatusFormatter.DisplayUnit` is a compile-time constant)
 - [ ] Expose `TrackingOptions` (accuracy / minimum movement) in a settings page

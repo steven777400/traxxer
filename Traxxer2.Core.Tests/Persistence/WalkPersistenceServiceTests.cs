@@ -265,6 +265,127 @@ public class WalkPersistenceServiceTests
         VerifySaveCalls(2);
     }
 
+    // ---------------------------------------------------------------- WalkSaved
+
+    List<WalkSummary> CaptureSavedWalks()
+    {
+        var saved = new List<WalkSummary>();
+        _service.WalkSaved += (_, walk) => saved.Add(walk);
+        return saved;
+    }
+
+    [TestMethod]
+    public async Task WalkSaved_SaveSucceeds_IsRaisedOnceWithTheWalk()
+    {
+        var saved = CaptureSavedWalks();
+        var walk = WalkBuilder.Create();
+
+        await _service.PersistAsync(walk);
+
+        Assert.HasCount(1, saved);
+        Assert.AreSame(walk, saved[0]);
+    }
+
+    [TestMethod]
+    public async Task WalkSaved_RaisedByTheServiceItself_NotAnotherSender()
+    {
+        object? sender = null;
+        _service.WalkSaved += (s, _) => sender = s;
+
+        await _service.PersistAsync(WalkBuilder.Create());
+
+        Assert.AreSame(_service, sender);
+    }
+
+    [TestMethod]
+    public async Task WalkSaved_ShortWalk_IsNotRaised()
+    {
+        var saved = CaptureSavedWalks();
+
+        await _service.PersistAsync(WalkBuilder.Create(distanceMeters: _options.MinDistanceMeters - 0.01));
+
+        Assert.IsEmpty(saved);
+    }
+
+    [TestMethod]
+    public async Task WalkSaved_NotRaisedUntilTheSaveHasCompleted()
+    {
+        var pending = new TaskCompletionSource();
+        ArrangeSaves(pending.Task);
+        var saved = CaptureSavedWalks();
+
+        var task = _service.PersistAsync(WalkBuilder.Create());
+
+        Assert.IsEmpty(saved);
+
+        pending.SetResult();
+        await task;
+
+        Assert.HasCount(1, saved);
+    }
+
+    [TestMethod]
+    public async Task WalkSaved_SaveSucceedsOnRetry_IsRaisedOnce()
+    {
+        ArrangeSaves(Failure(), Task.CompletedTask);
+        var saved = CaptureSavedWalks();
+
+        var task = _service.PersistAsync(WalkBuilder.Create());
+        Assert.IsEmpty(saved);
+
+        _time.Advance(_options.RetryDelay);
+        await task;
+
+        Assert.HasCount(1, saved);
+    }
+
+    [TestMethod]
+    public async Task WalkSaved_BothSavesFail_IsNotRaised()
+    {
+        ArrangeSaves(Failure(), Failure());
+        ArrangeNotificationShown(true);
+        var saved = CaptureSavedWalks();
+
+        var task = _service.PersistAsync(WalkBuilder.Create());
+        _time.Advance(_options.RetryDelay);
+        await task;
+
+        Assert.IsEmpty(saved);
+    }
+
+    [TestMethod]
+    public async Task WalkSaved_SubscriberThrows_OtherSubscribersStillHearAndNothingIsReported()
+    {
+        var saved = new List<WalkSummary>();
+        _service.WalkSaved += (_, _) => throw new InvalidOperationException("boom");
+        _service.WalkSaved += (_, walk) => saved.Add(walk);
+
+        await _service.PersistAsync(WalkBuilder.Create());
+
+        Assert.HasCount(1, saved);
+        VerifyNoReport();
+    }
+
+    [TestMethod]
+    public void WalkSaved_WalkFinished_IsRaisedOnceTheWalkIsStored()
+    {
+        var saved = CaptureSavedWalks();
+        var walk = WalkBuilder.Create();
+
+        _tracking.RaiseWalkFinished(walk);
+
+        Assert.HasCount(1, saved);
+        Assert.AreSame(walk, saved[0]);
+    }
+
+    [TestMethod]
+    public async Task WalkSaved_NoSubscribers_PersistingStillWorks()
+    {
+        await _service.PersistAsync(WalkBuilder.Create());
+
+        VerifySaveCalls(1);
+    }
+
     // ---------------------------------------------------------------- Dispose
 
     [TestMethod]
