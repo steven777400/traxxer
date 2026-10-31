@@ -493,4 +493,156 @@ public class JsonWalkRepositoryTests
         Assert.HasCount(11, (await ReadIndexAsync()).Walks);
         Assert.IsEmpty(Directory.GetFiles(_directory, "*.tmp"));
     }
+
+    // ---------------------------------------------------------------- Loading one walk
+
+    [TestMethod]
+    public async Task GetAsync_SavedWalk_ReturnsItWithItsPoints()
+    {
+        var first = new Location(40.5, -75.25)
+        {
+            Altitude = 120.5,
+            Accuracy = 4.5,
+            VerticalAccuracy = 8,
+            Speed = 1.4,
+            Course = 90,
+            Timestamp = new DateTimeOffset(2025, 1, 15, 8, 31, 0, TimeSpan.Zero),
+        };
+        var second = LocationBuilder.At(40.51, -75.26, accuracy: 6);
+        var walk = WalkBuilder.Create(distanceMeters: 1234.5, points: [first, second]);
+        await _repository.SaveAsync(walk);
+
+        var loaded = await _repository.GetAsync(walk.Id);
+
+        Assert.IsNotNull(loaded);
+        Assert.AreEqual(walk.Id, loaded.Id);
+        Assert.AreEqual(walk.StartedAt, loaded.StartedAt);
+        Assert.AreEqual(walk.StartedAt.Offset, loaded.StartedAt.Offset);
+        Assert.AreEqual(walk.Duration, loaded.Duration);
+        Assert.AreEqual(1234.5, loaded.DistanceMeters);
+        Assert.HasCount(2, loaded.Points);
+
+        Assert.AreEqual(40.5, loaded.Points[0].Latitude);
+        Assert.AreEqual(-75.25, loaded.Points[0].Longitude);
+        Assert.AreEqual(120.5, loaded.Points[0].Altitude);
+        Assert.AreEqual(4.5, loaded.Points[0].Accuracy);
+        Assert.AreEqual(8, loaded.Points[0].VerticalAccuracy);
+        Assert.AreEqual(1.4, loaded.Points[0].Speed);
+        Assert.AreEqual(90, loaded.Points[0].Course);
+        Assert.AreEqual(first.Timestamp, loaded.Points[0].Timestamp);
+
+        Assert.AreEqual(40.51, loaded.Points[1].Latitude);
+        Assert.AreEqual(-75.26, loaded.Points[1].Longitude);
+        Assert.AreEqual(6, loaded.Points[1].Accuracy);
+        Assert.IsNull(loaded.Points[1].Altitude);
+        Assert.IsNull(loaded.Points[1].Speed);
+    }
+
+    [TestMethod]
+    public async Task GetAsync_WalkWithoutPoints_ReturnsItWithNoPoints()
+    {
+        var walk = WalkBuilder.Create(points: []);
+        await _repository.SaveAsync(walk);
+
+        var loaded = await _repository.GetAsync(walk.Id);
+
+        Assert.IsNotNull(loaded);
+        Assert.IsEmpty(loaded.Points);
+    }
+
+    [TestMethod]
+    public async Task GetAsync_PicksTheRequestedWalk()
+    {
+        var one = WalkBuilder.Create(distanceMeters: 100);
+        var two = WalkBuilder.Create(distanceMeters: 200);
+        await _repository.SaveAsync(one);
+        await _repository.SaveAsync(two);
+
+        var loaded = await _repository.GetAsync(two.Id);
+
+        Assert.IsNotNull(loaded);
+        Assert.AreEqual(two.Id, loaded.Id);
+        Assert.AreEqual(200, loaded.DistanceMeters);
+    }
+
+    [TestMethod]
+    public async Task GetAsync_MissingDirectory_ReturnsNull()
+    {
+        Assert.IsNull(await _repository.GetAsync(Guid.NewGuid()));
+        Assert.IsFalse(Directory.Exists(_directory));
+    }
+
+    [TestMethod]
+    public async Task GetAsync_UnknownWalk_ReturnsNull()
+    {
+        await _repository.SaveAsync(WalkBuilder.Create());
+
+        Assert.IsNull(await _repository.GetAsync(Guid.NewGuid()));
+    }
+
+    [TestMethod]
+    public async Task GetAsync_CorruptFile_ReturnsNull()
+    {
+        Directory.CreateDirectory(_directory);
+        var id = Guid.NewGuid();
+        await File.WriteAllTextAsync(PathFor(id), "not json");
+
+        Assert.IsNull(await _repository.GetAsync(id));
+    }
+
+    [TestMethod]
+    public async Task GetAsync_FileWithoutAWalkInIt_ReturnsNull()
+    {
+        Directory.CreateDirectory(_directory);
+        var id = Guid.NewGuid();
+        await File.WriteAllTextAsync(PathFor(id), "null");
+
+        Assert.IsNull(await _repository.GetAsync(id));
+    }
+
+    [TestMethod]
+    public async Task GetAsync_WalkWithoutAPointList_ReturnsNull()
+    {
+        Directory.CreateDirectory(_directory);
+        var id = Guid.NewGuid();
+        await File.WriteAllTextAsync(
+            PathFor(id),
+            $"{{\"version\":1,\"id\":\"{id:D}\",\"startedAt\":\"2025-01-15T08:30:00-05:00\"," +
+            "\"duration\":\"00:12:34\",\"distanceMeters\":100}");
+
+        Assert.IsNull(await _repository.GetAsync(id));
+    }
+
+    [TestMethod]
+    public async Task GetAsync_WalkFromANewerFormat_ReturnsNull()
+    {
+        Directory.CreateDirectory(_directory);
+        var id = Guid.NewGuid();
+        await File.WriteAllTextAsync(
+            PathFor(id),
+            $"{{\"version\":99,\"id\":\"{id:D}\",\"startedAt\":\"2025-01-15T08:30:00-05:00\"," +
+            "\"duration\":\"00:12:34\",\"distanceMeters\":100,\"points\":[]}");
+
+        Assert.IsNull(await _repository.GetAsync(id));
+    }
+
+    [TestMethod]
+    public async Task GetAsync_PathThatIsADirectory_ReturnsNull()
+    {
+        var id = Guid.NewGuid();
+        Directory.CreateDirectory(PathFor(id));
+
+        Assert.IsNull(await _repository.GetAsync(id));
+    }
+
+    [TestMethod]
+    public async Task GetAsync_AlreadyCancelled_Throws()
+    {
+        var walk = WalkBuilder.Create();
+        await _repository.SaveAsync(walk);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => _repository.GetAsync(walk.Id, cts.Token));
+    }
 }

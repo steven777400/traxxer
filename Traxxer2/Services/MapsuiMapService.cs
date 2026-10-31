@@ -20,6 +20,8 @@ namespace Traxxer2.Services;
 public sealed class MapsuiMapService : IMapService
 {
     const double InitialMapResolution = 2;
+    const double FitMarginFraction = 0.15;
+    const double MinFitExtentMeters = 50;
     const double TrackLineWidth = 6;
     const double MinPanPixels = 0.1;
     const double ChangeTolerance = 1e-9;
@@ -96,6 +98,42 @@ public sealed class MapsuiMapService : IMapService
     {
         var point = ToMapPoint(location);
         MoveProgrammatically(navigator => navigator.CenterOnAndZoomTo(point, InitialMapResolution));
+    }
+
+    public void ZoomToFit(IReadOnlyList<Location> points)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+
+        if (points.Count == 0)
+            return;
+
+        var first = ToMapPoint(points[0]);
+        double minX = first.X, maxX = first.X, minY = first.Y, maxY = first.Y;
+
+        for (var i = 1; i < points.Count; i++)
+        {
+            var point = ToMapPoint(points[i]);
+            minX = Math.Min(minX, point.X);
+            maxX = Math.Max(maxX, point.X);
+            minY = Math.Min(minY, point.Y);
+            maxY = Math.Max(maxY, point.Y);
+        }
+
+        var width = maxX - minX;
+        var height = maxY - minY;
+
+        // Every point in (nearly) the same place: a box around them would zoom in as far as the map allows.
+        if (Math.Max(width, height) < MinFitExtentMeters)
+        {
+            CenterAndZoomTo(points[0]);
+            return;
+        }
+
+        var marginX = Math.Max(width, MinFitExtentMeters) * FitMarginFraction;
+        var marginY = Math.Max(height, MinFitExtentMeters) * FitMarginFraction;
+        var box = new MRect(minX - marginX, minY - marginY, maxX + marginX, maxY + marginY);
+
+        MoveProgrammatically(navigator => navigator.ZoomToBox(box, MBoxFit.Fit, duration: 0));
     }
 
     public void SetTrack(IReadOnlyList<Location> points)

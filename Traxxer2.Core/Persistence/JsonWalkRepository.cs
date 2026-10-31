@@ -106,6 +106,27 @@ public sealed class JsonWalkRepository : IWalkRepository
         }
     }
 
+    public async Task<WalkSummary?> GetAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            await using var stream = new FileStream(
+                WalkPath(id), FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, useAsync: true);
+            var record = await JsonSerializer.DeserializeAsync(stream, WalkJsonContext.Default.WalkRecord, cancellationToken);
+
+            if (record is null || record.Version > WalkRecord.CurrentVersion || record.Points is null)
+                return null;
+
+            return record.ToSummary();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
     string WalkPath(Guid id) => Path.Combine(_directory, id.ToString(WalkIdFormat) + FileExtension);
 
     string IndexPath => Path.Combine(_directory, IndexFileName);

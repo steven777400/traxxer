@@ -45,6 +45,7 @@
         <VerticalStackLayout Grid.Row="1"
                              Padding="20,12,20,20"
                              Spacing="12"
+                             IsVisible="{Binding IsLivePanelVisible}"
                              BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}">
 
             <Grid ColumnDefinitions="*,*">
@@ -87,6 +88,74 @@
                     </DataTrigger>
                 </Button.Triggers>
             </Button>
+
+            <Label Text="{x:Static services:BuildInfo.DisplayText}"
+                   FontSize="10"
+                   HorizontalTextAlignment="Center"
+                   TextColor="Gray" />
+        </VerticalStackLayout>
+
+        <!-- Summary of a saved walk opened from History; takes the place of the live panel above. -->
+        <VerticalStackLayout Grid.Row="1"
+                             Padding="20,12,20,20"
+                             Spacing="12"
+                             IsVisible="{Binding IsViewingWalk}"
+                             BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}">
+
+            <Grid ColumnDefinitions="*,Auto">
+                <Label Grid.Column="0"
+                       Text="{Binding WalkDetail.DateText}"
+                       FontSize="18"
+                       FontAttributes="Bold"
+                       VerticalOptions="Center"
+                       SemanticProperties.HeadingLevel="Level1" />
+
+                <ImageButton Grid.Column="1"
+                             Source="close"
+                             WidthRequest="40"
+                             HeightRequest="40"
+                             Padding="8"
+                             CornerRadius="20"
+                             BackgroundColor="Transparent"
+                             Command="{Binding CloseWalkCommand}"
+                             SemanticProperties.Description="Close walk detail" />
+            </Grid>
+
+            <Grid ColumnDefinitions="*,*,*"
+                  SemanticProperties.Description="{Binding WalkDetail.Description}">
+                <VerticalStackLayout Grid.Column="0" HorizontalOptions="Center">
+                    <Label Text="Length"
+                           FontSize="14"
+                           HorizontalTextAlignment="Center"
+                           TextColor="Gray" />
+                    <Label Text="{Binding WalkDetail.LengthText}"
+                           FontSize="22"
+                           FontAttributes="Bold"
+                           HorizontalTextAlignment="Center" />
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Grid.Column="1" HorizontalOptions="Center">
+                    <Label Text="Time"
+                           FontSize="14"
+                           HorizontalTextAlignment="Center"
+                           TextColor="Gray" />
+                    <Label Text="{Binding WalkDetail.TimeText}"
+                           FontSize="22"
+                           FontAttributes="Bold"
+                           HorizontalTextAlignment="Center" />
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Grid.Column="2" HorizontalOptions="Center">
+                    <Label Text="Avg speed"
+                           FontSize="14"
+                           HorizontalTextAlignment="Center"
+                           TextColor="Gray" />
+                    <Label Text="{Binding WalkDetail.SpeedText}"
+                           FontSize="22"
+                           FontAttributes="Bold"
+                           HorizontalTextAlignment="Center" />
+                </VerticalStackLayout>
+            </Grid>
 
             <Label Text="{x:Static services:BuildInfo.DisplayText}"
                    FontSize="10"

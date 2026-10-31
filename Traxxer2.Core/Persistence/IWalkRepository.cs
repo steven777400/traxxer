@@ -19,4 +19,11 @@ public interface IWalkRepository
     /// Throws only when the listing as a whole fails (e.g. the storage cannot be enumerated).
     /// </summary>
     Task<WalkListResult> ListAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Loads one saved walk with its recorded points. Returns null when there is no such walk or it cannot be read
+    /// (damaged, or written by a newer version of the app). Throws only for failures that say nothing about the walk
+    /// itself, such as cancellation.
+    /// </summary>
+    Task<WalkSummary?> GetAsync(Guid id, CancellationToken cancellationToken = default);
 }

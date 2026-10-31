@@ -7,6 +7,14 @@ public static class HistoryMessages
         "History unavailable",
         "Traxxer couldn't load your saved walks. Close the History page and open it again to retry.");
 
+    public static readonly UserMessage WalkInProgress = new(
+        "Walk in progress",
+        "Stop recording your current walk before opening a saved one.");
+
+    public static readonly UserMessage WalkUnavailable = new(
+        "Walk unavailable",
+        "Traxxer couldn't open this walk. It may be damaged or no longer saved.");
+
     /// <summary>Tells the user how many saved walks were left out of the list because they could not be read.</summary>
     public static UserMessage UnreadableWalks(int count)
     {

@@ -12,18 +12,16 @@ namespace Traxxer2.Core.ViewModels;
 /// <summary>
 /// View model for the history page: the saved walks, newest first. The list is loaded once (and again after a failed
 /// load) and from then on kept current by listening for newly saved walks, so a walk that cannot be read is reported
-/// once per app run. Failures to read walks are reported through <see cref="IDialogService"/>. Must be used from the
-/// UI thread.
+/// once per app run. Failures to read walks are reported through <see cref="IDialogService"/>. Opening a walk goes back
+/// to the main page and shows it there through <see cref="IWalkDetailPresenter"/>. Must be used from the UI thread.
 /// </summary>
 public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 {
-    // Placeholder until the walk detail page exists.
-    const string WalkDetailTitle = "Walk detail";
-
     readonly IWalkRepository _repository;
     readonly IWalkSavedSource _walkSaved;
     readonly IDialogService _dialogs;
     readonly INavigationService _navigation;
+    readonly IWalkDetailPresenter _presenter;
 
     // Walks saved while a load is running. The load's result may predate them, so they are merged in when it ends.
     readonly List<WalkListEntry> _savedDuringLoad = [];
@@ -41,17 +39,20 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         IWalkRepository repository,
         IWalkSavedSource walkSaved,
         IDialogService dialogs,
-        INavigationService navigation)
+        INavigationService navigation,
+        IWalkDetailPresenter presenter)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(walkSaved);
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(navigation);
+        ArgumentNullException.ThrowIfNull(presenter);
 
         _repository = repository;
         _walkSaved = walkSaved;
         _dialogs = dialogs;
         _navigation = navigation;
+        _presenter = presenter;
 
         Walks.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
         _walkSaved.WalkSaved += OnWalkSaved;
@@ -114,7 +115,11 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Opens a walk. Ignored while a navigation is already in progress, so a double tap cannot push the page twice.</summary>
+    /// <summary>
+    /// Shows a walk on the main page. Ignored while a navigation is already in progress, so a double tap cannot open the
+    /// walk twice. The user is told instead (and stays here) when a walk is being recorded or the saved walk cannot be
+    /// read.
+    /// </summary>
     [RelayCommand]
     async Task OpenWalkAsync(WalkHistoryRow row)
     {
@@ -126,11 +131,38 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         _isNavigating = true;
         try
         {
-            await _navigation.NavigateToAsync(AppRoutes.ComingSoonFor(WalkDetailTitle));
+            if (!_presenter.CanShowWalk)
+            {
+                await TryShowAlertAsync(HistoryMessages.WalkInProgress);
+                return;
+            }
+
+            var walk = await TryLoadWalkAsync(row.Id);
+            if (walk is null)
+            {
+                await TryShowAlertAsync(HistoryMessages.WalkUnavailable);
+                return;
+            }
+
+            // Leave first, so the main page is back on screen (and its map sized) when the walk is shown on it.
+            await _navigation.NavigateToAsync(AppRoutes.Back);
+            _presenter.ShowWalk(walk);
         }
         finally
         {
             _isNavigating = false;
+        }
+    }
+
+    async Task<WalkSummary?> TryLoadWalkAsync(Guid id)
+    {
+        try
+        {
+            return await _repository.GetAsync(id);
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

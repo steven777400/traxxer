@@ -39,14 +39,22 @@ namespace Traxxer2
             await _viewModel.InitializeAsync();
         }
 
-        /// <summary>Lets the back button dismiss an open menu before it leaves the page.</summary>
+        /// <summary>Lets the back button dismiss an open menu, then a shown saved walk, before it leaves the page.</summary>
         protected override bool OnBackButtonPressed()
         {
-            if (!_menu.IsOpen)
-                return base.OnBackButtonPressed();
+            if (_menu.IsOpen)
+            {
+                _menu.CloseCommand.Execute(null);
+                return true;
+            }
 
-            _menu.CloseCommand.Execute(null);
-            return true;
+            if (_viewModel.IsViewingWalk)
+            {
+                _viewModel.CloseWalkCommand.Execute(null);
+                return true;
+            }
+
+            return base.OnBackButtonPressed();
         }
     }
 }

@@ -750,6 +750,259 @@ public class MainViewModelTests
         Assert.AreEqual(0, _tracking.StopCalls);
     }
 
+    // ---------------------------------------------------------------- Showing a saved walk
+
+    static WalkSummary SavedWalk(double distanceMeters = DistanceFormatter.MetersPerMile) =>
+        WalkBuilder.Create(distanceMeters: distanceMeters);
+
+    [TestMethod]
+    public void Constructor_IsNotViewingAWalk()
+    {
+        Assert.IsNull(_vm.WalkDetail);
+        Assert.IsFalse(_vm.IsViewingWalk);
+        Assert.IsTrue(_vm.IsLivePanelVisible);
+        Assert.IsTrue(_vm.CanShowWalk);
+    }
+
+    [TestMethod]
+    public void ShowWalk_ShowsTheSummaryInPlaceOfTheLivePanel()
+    {
+        var walk = SavedWalk();
+
+        _vm.ShowWalk(walk);
+
+        Assert.AreEqual(WalkDetailSummary.From(walk), _vm.WalkDetail);
+        Assert.IsTrue(_vm.IsViewingWalk);
+        Assert.IsFalse(_vm.IsLivePanelVisible);
+    }
+
+    [TestMethod]
+    public void ShowWalk_DrawsTheTrackThenZoomsToFitIt()
+    {
+        var walk = SavedWalk();
+
+        _vm.ShowWalk(walk);
+
+        Received.InOrder(() =>
+        {
+            _map.SetTrack(walk.Points);
+            _map.ZoomToFit(walk.Points);
+        });
+    }
+
+    [TestMethod]
+    public void ShowWalk_WalkWithoutPoints_StillShowsTheSummaryAndLeavesTheMapToHandleIt()
+    {
+        var walk = WalkBuilder.Create(points: []);
+
+        _vm.ShowWalk(walk);
+
+        Assert.IsTrue(_vm.IsViewingWalk);
+        _map.Received(1).SetTrack(walk.Points);
+        _map.Received(1).ZoomToFit(walk.Points);
+    }
+
+    [TestMethod]
+    public void ShowWalk_WhileAWalkIsAlreadyShown_ReplacesIt()
+    {
+        var first = SavedWalk(1000);
+        var second = SavedWalk(2000);
+        _vm.ShowWalk(first);
+
+        _vm.ShowWalk(second);
+
+        Assert.AreEqual(WalkDetailSummary.From(second), _vm.WalkDetail);
+        _map.Received(1).SetTrack(second.Points);
+        _map.Received(1).ZoomToFit(second.Points);
+    }
+
+    [TestMethod]
+    [DataRow(TrackingState.Locating)]
+    [DataRow(TrackingState.Tracking)]
+    public void ShowWalk_WhileAWalkIsBeingRecorded_IsIgnored(TrackingState state)
+    {
+        _tracking.RaiseStateChanged(state);
+        _map.ClearReceivedCalls();
+
+        _vm.ShowWalk(SavedWalk());
+
+        Assert.IsNull(_vm.WalkDetail);
+        Assert.IsFalse(_vm.IsViewingWalk);
+        Assert.IsEmpty(_map.ReceivedCalls());
+    }
+
+    [TestMethod]
+    public void ShowWalk_NullWalk_Throws() =>
+        Assert.Throws<ArgumentNullException>(() => _vm.ShowWalk(null!));
+
+    [TestMethod]
+    public void ShowWalk_RaisesPropertyChangedForTheViewState()
+    {
+        var changed = new List<string?>();
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _vm.ShowWalk(SavedWalk());
+
+        CollectionAssert.Contains(changed, nameof(MainViewModel.WalkDetail));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.IsViewingWalk));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.IsLivePanelVisible));
+    }
+
+    [TestMethod]
+    [DataRow(TrackingState.Idle, true)]
+    [DataRow(TrackingState.Locating, false)]
+    [DataRow(TrackingState.Tracking, false)]
+    public void CanShowWalk_FollowsTheTrackingState(TrackingState state, bool expected)
+    {
+        _tracking.RaiseStateChanged(state);
+
+        Assert.AreEqual(expected, _vm.CanShowWalk);
+    }
+
+    [TestMethod]
+    public void CanShowWalk_RaisesPropertyChangedWhenTheStateChanges()
+    {
+        var changed = new List<string?>();
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _tracking.RaiseStateChanged(TrackingState.Locating);
+
+        CollectionAssert.Contains(changed, nameof(MainViewModel.CanShowWalk));
+    }
+
+    [TestMethod]
+    public void WalkStarting_WhileAWalkIsShown_BringsBackTheLivePanelAndTrack()
+    {
+        _vm.ShowWalk(SavedWalk());
+        _map.ClearReceivedCalls();
+
+        BeginWalk();
+
+        Assert.IsNull(_vm.WalkDetail);
+        Assert.IsTrue(_vm.IsLivePanelVisible);
+        _map.Received(1).ClearTrack();
+    }
+
+    [TestMethod]
+    public void WalkLocating_WhileAWalkIsShown_BringsBackTheLivePanel()
+    {
+        _vm.ShowWalk(SavedWalk());
+
+        _tracking.RaiseStateChanged(TrackingState.Locating);
+
+        Assert.IsNull(_vm.WalkDetail);
+        Assert.IsTrue(_vm.IsLivePanelVisible);
+    }
+
+    [TestMethod]
+    public void WalkEnding_WhileAWalkIsShown_KeepsShowingIt()
+    {
+        var walk = SavedWalk();
+        _vm.ShowWalk(walk);
+        _map.ClearReceivedCalls();
+
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        Assert.AreEqual(WalkDetailSummary.From(walk), _vm.WalkDetail);
+        Assert.IsEmpty(_map.ReceivedCalls());
+    }
+
+    [TestMethod]
+    public async Task CloseWalkCommand_BringsBackTheLivePanelAndCentersOnTheUser()
+    {
+        await InitializeAsync();
+        _vm.ShowWalk(SavedWalk());
+        _map.ClearReceivedCalls();
+
+        _vm.CloseWalkCommand.Execute(null);
+
+        Assert.IsNull(_vm.WalkDetail);
+        Assert.IsFalse(_vm.IsViewingWalk);
+        Assert.IsTrue(_vm.IsLivePanelVisible);
+        _map.Received(1).CenterAndZoomTo(_home);
+    }
+
+    [TestMethod]
+    public async Task CloseWalkCommand_ClearsTheSavedTrackWhenThereIsNoLiveTrack()
+    {
+        await InitializeAsync();
+        _vm.ShowWalk(SavedWalk());
+        _map.ClearReceivedCalls();
+
+        _vm.CloseWalkCommand.Execute(null);
+
+        _map.Received(1).ClearTrack();
+        _map.DidNotReceiveWithAnyArgs().SetTrack(default!);
+    }
+
+    [TestMethod]
+    public async Task CloseWalkCommand_RedrawsTheLiveTrackOfAFinishedWalk()
+    {
+        await InitializeAsync();
+        _session.Start(_home);
+        _session.Process(_home.MetersNorthOf(DistanceFormatter.MetersPerMile, accuracy: 5));
+        _vm.ShowWalk(SavedWalk());
+        _map.ClearReceivedCalls();
+
+        _vm.CloseWalkCommand.Execute(null);
+
+        _map.Received(1).SetTrack(_session.Points);
+        _map.DidNotReceive().ClearTrack();
+    }
+
+    [TestMethod]
+    public void CloseWalkCommand_WithoutAKnownLocation_DoesNotMoveTheMap()
+    {
+        _vm.ShowWalk(SavedWalk());
+        _map.ClearReceivedCalls();
+
+        _vm.CloseWalkCommand.Execute(null);
+
+        Assert.IsNull(_vm.WalkDetail);
+        _map.DidNotReceiveWithAnyArgs().CenterAndZoomTo(default!);
+        _map.DidNotReceiveWithAnyArgs().CenterOn(default!);
+    }
+
+    [TestMethod]
+    public async Task CloseWalkCommand_WhenNoWalkIsShown_DoesNothing()
+    {
+        await InitializeAsync();
+
+        _vm.CloseWalkCommand.Execute(null);
+
+        Assert.IsEmpty(_map.ReceivedCalls());
+    }
+
+    [TestMethod]
+    public async Task InitializeAsync_WhileAWalkIsShown_ShowsTheUserButKeepsTheWalkInView()
+    {
+        _vm.ShowWalk(SavedWalk());
+        _map.ClearReceivedCalls();
+
+        await _vm.InitializeAsync();
+
+        Assert.IsTrue(_vm.IsInitialized);
+        _map.Received(1).ShowMyLocation(_home);
+        _map.DidNotReceiveWithAnyArgs().CenterAndZoomTo(default!);
+        Assert.IsTrue(_vm.IsViewingWalk);
+    }
+
+    [TestMethod]
+    public async Task CloseWalkCommand_AfterInitializingWhileAWalkWasShown_CentersOnTheUser()
+    {
+        _vm.ShowWalk(SavedWalk());
+        await _vm.InitializeAsync();
+        _map.ClearReceivedCalls();
+
+        _vm.CloseWalkCommand.Execute(null);
+
+        _map.Received(1).CenterAndZoomTo(_home);
+    }
+
+    [TestMethod]
+    public void MainViewModel_IsTheWalkDetailPresenter() =>
+        Assert.IsInstanceOfType<IWalkDetailPresenter>(_vm);
+
     // ---------------------------------------------------------------- Dispose
 
     [TestMethod]

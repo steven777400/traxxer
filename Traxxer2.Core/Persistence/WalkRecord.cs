@@ -29,6 +29,10 @@ public sealed record WalkRecord(
             walk.DistanceMeters,
             walk.Points.Select(TrackPointRecord.From).ToArray());
     }
+
+    /// <summary>Rebuilds the walk this record was made from.</summary>
+    public WalkSummary ToSummary() =>
+        new(Id, StartedAt, Duration, DistanceMeters, Points.Select(point => point.ToLocation()).ToArray());
 }
 
 /// <summary>On-disk representation of one recorded location. Optional sensor values are omitted when unknown.</summary>
@@ -56,4 +60,15 @@ public sealed record TrackPointRecord(
             location.Course,
             location.Timestamp);
     }
+
+    public Location ToLocation() =>
+        new(Latitude, Longitude)
+        {
+            Altitude = Altitude,
+            Accuracy = Accuracy,
+            VerticalAccuracy = VerticalAccuracy,
+            Speed = Speed,
+            Course = Course,
+            Timestamp = Timestamp,
+        };
 }

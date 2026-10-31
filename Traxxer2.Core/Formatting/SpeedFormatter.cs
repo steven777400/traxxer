@@ -1,0 +1,25 @@
+using System.Globalization;
+
+namespace Traxxer2.Core.Formatting;
+
+public static class SpeedFormatter
+{
+    const double SecondsPerHour = 3600;
+
+    /// <summary>The average speed of a walk in meters per second, or 0 when there is no elapsed time to divide by.</summary>
+    public static double AverageMetersPerSecond(double distanceMeters, TimeSpan duration) =>
+        duration > TimeSpan.Zero ? distanceMeters / duration.TotalSeconds : 0;
+
+    public static string Abbreviation(DistanceUnit unit) => unit switch
+    {
+        DistanceUnit.Miles => "mph",
+        DistanceUnit.Kilometers => "km/h",
+        _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, null),
+    };
+
+    /// <summary>Formats a speed as e.g. "2.8 mph". Uses the current culture unless <paramref name="provider"/> is given.</summary>
+    public static string Format(double metersPerSecond, DistanceUnit unit = DistanceUnit.Miles, IFormatProvider? provider = null) =>
+        string.Create(
+            provider ?? CultureInfo.CurrentCulture,
+            $"{DistanceFormatter.Convert(metersPerSecond * SecondsPerHour, unit):0.0} {Abbreviation(unit)}");
+}

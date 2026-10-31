@@ -71,6 +71,41 @@ public class ServiceCollectionExtensionsTests
     }
 
     [TestMethod]
+    public void AddTraxxerCore_WalkDetailPresenterIsTheMainViewModel()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreSame(provider.GetRequiredService<MainViewModel>(), provider.GetRequiredService<IWalkDetailPresenter>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_ResolvesTheHistoryViewModelWithThePresenter()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.IsNotNull(provider.GetRequiredService<HistoryViewModel>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_HostPresenterWinsOverTheDefault()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        var presenter = Substitute.For<IWalkDetailPresenter>();
+        services.AddSingleton(presenter);
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreSame(presenter, provider.GetRequiredService<IWalkDetailPresenter>());
+    }
+
+    [TestMethod]
     public void AddTraxxerCore_RegistersTheStandardFiltersInOrder()
     {
         var services = CreateServicesWithPlatformFakes();

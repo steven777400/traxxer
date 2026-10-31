@@ -11,9 +11,10 @@ namespace Traxxer2.Core.ViewModels;
 /// <summary>
 /// View model for the tracking page. Knows nothing about MAUI controls or Mapsui: it drives the map through
 /// <see cref="IMapService"/>, shows alerts through <see cref="IDialogService"/> and reads walk state from
-/// <see cref="ITrackingService"/>. Must be used from the UI thread.
+/// <see cref="ITrackingService"/>. It also shows a saved walk in place of the live panel (see
+/// <see cref="IWalkDetailPresenter"/>). Must be used from the UI thread.
 /// </summary>
-public sealed partial class MainViewModel : ObservableObject, IDisposable
+public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresenter, IDisposable
 {
     const DistanceUnit DisplayUnit = TrackingStatusFormatter.DisplayUnit;
     static readonly TimeSpan StatsRefreshInterval = TimeSpan.FromSeconds(1);
@@ -36,6 +37,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StartStopText))]
     [NotifyPropertyChangedFor(nameof(IsTracking))]
+    [NotifyPropertyChangedFor(nameof(CanShowWalk))]
     TrackingState _state;
 
     [ObservableProperty]
@@ -50,6 +52,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     bool _isLocationLocked;
+
+    /// <summary>The saved walk being shown instead of the live panel, or null when the live panel is showing.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsViewingWalk))]
+    [NotifyPropertyChangedFor(nameof(IsLivePanelVisible))]
+    WalkDetailSummary? _walkDetail;
 
     public MainViewModel(
         ITrackingService tracking,
@@ -76,6 +84,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     public bool IsTracking => State == TrackingState.Tracking;
+
+    public bool IsViewingWalk => WalkDetail is not null;
+
+    public bool IsLivePanelVisible => WalkDetail is null;
+
+    public bool CanShowWalk => State == TrackingState.Idle;
 
     public string StartStopText => State switch
     {
@@ -111,7 +125,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             _currentLocation = location;
             _map.ShowMyLocation(location);
-            _map.CenterAndZoomTo(location);
+
+            // The page can appear again (e.g. after a failed first attempt) while a saved walk is on show.
+            if (!IsViewingWalk)
+                _map.CenterAndZoomTo(location);
 
             IsInitialized = true;
         }
@@ -123,6 +140,32 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             _isInitializing = false;
         }
+    }
+
+    public void ShowWalk(WalkSummary walk)
+    {
+        ArgumentNullException.ThrowIfNull(walk);
+
+        if (!CanShowWalk)
+            return;
+
+        WalkDetail = WalkDetailSummary.From(walk);
+        _map.SetTrack(walk.Points);
+        _map.ZoomToFit(walk.Points);
+    }
+
+    /// <summary>Leaves the saved walk: brings back the live panel and the live track, and returns the map to the user.</summary>
+    [RelayCommand]
+    void CloseWalk()
+    {
+        if (WalkDetail is null)
+            return;
+
+        WalkDetail = null;
+        RefreshTrack();
+
+        if (_currentLocation is { } location)
+            _map.CenterAndZoomTo(location);
     }
 
     /// <summary>Called when the page is unloaded. Ends an in-progress walk so location updates are released.</summary>
@@ -215,6 +258,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         State = _tracking.State;
         IsLocationLocked = State == TrackingState.Tracking;
 
+        // A walk starting always takes over the page, whatever was on show.
+        if (State != TrackingState.Idle && WalkDetail is not null)
+        {
+            WalkDetail = null;
+            RefreshTrack();
+        }
+
         if (State == TrackingState.Tracking)
             _ticker.Start(StatsRefreshInterval);
         else
@@ -243,13 +293,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     void OnTrackUpdated(object? sender, EventArgs e)
     {
+        RefreshTrack();
+        RefreshStats();
+    }
+
+    void RefreshTrack()
+    {
         var points = _tracking.Session.Points;
         if (points.Count < 2)
             _map.ClearTrack();
         else
             _map.SetTrack(points);
-
-        RefreshStats();
     }
 
     async void OnListeningFailed(object? sender, GeolocationError error) =>

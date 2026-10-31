@@ -23,6 +23,12 @@ public interface IMapService
     /// <summary>Pans the map to the location at the default street-level zoom.</summary>
     void CenterAndZoomTo(Location location);
 
+    /// <summary>
+    /// Pans and zooms the map so all of <paramref name="points"/> are in view with some margin around them. A single
+    /// point is shown at the default street-level zoom; no points leaves the map where it is.
+    /// </summary>
+    void ZoomToFit(IReadOnlyList<Location> points);
+
     /// <summary>Draws the walked route.</summary>
     void SetTrack(IReadOnlyList<Location> points);
 
