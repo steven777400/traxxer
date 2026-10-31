@@ -46,6 +46,10 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [ObservableProperty]
     string _distanceText = DistanceFormatter.Format(0, DisplayUnit);
 
+    /// <summary>The current speed, or <see cref="SpeedFormatter.NoSpeedText"/> when it is unknown or no walk is active.</summary>
+    [ObservableProperty]
+    string _speedText = SpeedFormatter.NoSpeedText;
+
     /// <summary>
     /// True while the map follows the user's location. Only ever set while tracking; cleared when the user pans
     /// the map, taps the location button again, or tracking ends.
@@ -287,6 +291,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
         if (IsLocationLocked)
             _map.CenterOn(location);
+
+        RefreshSpeed();
     }
 
     void OnUserMovedMap(object? sender, EventArgs e) => IsLocationLocked = false;
@@ -316,7 +322,11 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         var session = _tracking.Session;
         ElapsedText = DurationFormatter.Format(session.Elapsed);
         DistanceText = DistanceFormatter.Format(session.TotalMeters, DisplayUnit);
+        RefreshSpeed();
     }
+
+    void RefreshSpeed() =>
+        SpeedText = SpeedFormatter.FormatOrPlaceholder(_tracking.Session.CurrentSpeedMetersPerSecond, DisplayUnit);
 
     Task ShowAsync(UserMessage message) => _dialogs.ShowAlertAsync(message.Title, message.Body);
 

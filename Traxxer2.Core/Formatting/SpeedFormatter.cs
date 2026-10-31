@@ -4,6 +4,9 @@ namespace Traxxer2.Core.Formatting;
 
 public static class SpeedFormatter
 {
+    /// <summary>Shown in place of a speed when it is unknown, e.g. while standing still.</summary>
+    public const string NoSpeedText = "--";
+
     const double SecondsPerHour = 3600;
 
     /// <summary>The average speed of a walk in meters per second, or 0 when there is no elapsed time to divide by.</summary>
@@ -22,4 +25,8 @@ public static class SpeedFormatter
         string.Create(
             provider ?? CultureInfo.CurrentCulture,
             $"{DistanceFormatter.Convert(metersPerSecond * SecondsPerHour, unit):0.0} {Abbreviation(unit)}");
+
+    /// <summary>Like <see cref="Format"/>, but returns <see cref="NoSpeedText"/> when the speed is unknown (null).</summary>
+    public static string FormatOrPlaceholder(double? metersPerSecond, DistanceUnit unit = DistanceUnit.Miles, IFormatProvider? provider = null) =>
+        metersPerSecond is { } speed ? Format(speed, unit, provider) : NoSpeedText;
 }

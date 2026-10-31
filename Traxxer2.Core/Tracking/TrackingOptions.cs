@@ -35,4 +35,15 @@ public sealed record TrackingOptions
 
     /// <summary>How often the ongoing background-tracking notification refreshes its time and distance.</summary>
     public TimeSpan BackgroundNotificationInterval { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// How far back recent fixes are averaged to work out the current speed when the device does not report one.
+    /// </summary>
+    public TimeSpan SpeedWindow { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The current speed is unknown once no fix has been accepted for this long.</summary>
+    public TimeSpan SpeedStaleAfter { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Speeds below this (in meters per second) count as standing still and are not shown.</summary>
+    public double StationarySpeedMetersPerSecond { get; init; } = 0.3;
 }

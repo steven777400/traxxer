@@ -71,4 +71,32 @@ public class SpeedFormatterTests
     {
         Assert.AreEqual("9,0 km/h", SpeedFormatter.Format(2.5, DistanceUnit.Kilometers, new CultureInfo("de-DE")));
     }
+
+    [TestMethod]
+    public void FormatOrPlaceholder_Null_ShowsThePlaceholder()
+    {
+        Assert.AreEqual("--", SpeedFormatter.FormatOrPlaceholder(null, provider: Invariant));
+        Assert.AreEqual(SpeedFormatter.NoSpeedText, SpeedFormatter.FormatOrPlaceholder(null));
+    }
+
+    [TestMethod]
+    public void FormatOrPlaceholder_Value_FormatsLikeFormat()
+    {
+        Assert.AreEqual(
+            SpeedFormatter.Format(1.25, DistanceUnit.Miles, Invariant),
+            SpeedFormatter.FormatOrPlaceholder(1.25, DistanceUnit.Miles, Invariant));
+        Assert.AreEqual("2.8 mph", SpeedFormatter.FormatOrPlaceholder(1.25, provider: Invariant));
+    }
+
+    [TestMethod]
+    public void FormatOrPlaceholder_Zero_IsASpeedNotThePlaceholder()
+    {
+        Assert.AreEqual("0.0 mph", SpeedFormatter.FormatOrPlaceholder(0, provider: Invariant));
+    }
+
+    [TestMethod]
+    public void FormatOrPlaceholder_Kilometers_UsesKmPerHour()
+    {
+        Assert.AreEqual("9.0 km/h", SpeedFormatter.FormatOrPlaceholder(2.5, DistanceUnit.Kilometers, Invariant));
+    }
 }

@@ -13,6 +13,7 @@ public sealed class TrackingSession
     readonly LocationFilterPipeline _filters;
     readonly TimeProvider _timeProvider;
     readonly TrackingOptions _options;
+    readonly SpeedEstimator _speed;
     readonly List<Location> _points = [];
 
     Location? _lastAccepted;
@@ -28,6 +29,7 @@ public sealed class TrackingSession
         _filters = filters;
         _timeProvider = timeProvider;
         _options = options ?? new TrackingOptions();
+        _speed = new SpeedEstimator(_options, _timeProvider);
     }
 
     public Guid Id { get; private set; }
@@ -40,6 +42,12 @@ public sealed class TrackingSession
     public double TotalMeters { get; private set; }
 
     public IReadOnlyList<Location> Points => _points;
+
+    /// <summary>
+    /// The current speed in meters per second while the walk is active, or null when it is unknown (standing still,
+    /// no recent fix, or the walk is not active).
+    /// </summary>
+    public double? CurrentSpeedMetersPerSecond => IsActive ? _speed.MetersPerSecond : null;
 
     public TimeSpan Elapsed =>
         _runningSince is { } since ? _accumulated + _timeProvider.GetElapsedTime(since) : _accumulated;
@@ -59,6 +67,7 @@ public sealed class TrackingSession
 
         _lastAccepted = startLocation;
         _points.Add(startLocation);
+        _speed.Reset(startLocation);
 
         _runningSince = _timeProvider.GetTimestamp();
         IsActive = true;
@@ -78,6 +87,11 @@ public sealed class TrackingSession
             return LocationDecision.Reject;
 
         var decision = _filters.Evaluate(location, _lastAccepted);
+
+        // Fixes that only move the marker (standing still) still tell us how fast the user is going.
+        if (decision != LocationDecision.Reject)
+            _speed.Add(location);
+
         if (decision == LocationDecision.AddToTrack)
         {
             RemoveLastPointIfSpike(location);
@@ -117,6 +131,7 @@ public sealed class TrackingSession
         _accumulated = Elapsed;
         _runningSince = null;
         IsActive = false;
+        _speed.Clear();
 
         return new WalkSummary(Id, StartedAt!.Value, _accumulated, TotalMeters, _points.ToArray());
     }

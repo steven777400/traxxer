@@ -135,6 +135,110 @@ public class TrackingSessionTests
     }
 
     [TestMethod]
+    public void CurrentSpeed_BeforeStart_IsNull()
+    {
+        Assert.IsNull(_session.CurrentSpeedMetersPerSecond);
+    }
+
+    [TestMethod]
+    public void CurrentSpeed_RightAfterStart_IsNull()
+    {
+        _session.Start(LocationBuilder.At(accuracy: 5));
+
+        // The start fix alone is not enough to work out how fast the user is going right now.
+        Assert.IsNull(_session.CurrentSpeedMetersPerSecond);
+    }
+
+    [TestMethod]
+    public void CurrentSpeed_AfterAnAcceptedFix_IsTheReportedSpeed()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+
+        var decision = _session.Process(start.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+
+        Assert.AreEqual(LocationDecision.AddToTrack, decision);
+        Assert.AreEqual(1.4, _session.CurrentSpeedMetersPerSecond!.Value, 0.01);
+    }
+
+    [TestMethod]
+    public void CurrentSpeed_WithoutReportedSpeed_IsWorkedOutFromTheFixes()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+
+        _session.Process(start.MetersNorthOf(10, accuracy: 5, secondsLater: 5));
+
+        Assert.AreEqual(2, _session.CurrentSpeedMetersPerSecond!.Value, 0.01);
+    }
+
+    [TestMethod]
+    public void CurrentSpeed_FixThatOnlyUpdatesThePosition_StillFeedsTheEstimator()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        _session.Process(start.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+
+        // Standing still: within the minimum movement, so the track is untouched but the speed must drop.
+        var stationary = start.MetersNorthOf(10.5, accuracy: 5, secondsLater: 8, speed: 0);
+        var decision = _session.Process(stationary);
+
+        Assert.AreEqual(LocationDecision.UpdatePositionOnly, decision);
+        Assert.HasCount(2, _session.Points);
+        Assert.IsNull(_session.CurrentSpeedMetersPerSecond);
+    }
+
+    [TestMethod]
+    public void CurrentSpeed_RejectedFix_IsIgnored()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        _session.Process(start.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+
+        var decision = _session.Process(start.MetersNorthOf(500, accuracy: 100, secondsLater: 8, speed: 30));
+
+        Assert.AreEqual(LocationDecision.Reject, decision);
+        Assert.AreEqual(1.4, _session.CurrentSpeedMetersPerSecond!.Value, 0.01);
+    }
+
+    [TestMethod]
+    public void CurrentSpeed_NoRecentFix_IsNull()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        _session.Process(start.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+
+        _time.Advance(_options.SpeedStaleAfter + TimeSpan.FromSeconds(1));
+
+        Assert.IsNull(_session.CurrentSpeedMetersPerSecond);
+    }
+
+    [TestMethod]
+    public void CurrentSpeed_AfterStop_IsNull()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        _session.Process(start.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+
+        _session.Stop();
+
+        Assert.IsNull(_session.CurrentSpeedMetersPerSecond);
+    }
+
+    [TestMethod]
+    public void CurrentSpeed_ASecondWalk_DoesNotInheritTheFirstWalksSpeed()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        _session.Process(start.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+        _session.Stop();
+
+        _session.Start(start);
+
+        Assert.IsNull(_session.CurrentSpeedMetersPerSecond);
+    }
+
+    [TestMethod]
     public void Elapsed_WhileActive_FollowsTimeProvider()
     {
         _session.Start(LocationBuilder.At());

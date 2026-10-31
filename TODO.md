@@ -9,6 +9,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Add elevation data to the walk and display (from GPS)
 - [x] Walk history page (list past walks with date, duration, distance)
 - [x] Walk detail page showing the recorded route on the map
+- [x] Display current speed during tracking (`SpeedEstimator`: GPS-reported speed, falling back to recent fixes; `--` when standing still or no recent fix)
 - [ ] Export a walk as GPX (`WalkSummary` is designed for this)
 - [ ] Delete / rename saved walks, including corrupt files
 - [ ] Recover an in-progress walk if the app process is killed (currently `MainViewModel.OnUnloaded` just stops tracking)

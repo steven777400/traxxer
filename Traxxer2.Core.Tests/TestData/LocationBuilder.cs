@@ -11,10 +11,12 @@ public static class LocationBuilder
         double latitude = 40.0,
         double longitude = -75.0,
         double? accuracy = null,
-        DateTimeOffset? timestamp = null) =>
+        DateTimeOffset? timestamp = null,
+        double? speed = null) =>
         new(latitude, longitude)
         {
             Accuracy = accuracy,
+            Speed = speed,
             Timestamp = timestamp ?? DateTimeOffset.UnixEpoch,
         };
 
@@ -26,10 +28,12 @@ public static class LocationBuilder
         this Location origin,
         double meters,
         double? accuracy = null,
-        double secondsLater = 0) =>
+        double secondsLater = 0,
+        double? speed = null) =>
         At(
             origin.Latitude + meters / MetersPerDegreeLatitude,
             origin.Longitude,
             accuracy,
-            origin.Timestamp.AddSeconds(secondsLater));
+            origin.Timestamp.AddSeconds(secondsLater),
+            speed);
 }

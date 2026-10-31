@@ -77,6 +77,7 @@ public class MainViewModelTests
         Assert.AreEqual("Start", _vm.StartStopText);
         Assert.AreEqual("00:00:00", _vm.ElapsedText);
         Assert.AreEqual(DistanceFormatter.Format(0), _vm.DistanceText);
+        Assert.AreEqual(SpeedFormatter.NoSpeedText, _vm.SpeedText);
     }
 
     [TestMethod]
@@ -724,6 +725,120 @@ public class MainViewModelTests
         _ticker.RaiseTick();
 
         Assert.AreEqual("00:00:10", _vm.ElapsedText);
+    }
+
+    // ---------------------------------------------------------------- Current speed
+
+    /// <summary>Feeds a fix through the session and raises the position event the real service raises for it.</summary>
+    void ReceiveFix(Location fix)
+    {
+        _session.Process(fix);
+        _tracking.RaisePositionUpdated(fix);
+    }
+
+    [TestMethod]
+    public void PositionUpdated_WhileTracking_ShowsTheCurrentSpeed()
+    {
+        BeginWalk();
+
+        ReceiveFix(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+
+        Assert.AreEqual(SpeedFormatter.Format(1.4), _vm.SpeedText);
+        Assert.AreNotEqual(SpeedFormatter.NoSpeedText, _vm.SpeedText);
+    }
+
+    [TestMethod]
+    public void PositionUpdated_WithoutReportedSpeed_ShowsTheSpeedWorkedOutFromTheFixes()
+    {
+        BeginWalk();
+
+        ReceiveFix(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 5));
+
+        Assert.AreEqual(SpeedFormatter.Format(2), _vm.SpeedText);
+    }
+
+    [TestMethod]
+    public void PositionUpdated_RaisesPropertyChangedForSpeedText()
+    {
+        BeginWalk();
+        var changed = new List<string?>();
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        ReceiveFix(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+
+        CollectionAssert.Contains(changed, nameof(MainViewModel.SpeedText));
+    }
+
+    [TestMethod]
+    public void PositionUpdated_WhileStandingStill_ShowsThePlaceholder()
+    {
+        BeginWalk();
+        ReceiveFix(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+        Assert.AreNotEqual(SpeedFormatter.NoSpeedText, _vm.SpeedText);
+
+        ReceiveFix(_home.MetersNorthOf(10.5, accuracy: 5, secondsLater: 8, speed: 0));
+
+        Assert.AreEqual(SpeedFormatter.NoSpeedText, _vm.SpeedText);
+    }
+
+    [TestMethod]
+    public void Tick_WhenNoFixHasArrivedForAWhile_ShowsThePlaceholder()
+    {
+        BeginWalk();
+        ReceiveFix(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+        Assert.AreNotEqual(SpeedFormatter.NoSpeedText, _vm.SpeedText);
+
+        _time.Advance(_options.SpeedStaleAfter + TimeSpan.FromSeconds(1));
+        _ticker.RaiseTick();
+
+        Assert.AreEqual(SpeedFormatter.NoSpeedText, _vm.SpeedText);
+    }
+
+    [TestMethod]
+    public void Tick_WhileFixesKeepArriving_KeepsShowingTheSpeed()
+    {
+        BeginWalk();
+        ReceiveFix(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        _ticker.RaiseTick();
+
+        Assert.AreEqual(SpeedFormatter.Format(1.4), _vm.SpeedText);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_RefreshesTheSpeedWithTheOtherStats()
+    {
+        BeginWalk();
+        _session.Process(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+
+        _tracking.RaiseTrackUpdated();
+
+        Assert.AreEqual(SpeedFormatter.Format(1.4), _vm.SpeedText);
+    }
+
+    [TestMethod]
+    public void StateChanged_ToIdleAfterAWalk_ResetsTheSpeedButKeepsTheFinalStats()
+    {
+        BeginWalk();
+        ReceiveFix(_home.MetersNorthOf(DistanceFormatter.MetersPerMile, accuracy: 5, secondsLater: 600, speed: 2.7));
+        Assert.AreNotEqual(SpeedFormatter.NoSpeedText, _vm.SpeedText);
+        _time.Advance(TimeSpan.FromMinutes(10));
+
+        _session.Stop();
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        Assert.AreEqual(SpeedFormatter.NoSpeedText, _vm.SpeedText);
+        Assert.AreEqual("00:10:00", _vm.ElapsedText);
+        Assert.AreEqual(DistanceFormatter.Format(_session.TotalMeters), _vm.DistanceText);
+    }
+
+    [TestMethod]
+    public void StateChanged_ToTracking_StartsWithThePlaceholder()
+    {
+        BeginWalk();
+
+        Assert.AreEqual(SpeedFormatter.NoSpeedText, _vm.SpeedText);
     }
 
     // ---------------------------------------------------------------- OnUnloaded
