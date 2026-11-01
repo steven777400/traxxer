@@ -32,6 +32,10 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Place a green flag at the start, and a checkered flag at the end of the walk, and a yellow dot for any stops along the way. If the start and end are very near each other, the checkered flag should be placed slightly offset from the start so that both are visible.
 - [ ] Auto stop walk if speed exceeds a certain threshold (e.g., 15 mph) for a certain duration (e.g., 30 seconds), to prevent accidental tracking of car rides.
 - [ ] Review if the spike detection is ok.  If not, consider an alternative approach which looks at the percent by which AB and BC exceed AC , and if that percent exceeds a threshold, then consider it a spike.  This would be more robust to GPS noise and would not require a fixed distance threshold.
+- [ ] zoom to current walk button, for both history and current walk, that will zoom the map to show the entire walk, with a small margin around it. If currently tracking, re-enables location lock
+- [ ] In dark mose the X to exit historical walk is very hard to see.  Move it to the upper right, and make it high contrast round button like the recenter button, with a white X on a dark background.
+- [ ] When tracking, the current location indicator should be in the shape of an arrow pointing in the direction the user is facing based on the device compass, rather than a simple blue dot.  If the device does not have a compass, then use the blue dot.
+- [ ] When not tracking, don't show the bottom bar with the speed distance etc
 
 ## Platform support
 
