@@ -42,6 +42,27 @@
             </ImageButton.Triggers>
         </ImageButton>
 
+        <!-- Exits the saved walk shown from History; mirrors the menu button at the upper left. -->
+        <Grid Grid.Row="0"
+              HorizontalOptions="End"
+              VerticalOptions="Start"
+              SafeAreaEdges="Container"
+              IsVisible="{Binding IsViewingWalk}">
+            <ImageButton Source="close"
+                         Margin="16"
+                         WidthRequest="48"
+                         HeightRequest="48"
+                         Padding="12"
+                         CornerRadius="24"
+                         BackgroundColor="White"
+                         Command="{Binding CloseWalkCommand}"
+                         SemanticProperties.Description="Close walk detail">
+                <ImageButton.Shadow>
+                    <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
+                </ImageButton.Shadow>
+            </ImageButton>
+        </Grid>
+
         <VerticalStackLayout Grid.Row="1"
                              Padding="20,12,20,20"
                              Spacing="12"
@@ -114,24 +135,11 @@
                              IsVisible="{Binding IsViewingWalk}"
                              BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}">
 
-            <Grid ColumnDefinitions="*,Auto">
-                <Label Grid.Column="0"
-                       Text="{Binding WalkDetail.DateText}"
-                       FontSize="18"
-                       FontAttributes="Bold"
-                       VerticalOptions="Center"
-                       SemanticProperties.HeadingLevel="Level1" />
-
-                <ImageButton Grid.Column="1"
-                             Source="close"
-                             WidthRequest="40"
-                             HeightRequest="40"
-                             Padding="8"
-                             CornerRadius="20"
-                             BackgroundColor="Transparent"
-                             Command="{Binding CloseWalkCommand}"
-                             SemanticProperties.Description="Close walk detail" />
-            </Grid>
+            <Label Text="{Binding WalkDetail.DateText}"
+                   FontSize="18"
+                   FontAttributes="Bold"
+                   VerticalOptions="Center"
+                   SemanticProperties.HeadingLevel="Level1" />
 
             <Grid ColumnDefinitions="*,*,*"
                   SemanticProperties.Description="{Binding WalkDetail.Description}">
