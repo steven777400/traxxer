@@ -48,7 +48,8 @@
                              IsVisible="{Binding IsLivePanelVisible}"
                              BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}">
 
-            <Grid ColumnDefinitions="*,*,*">
+            <Grid ColumnDefinitions="*,*,*"
+                  IsVisible="{Binding IsStatsVisible}">
                 <VerticalStackLayout Grid.Column="0" HorizontalOptions="Center">
                     <Label Text="Time"
                            FontSize="14"

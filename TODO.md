@@ -35,7 +35,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] zoom to current walk button, for both history and current walk, that will zoom the map to show the entire walk, with a small margin around it. If currently tracking, re-enables location lock
 - [ ] In dark mose the X to exit historical walk is very hard to see.  Move it to the upper right, and make it high contrast round button like the recenter button, with a white X on a dark background.
 - [ ] When tracking, the current location indicator should be in the shape of an arrow pointing in the direction the user is facing based on the device compass, rather than a simple blue dot.  If the device does not have a compass, then use the blue dot.
-- [ ] When not tracking, don't show the bottom bar with the speed distance etc
+- [x] When not tracking, don't show the bottom bar with the speed distance etc
 
 ## Platform support
 

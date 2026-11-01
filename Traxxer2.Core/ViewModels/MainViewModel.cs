@@ -38,6 +38,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [NotifyPropertyChangedFor(nameof(StartStopText))]
     [NotifyPropertyChangedFor(nameof(IsTracking))]
     [NotifyPropertyChangedFor(nameof(CanShowWalk))]
+    [NotifyPropertyChangedFor(nameof(IsStatsVisible))]
     TrackingState _state;
 
     [ObservableProperty]
@@ -88,6 +89,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     }
 
     public bool IsTracking => State == TrackingState.Tracking;
+
+    /// <summary>True while a walk is being located or recorded; the live stats (time, distance, speed) are hidden when idle.</summary>
+    public bool IsStatsVisible => State != TrackingState.Idle;
 
     public bool IsViewingWalk => WalkDetail is not null;
 

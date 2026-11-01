@@ -73,6 +73,7 @@ public class MainViewModelTests
     {
         Assert.AreEqual(TrackingState.Idle, _vm.State);
         Assert.IsFalse(_vm.IsTracking);
+        Assert.IsFalse(_vm.IsStatsVisible);
         Assert.IsFalse(_vm.IsInitialized);
         Assert.AreEqual("Start", _vm.StartStopText);
         Assert.AreEqual("00:00:00", _vm.ElapsedText);
@@ -89,6 +90,7 @@ public class MainViewModelTests
 
         Assert.AreEqual(TrackingState.Tracking, vm.State);
         Assert.IsTrue(vm.IsTracking);
+        Assert.IsTrue(vm.IsStatsVisible);
         Assert.AreEqual("Stop", vm.StartStopText);
     }
 
@@ -627,7 +629,7 @@ public class MainViewModelTests
     }
 
     [TestMethod]
-    public void StateChanged_ToIdleAfterAWalk_KeepsTheFinalStatsVisible()
+    public void StateChanged_ToIdleAfterAWalk_KeepsTheFinalStatTexts()
     {
         BeginWalk();
         _session.Process(_home.MetersNorthOf(DistanceFormatter.MetersPerMile, accuracy: 5));
@@ -983,6 +985,41 @@ public class MainViewModelTests
         _tracking.RaiseStateChanged(TrackingState.Locating);
 
         CollectionAssert.Contains(changed, nameof(MainViewModel.CanShowWalk));
+    }
+
+    // ---------------------------------------------------------------- Live stats visibility
+
+    [TestMethod]
+    [DataRow(TrackingState.Idle, false)]
+    [DataRow(TrackingState.Locating, true)]
+    [DataRow(TrackingState.Tracking, true)]
+    public void IsStatsVisible_FollowsTheTrackingState(TrackingState state, bool expected)
+    {
+        _tracking.RaiseStateChanged(state);
+
+        Assert.AreEqual(expected, _vm.IsStatsVisible);
+    }
+
+    [TestMethod]
+    public void IsStatsVisible_HidesAgainWhenTheWalkEnds()
+    {
+        BeginWalk();
+        Assert.IsTrue(_vm.IsStatsVisible);
+
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        Assert.IsFalse(_vm.IsStatsVisible);
+    }
+
+    [TestMethod]
+    public void IsStatsVisible_RaisesPropertyChangedWhenTheStateChanges()
+    {
+        var changed = new List<string?>();
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _tracking.RaiseStateChanged(TrackingState.Locating);
+
+        CollectionAssert.Contains(changed, nameof(MainViewModel.IsStatsVisible));
     }
 
     [TestMethod]
