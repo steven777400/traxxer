@@ -843,6 +843,171 @@ public class MainViewModelTests
         Assert.AreEqual(SpeedFormatter.NoSpeedText, _vm.SpeedText);
     }
 
+    // ---------------------------------------------------------------- Elevation
+
+    /// <summary>
+    /// Starts a walk and walks north in 10 m steps, one accepted fix per altitude (the first is the start fix),
+    /// then raises the track update the real service raises.
+    /// </summary>
+    void WalkWithAltitudes(params double?[] altitudes)
+    {
+        var start = LocationBuilder.At(40.0, -75.0, accuracy: 5, altitude: altitudes[0]);
+        BeginWalk(start);
+
+        for (var i = 1; i < altitudes.Length; i++)
+            _session.Process(start.MetersNorthOf(i * 10, accuracy: 5, secondsLater: i * 5, altitude: altitudes[i]));
+
+        _tracking.RaiseTrackUpdated();
+    }
+
+    [TestMethod]
+    public void Constructor_HasNoElevation()
+    {
+        Assert.IsFalse(_vm.HasElevationData);
+        Assert.AreSame(ElevationProfile.Empty, _vm.Elevation);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.MinElevationText);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.MaxElevationText);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.CurrentElevationText);
+    }
+
+    [TestMethod]
+    public void StateChanged_ToTracking_HasNoElevationYet()
+    {
+        BeginWalk(LocationBuilder.At(40.0, -75.0, accuracy: 5, altitude: 100));
+
+        Assert.IsFalse(_vm.HasElevationData);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.CurrentElevationText);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_WithAltitudes_ShowsTheProfileAndItsRangeInFeet()
+    {
+        // 100 m is 328.084 ft.
+        WalkWithAltitudes(100, 100, 100);
+
+        Assert.IsTrue(_vm.HasElevationData);
+        Assert.AreEqual(3, _vm.Elevation.Samples.Count);
+        Assert.AreEqual("328 ft", _vm.MinElevationText);
+        Assert.AreEqual("328 ft", _vm.MaxElevationText);
+        Assert.AreEqual("328 ft", _vm.CurrentElevationText);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_WithAClimb_ShowsTheLowestAndHighestSmoothedElevation()
+    {
+        WalkWithAltitudes(100, 110, 120, 130, 140, 150, 160, 170, 180, 190);
+
+        var profile = ElevationProfile.From(_session.Points);
+        Assert.AreEqual(ElevationFormatter.Format(profile.MinMeters), _vm.MinElevationText);
+        Assert.AreEqual(ElevationFormatter.Format(profile.MaxMeters), _vm.MaxElevationText);
+        Assert.AreNotEqual(_vm.MinElevationText, _vm.MaxElevationText);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_CurrentElevationFollowsTheLatestPoint()
+    {
+        // Up to 100 m and back down again: the walk ends well below its high point.
+        WalkWithAltitudes(0, 20, 40, 60, 80, 100, 80, 60, 40, 20, 0);
+
+        var profile = ElevationProfile.From(_session.Points);
+        Assert.AreEqual(ElevationFormatter.Format(profile.Samples[^1].ElevationMeters), _vm.CurrentElevationText);
+        Assert.AreNotEqual(_vm.MaxElevationText, _vm.CurrentElevationText);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_WithoutAltitudes_KeepsThePlaceholders()
+    {
+        WalkWithAltitudes(null, null, null);
+
+        Assert.IsFalse(_vm.HasElevationData);
+        Assert.AreSame(ElevationProfile.Empty, _vm.Elevation);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.MinElevationText);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.MaxElevationText);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.CurrentElevationText);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_WithASingleAltitude_KeepsThePlaceholders()
+    {
+        WalkWithAltitudes(100, null, null);
+
+        Assert.IsFalse(_vm.HasElevationData);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.CurrentElevationText);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_RaisesPropertyChangedForTheElevation()
+    {
+        BeginWalk(LocationBuilder.At(40.0, -75.0, accuracy: 5, altitude: 100));
+        var changed = new List<string?>();
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _session.Process(_session.Points[0].MetersNorthOf(10, accuracy: 5, secondsLater: 5, altitude: 100));
+        _tracking.RaiseTrackUpdated();
+
+        CollectionAssert.Contains(changed, nameof(MainViewModel.Elevation));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.HasElevationData));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.MinElevationText));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.MaxElevationText));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.CurrentElevationText));
+    }
+
+    [TestMethod]
+    public void TrackUpdated_ExtendsTheProfileAsTheWalkGrows()
+    {
+        WalkWithAltitudes(100, 100, 100);
+        var before = _vm.Elevation;
+
+        _session.Process(_session.Points[0].MetersNorthOf(30, accuracy: 5, secondsLater: 15, altitude: 100));
+        _tracking.RaiseTrackUpdated();
+
+        Assert.AreEqual(3, before.Samples.Count);
+        Assert.AreEqual(4, _vm.Elevation.Samples.Count);
+        Assert.IsGreaterThan(before.TotalDistanceMeters, _vm.Elevation.TotalDistanceMeters);
+    }
+
+    [TestMethod]
+    public void StateChanged_ToIdleAfterAWalk_KeepsTheFinalElevation()
+    {
+        WalkWithAltitudes(100, 100, 100);
+
+        _session.Stop();
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        Assert.IsTrue(_vm.HasElevationData);
+        Assert.AreEqual("328 ft", _vm.CurrentElevationText);
+    }
+
+    [TestMethod]
+    public void StateChanged_ToLocating_ClearsTheElevationOfThePreviousWalk()
+    {
+        WalkWithAltitudes(100, 100, 100);
+        _session.Stop();
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        _tracking.RaiseStateChanged(TrackingState.Locating);
+
+        Assert.IsFalse(_vm.HasElevationData);
+        Assert.AreSame(ElevationProfile.Empty, _vm.Elevation);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.MinElevationText);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.MaxElevationText);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.CurrentElevationText);
+    }
+
+    [TestMethod]
+    public void Constructor_WhileAlreadyTrackingWithAltitudes_ShowsTheElevationFromTheSession()
+    {
+        var start = LocationBuilder.At(40.0, -75.0, accuracy: 5, altitude: 100);
+        _session.Start(start);
+        _session.Process(start.MetersNorthOf(10, accuracy: 5, secondsLater: 5, altitude: 100));
+        _tracking.State = TrackingState.Tracking;
+
+        using var vm = CreateViewModel();
+
+        Assert.IsTrue(vm.HasElevationData);
+        Assert.AreEqual("328 ft", vm.CurrentElevationText);
+    }
+
     // ---------------------------------------------------------------- OnUnloaded
 
     [TestMethod]
@@ -946,6 +1111,34 @@ public class MainViewModelTests
         Assert.IsNull(_vm.WalkDetail);
         Assert.IsFalse(_vm.IsViewingWalk);
         Assert.IsEmpty(_map.ReceivedCalls());
+    }
+
+    [TestMethod]
+    public void ShowWalk_WalkWithAltitudes_ShowsItsElevationProfile()
+    {
+        var origin = LocationBuilder.At(40.0, -75.0, accuracy: 5, altitude: 100);
+        var walk = WalkBuilder.Create(points:
+        [
+            origin,
+            origin.MetersNorthOf(10, accuracy: 5, altitude: 100),
+            origin.MetersNorthOf(20, accuracy: 5, altitude: 100),
+        ]);
+
+        _vm.ShowWalk(walk);
+
+        Assert.IsNotNull(_vm.WalkDetail);
+        Assert.IsTrue(_vm.WalkDetail.HasElevation);
+        Assert.AreEqual("328 ft", _vm.WalkDetail.MinElevationText);
+        Assert.AreEqual("328 ft", _vm.WalkDetail.MaxElevationText);
+    }
+
+    [TestMethod]
+    public void ShowWalk_WalkWithoutAltitudes_HasNoElevationToShow()
+    {
+        _vm.ShowWalk(SavedWalk());
+
+        Assert.IsNotNull(_vm.WalkDetail);
+        Assert.IsFalse(_vm.WalkDetail.HasElevation);
     }
 
     [TestMethod]

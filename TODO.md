@@ -6,11 +6,12 @@ Items are based on the current state of the code; adjust priorities as needed.
 ## Core features
 
 - [x] Persist finished walks (one JSON file per walk, retry once then notify/alert on failure)
-- [ ] Add elevation data to the walk and display (from GPS)
+- [x] Add elevation data to the walk and display (from GPS): a smoothed elevation-vs-distance graph with min/max (and current, while tracking) in feet, between the map and the stats row for both the live walk and saved walks (`ElevationProfile`, `ElevationGraphView`). Altitude is shown as the device reports it; on Android that can be height above the WGS84 ellipsoid rather than sea level, so absolute values may be offset while the ups and downs are right.
 - [x] Walk history page (list past walks with date, duration, distance)
 - [x] Walk detail page showing the recorded route on the map
 - [x] Display current speed during tracking (`SpeedEstimator`: GPS-reported speed, falling back to recent fixes; `--` when standing still or no recent fix)
 - [ ] Export a walk as GPX (`WalkSummary` is designed for this)
+- [ ] Elevation follow-ups: show elevation in meters when the distance unit is kilometers (it is always feet today, see `ElevationFormatter`), and consider correcting Android's ellipsoid height to mean sea level
 - [ ] Delete / rename saved walks, including corrupt files
 - [ ] Recover an in-progress walk if the app process is killed (currently `MainViewModel.OnUnloaded` just stops tracking)
 - [ ] Let the user choose the distance unit (`TrackingStatusFormatter.DisplayUnit` is a compile-time constant)

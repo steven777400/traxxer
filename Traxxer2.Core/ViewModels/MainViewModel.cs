@@ -51,6 +51,26 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [ObservableProperty]
     string _speedText = SpeedFormatter.NoSpeedText;
 
+    /// <summary>The elevation of the walk in progress against distance walked; empty until there are enough altitude readings.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasElevationData))]
+    ElevationProfile _elevation = ElevationProfile.Empty;
+
+    /// <summary>The lowest elevation so far, e.g. "305 ft", or <see cref="ElevationFormatter.NoElevationText"/> when unknown.</summary>
+    [ObservableProperty]
+    string _minElevationText = ElevationFormatter.NoElevationText;
+
+    /// <summary>The highest elevation so far, e.g. "412 ft", or <see cref="ElevationFormatter.NoElevationText"/> when unknown.</summary>
+    [ObservableProperty]
+    string _maxElevationText = ElevationFormatter.NoElevationText;
+
+    /// <summary>
+    /// The elevation at the latest point of the walk, e.g. "380 ft", or <see cref="ElevationFormatter.NoElevationText"/>
+    /// when unknown. It is the smoothed value the graph ends on, so it always lies between the minimum and maximum.
+    /// </summary>
+    [ObservableProperty]
+    string _currentElevationText = ElevationFormatter.NoElevationText;
+
     /// <summary>
     /// True while the map follows the user's location. Only ever set while tracking; cleared when the user pans
     /// the map, taps the location button again, or tracking ends.
@@ -86,12 +106,17 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _tracking.ListeningFailed += OnListeningFailed;
         _ticker.Tick += OnTick;
         _map.UserMovedMap += OnUserMovedMap;
+
+        RefreshElevation();
     }
 
     public bool IsTracking => State == TrackingState.Tracking;
 
     /// <summary>True while a walk is being located or recorded; the live stats (time, distance, speed) are hidden when idle.</summary>
     public bool IsStatsVisible => State != TrackingState.Idle;
+
+    /// <summary>True when the walk in progress has enough altitude readings to draw its elevation graph.</summary>
+    public bool HasElevationData => Elevation.HasData;
 
     public bool IsViewingWalk => WalkDetail is not null;
 
@@ -278,6 +303,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         else
             _ticker.Stop();
 
+        RefreshElevation();
         RefreshStats();
     }
 
@@ -304,6 +330,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     void OnTrackUpdated(object? sender, EventArgs e)
     {
         RefreshTrack();
+        RefreshElevation();
         RefreshStats();
     }
 
@@ -314,6 +341,29 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             _map.ClearTrack();
         else
             _map.SetTrack(points);
+    }
+
+    void RefreshElevation()
+    {
+        // While locating, the session is still the previous walk's; it is replaced once the start fix is confirmed.
+        var profile = State == TrackingState.Locating
+            ? ElevationProfile.Empty
+            : ElevationProfile.From(_tracking.Session.Points);
+
+        Elevation = profile;
+
+        if (profile.HasData)
+        {
+            MinElevationText = ElevationFormatter.Format(profile.MinMeters);
+            MaxElevationText = ElevationFormatter.Format(profile.MaxMeters);
+            CurrentElevationText = ElevationFormatter.Format(profile.Samples[^1].ElevationMeters);
+        }
+        else
+        {
+            MinElevationText = ElevationFormatter.NoElevationText;
+            MaxElevationText = ElevationFormatter.NoElevationText;
+            CurrentElevationText = ElevationFormatter.NoElevationText;
+        }
     }
 
     async void OnListeningFailed(object? sender, GeolocationError error) =>

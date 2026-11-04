@@ -16,6 +16,18 @@ public sealed record WalkDetailSummary(
     string SpeedText,
     string Description)
 {
+    /// <summary>The walk's elevation against distance walked; <see cref="ElevationProfile.Empty"/> when the walk has no altitude data.</summary>
+    public ElevationProfile Elevation { get; init; } = ElevationProfile.Empty;
+
+    /// <summary>The lowest elevation of the walk, e.g. "305 ft".</summary>
+    public string MinElevationText { get; init; } = ElevationFormatter.NoElevationText;
+
+    /// <summary>The highest elevation of the walk, e.g. "412 ft".</summary>
+    public string MaxElevationText { get; init; } = ElevationFormatter.NoElevationText;
+
+    /// <summary>True when the walk has enough altitude data to draw its elevation graph.</summary>
+    public bool HasElevation => Elevation.HasData;
+
     /// <summary>Formats <paramref name="walk"/> using the current culture unless <paramref name="provider"/> is given.</summary>
     public static WalkDetailSummary From(WalkSummary walk, IFormatProvider? provider = null)
     {
@@ -29,8 +41,21 @@ public sealed record WalkDetailSummary(
         var speedText = SpeedFormatter.Format(
             SpeedFormatter.AverageMetersPerSecond(walk.DistanceMeters, walk.Duration), unit, provider);
 
+        var elevation = ElevationProfile.From(walk.Points);
+        var minElevationText = elevation.HasData
+            ? ElevationFormatter.Format(elevation.MinMeters, provider)
+            : ElevationFormatter.NoElevationText;
+        var maxElevationText = elevation.HasData
+            ? ElevationFormatter.Format(elevation.MaxMeters, provider)
+            : ElevationFormatter.NoElevationText;
+
         var description = $"Length {lengthText}, time {timeText}, average speed {speedText}.";
 
-        return new WalkDetailSummary(dateText, lengthText, timeText, speedText, description);
+        return new WalkDetailSummary(dateText, lengthText, timeText, speedText, description)
+        {
+            Elevation = elevation,
+            MinElevationText = minElevationText,
+            MaxElevationText = maxElevationText,
+        };
     }
 }

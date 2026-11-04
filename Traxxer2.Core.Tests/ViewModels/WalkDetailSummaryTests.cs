@@ -1,5 +1,7 @@
 using System.Globalization;
+using Traxxer2.Core.Formatting;
 using Traxxer2.Core.Tests.TestData;
+using Traxxer2.Core.Tracking;
 using Traxxer2.Core.ViewModels;
 
 namespace Traxxer2.Core.Tests.ViewModels;
@@ -53,6 +55,70 @@ public class WalkDetailSummaryTests
 
         Assert.AreEqual("0.00 mi", summary.LengthText);
         Assert.AreEqual("0.0 mph", summary.SpeedText);
+    }
+
+    [TestMethod]
+    public void From_WalkWithAltitudes_FormatsTheLowestAndHighestElevationInFeet()
+    {
+        var origin = LocationBuilder.At(accuracy: 5, altitude: 100);
+        var walk = WalkBuilder.Create(points:
+        [
+            origin,
+            origin.MetersNorthOf(10, accuracy: 5, altitude: 100),
+            origin.MetersNorthOf(20, accuracy: 5, altitude: 100),
+        ]);
+
+        var summary = WalkDetailSummary.From(walk, Invariant);
+
+        // 100 m is 328.084 ft.
+        Assert.IsTrue(summary.HasElevation);
+        Assert.IsTrue(summary.Elevation.HasData);
+        Assert.AreEqual("328 ft", summary.MinElevationText);
+        Assert.AreEqual("328 ft", summary.MaxElevationText);
+    }
+
+    [TestMethod]
+    public void From_WalkWithAltitudes_UsesTheSmoothedProfileForTheRange()
+    {
+        var origin = LocationBuilder.At(accuracy: 5, altitude: 0);
+        var walk = WalkBuilder.Create(points:
+        [
+            origin,
+            origin.MetersNorthOf(10, accuracy: 5, altitude: 0),
+            origin.MetersNorthOf(20, accuracy: 5, altitude: 30),
+            origin.MetersNorthOf(30, accuracy: 5, altitude: 0),
+            origin.MetersNorthOf(40, accuracy: 5, altitude: 0),
+        ]);
+
+        var summary = WalkDetailSummary.From(walk, Invariant);
+
+        Assert.AreEqual(ElevationFormatter.Format(summary.Elevation.MinMeters, Invariant), summary.MinElevationText);
+        Assert.AreEqual(ElevationFormatter.Format(summary.Elevation.MaxMeters, Invariant), summary.MaxElevationText);
+        Assert.IsLessThan(30, summary.Elevation.MaxMeters);
+    }
+
+    [TestMethod]
+    public void From_WalkWithoutAltitudes_HasNoElevation()
+    {
+        var walk = WalkBuilder.Create();
+
+        var summary = WalkDetailSummary.From(walk, Invariant);
+
+        Assert.IsFalse(summary.HasElevation);
+        Assert.AreSame(ElevationProfile.Empty, summary.Elevation);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, summary.MinElevationText);
+        Assert.AreEqual(ElevationFormatter.NoElevationText, summary.MaxElevationText);
+    }
+
+    [TestMethod]
+    public void From_WalkWithASingleAltitude_HasNoElevation()
+    {
+        var origin = LocationBuilder.At(accuracy: 5, altitude: 100);
+        var walk = WalkBuilder.Create(points: [origin, origin.MetersNorthOf(10, accuracy: 5)]);
+
+        var summary = WalkDetailSummary.From(walk, Invariant);
+
+        Assert.IsFalse(summary.HasElevation);
     }
 
     [TestMethod]

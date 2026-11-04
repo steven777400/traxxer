@@ -1,0 +1,137 @@
+using Microsoft.Maui.Devices.Sensors;
+
+namespace Traxxer2.Core.Tracking;
+
+/// <summary>One point of an <see cref="ElevationProfile"/>: how far along the walk it is and how high it is.</summary>
+/// <param name="DistanceMeters">Distance walked since the first sample, in meters.</param>
+/// <param name="ElevationMeters">Smoothed elevation in meters, as reported by the device.</param>
+public readonly record struct ElevationSample(double DistanceMeters, double ElevationMeters);
+
+/// <summary>
+/// The elevation of a walk plotted against the distance walked: the first sample is the start of the walk and the
+/// last is its end (or the current position while it is still being recorded).
+/// </summary>
+/// <remarks>
+/// <para>
+/// GPS altitude is noisy, so the elevations are smoothed with a short moving average, and
+/// <see cref="MinMeters"/> and <see cref="MaxMeters"/> are taken from the smoothed values.
+/// Very long walks are thinned to at most <see cref="MaxSamples"/> samples to keep drawing cheap; the first and last
+/// samples are always kept.
+/// </para>
+/// <para>
+/// Elevations are exactly what the device reports. On some platforms (notably Android) that is the height above the
+/// WGS84 ellipsoid rather than above sea level, so absolute values can be offset by tens of meters while the
+/// ups and downs along the walk are still right.
+/// </para>
+/// </remarks>
+/// <param name="Samples">The plotted samples, in walking order.</param>
+/// <param name="MinMeters">The lowest smoothed elevation, in meters.</param>
+/// <param name="MaxMeters">The highest smoothed elevation, in meters.</param>
+/// <param name="TotalDistanceMeters">The distance walked between the first and the last sample, in meters.</param>
+public sealed record ElevationProfile(
+    IReadOnlyList<ElevationSample> Samples,
+    double MinMeters,
+    double MaxMeters,
+    double TotalDistanceMeters)
+{
+    /// <summary>The fewest altitude readings needed to draw a profile.</summary>
+    public const int MinSamples = 2;
+
+    /// <summary>The most samples a profile keeps.</summary>
+    public const int MaxSamples = 300;
+
+    /// <summary>How many neighbours on each side are averaged into a sample when smoothing.</summary>
+    const int SmoothingRadius = 2;
+
+    /// <summary>The profile of a walk with no usable altitude data.</summary>
+    public static ElevationProfile Empty { get; } = new([], 0, 0, 0);
+
+    /// <summary>True when there are enough readings to draw a profile.</summary>
+    public bool HasData => Samples.Count >= MinSamples;
+
+    /// <summary>
+    /// Builds the profile of a track. Points without an altitude (or with a non-finite one) are skipped, but the
+    /// distance they cover still counts. Returns <see cref="Empty"/> when fewer than <see cref="MinSamples"/>
+    /// points have an altitude.
+    /// </summary>
+    public static ElevationProfile From(IReadOnlyList<Location> points)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+
+        var distances = new List<double>();
+        var elevations = new List<double>();
+
+        var traveled = 0.0;
+        Location? previous = null;
+
+        foreach (var point in points)
+        {
+            if (previous is not null)
+                traveled += previous.DistanceMetersTo(point);
+
+            previous = point;
+
+            if (point.Altitude is { } altitude && double.IsFinite(altitude))
+            {
+                distances.Add(traveled);
+                elevations.Add(altitude);
+            }
+        }
+
+        if (elevations.Count < MinSamples)
+            return Empty;
+
+        var smoothed = Smooth(elevations);
+        var originDistance = distances[0];
+
+        var indices = SampleIndices(smoothed.Length);
+        var samples = new ElevationSample[indices.Length];
+        var min = double.PositiveInfinity;
+        var max = double.NegativeInfinity;
+
+        for (var i = 0; i < indices.Length; i++)
+        {
+            var index = indices[i];
+            var elevation = smoothed[index];
+
+            samples[i] = new ElevationSample(distances[index] - originDistance, elevation);
+            min = Math.Min(min, elevation);
+            max = Math.Max(max, elevation);
+        }
+
+        return new ElevationProfile(samples, min, max, samples[^1].DistanceMeters);
+    }
+
+    /// <summary>A centered moving average; the window shrinks at both ends so the first and last samples stay anchored.</summary>
+    static double[] Smooth(List<double> values)
+    {
+        var smoothed = new double[values.Count];
+
+        for (var i = 0; i < values.Count; i++)
+        {
+            var from = Math.Max(0, i - SmoothingRadius);
+            var to = Math.Min(values.Count - 1, i + SmoothingRadius);
+
+            var sum = 0.0;
+            for (var j = from; j <= to; j++)
+                sum += values[j];
+
+            smoothed[i] = sum / (to - from + 1);
+        }
+
+        return smoothed;
+    }
+
+    /// <summary>The indices to keep: all of them, or <see cref="MaxSamples"/> evenly spread ones including the first and last.</summary>
+    static int[] SampleIndices(int count)
+    {
+        if (count <= MaxSamples)
+            return [.. Enumerable.Range(0, count)];
+
+        var indices = new int[MaxSamples];
+        for (var i = 0; i < MaxSamples; i++)
+            indices[i] = (int)Math.Round(i * (count - 1.0) / (MaxSamples - 1));
+
+        return indices;
+    }
+}

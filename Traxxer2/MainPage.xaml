@@ -69,6 +69,13 @@
                              IsVisible="{Binding IsLivePanelVisible}"
                              BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}">
 
+            <controls:ElevationGraphView Profile="{Binding Elevation}"
+                                         MinText="{Binding MinElevationText}"
+                                         MaxText="{Binding MaxElevationText}"
+                                         CurrentText="{Binding CurrentElevationText}"
+                                         PlaceholderText="Waiting for elevation..."
+                                         IsVisible="{Binding IsStatsVisible}" />
+
             <Grid ColumnDefinitions="*,*,*"
                   IsVisible="{Binding IsStatsVisible}">
                 <VerticalStackLayout Grid.Column="0" HorizontalOptions="Center">
@@ -140,6 +147,11 @@
                    FontAttributes="Bold"
                    VerticalOptions="Center"
                    SemanticProperties.HeadingLevel="Level1" />
+
+            <controls:ElevationGraphView Profile="{Binding WalkDetail.Elevation}"
+                                         MinText="{Binding WalkDetail.MinElevationText}"
+                                         MaxText="{Binding WalkDetail.MaxElevationText}"
+                                         IsVisible="{Binding WalkDetail.HasElevation}" />
 
             <Grid ColumnDefinitions="*,*,*"
                   SemanticProperties.Description="{Binding WalkDetail.Description}">
