@@ -4,6 +4,7 @@ using Microsoft.Maui.Devices.Sensors;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Formatting;
 using Traxxer2.Core.Messaging;
+using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tracking;
 
 namespace Traxxer2.Core.ViewModels;
@@ -12,7 +13,8 @@ namespace Traxxer2.Core.ViewModels;
 /// View model for the tracking page. Knows nothing about MAUI controls or Mapsui: it drives the map through
 /// <see cref="IMapService"/>, shows alerts through <see cref="IDialogService"/> and reads walk state from
 /// <see cref="ITrackingService"/>. It also shows a saved walk in place of the live panel (see
-/// <see cref="IWalkDetailPresenter"/>). Must be used from the UI thread.
+/// <see cref="IWalkDetailPresenter"/>), and does so automatically for a walk that has just been saved (see
+/// <see cref="IWalkSavedSource"/>). Must be used from the UI thread.
 /// </summary>
 public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresenter, IDisposable
 {
@@ -24,6 +26,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     readonly IDialogService _dialogs;
     readonly IMapService _map;
     readonly IUiTicker _ticker;
+    readonly IWalkSavedSource _walkSaved;
 
     Location? _currentLocation;
     bool _isInitializing;
@@ -89,13 +92,15 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         IPermissionService permissions,
         IDialogService dialogs,
         IMapService map,
-        IUiTicker ticker)
+        IUiTicker ticker,
+        IWalkSavedSource walkSaved)
     {
         _tracking = tracking;
         _permissions = permissions;
         _dialogs = dialogs;
         _map = map;
         _ticker = ticker;
+        _walkSaved = walkSaved;
 
         _state = tracking.State;
 
@@ -106,6 +111,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _tracking.ListeningFailed += OnListeningFailed;
         _ticker.Tick += OnTick;
         _map.UserMovedMap += OnUserMovedMap;
+        _walkSaved.WalkSaved += OnWalkSaved;
 
         RefreshElevation();
     }
@@ -327,6 +333,16 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
     void OnUserMovedMap(object? sender, EventArgs e) => IsLocationLocked = false;
 
+    // Raised once a finished walk is stored. ShowWalk ignores it while a new walk is already under way; a walk the user
+    // has opened meanwhile (the save can be delayed by a retry) is not replaced.
+    void OnWalkSaved(object? sender, WalkSummary walk)
+    {
+        if (IsViewingWalk)
+            return;
+
+        ShowWalk(walk);
+    }
+
     void OnTrackUpdated(object? sender, EventArgs e)
     {
         RefreshTrack();
@@ -393,6 +409,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _tracking.ListeningFailed -= OnListeningFailed;
         _ticker.Tick -= OnTick;
         _map.UserMovedMap -= OnUserMovedMap;
+        _walkSaved.WalkSaved -= OnWalkSaved;
         _ticker.Stop();
     }
 }

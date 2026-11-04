@@ -10,6 +10,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Walk history page (list past walks with date, duration, distance)
 - [x] Walk detail page showing the recorded route on the map
 - [x] Display current speed during tracking (`SpeedEstimator`: GPS-reported speed, falling back to recent fixes; `--` when standing still or no recent fix)
+- [x] When tracking finishes, switch to the walk detail page automatically, so the user can see the route and stats immediately (`MainViewModel` listens to `IWalkSavedSource.WalkSaved` and calls `ShowWalk`, so walks that are too short to save, or fail to save, are not shown; it does not navigate, so the walk is waiting on the main page if another page is on top)
 - [ ] Export a walk as GPX (`WalkSummary` is designed for this)
 - [ ] Elevation follow-ups: show elevation in meters when the distance unit is kilometers (it is always feet today, see `ElevationFormatter`), and consider correcting Android's ellipsoid height to mean sea level
 - [ ] Delete / rename saved walks, including corrupt files

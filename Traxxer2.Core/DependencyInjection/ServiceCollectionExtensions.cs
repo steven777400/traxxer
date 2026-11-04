@@ -14,7 +14,8 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Registers the platform-independent services: tracking options, the location filter pipeline,
     /// <see cref="ITrackingService"/>, <see cref="WalkPersistenceService"/> (also exposed as
-    /// <see cref="IWalkSavedSource"/>), <see cref="MainViewModel"/> (also exposed as <see cref="IWalkDetailPresenter"/>),
+    /// <see cref="IWalkSavedSource"/>), <see cref="MainViewModel"/> (also exposed as <see cref="IWalkDetailPresenter"/>;
+    /// it listens to <see cref="IWalkSavedSource"/> to show each walk once it is saved),
     /// <see cref="HistoryViewModel"/> and
     /// <see cref="MenuViewModel"/> (listing <see cref="AppMenuCatalog.Default"/> unless the host registers its own
     /// <c>IReadOnlyList&lt;AppMenuItem&gt;</c> first).

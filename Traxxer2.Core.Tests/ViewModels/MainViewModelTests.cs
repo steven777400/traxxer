@@ -21,6 +21,7 @@ public class MainViewModelTests
     readonly TrackingSession _session;
     readonly FakeTrackingService _tracking;
     readonly FakeUiTicker _ticker = new();
+    readonly FakeWalkSavedSource _saved = new();
     readonly IPermissionService _permissions = Substitute.For<IPermissionService>();
     readonly IDialogService _dialogs = Substitute.For<IDialogService>();
     readonly IMapService _map = Substitute.For<IMapService>();
@@ -40,7 +41,7 @@ public class MainViewModelTests
         _vm = CreateViewModel();
     }
 
-    MainViewModel CreateViewModel() => new(_tracking, _permissions, _dialogs, _map, _ticker);
+    MainViewModel CreateViewModel() => new(_tracking, _permissions, _dialogs, _map, _ticker, _saved);
 
     async Task InitializeAsync()
     {
@@ -1180,6 +1181,119 @@ public class MainViewModelTests
         CollectionAssert.Contains(changed, nameof(MainViewModel.CanShowWalk));
     }
 
+    // ---------------------------------------------------------------- A walk that has just been saved
+
+    /// <summary>Ends the walk in progress the way the real service does: the state goes idle, then the walk is saved.</summary>
+    void EndWalkAndSave(WalkSummary walk)
+    {
+        BeginWalk();
+        _session.Stop();
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+        _map.ClearReceivedCalls();
+
+        _saved.Raise(walk);
+    }
+
+    [TestMethod]
+    public void WalkSaved_AfterTheWalkEnds_ShowsItInPlaceOfTheLivePanel()
+    {
+        var walk = SavedWalk();
+
+        EndWalkAndSave(walk);
+
+        Assert.AreEqual(WalkDetailSummary.From(walk), _vm.WalkDetail);
+        Assert.IsTrue(_vm.IsViewingWalk);
+        Assert.IsFalse(_vm.IsLivePanelVisible);
+    }
+
+    [TestMethod]
+    public void WalkSaved_AfterTheWalkEnds_DrawsTheTrackThenZoomsToFitIt()
+    {
+        var walk = SavedWalk();
+
+        EndWalkAndSave(walk);
+
+        Received.InOrder(() =>
+        {
+            _map.SetTrack(walk.Points);
+            _map.ZoomToFit(walk.Points);
+        });
+    }
+
+    [TestMethod]
+    public void WalkSaved_WhenNoWalkIsInProgress_ShowsIt()
+    {
+        var walk = SavedWalk();
+
+        _saved.Raise(walk);
+
+        Assert.AreEqual(WalkDetailSummary.From(walk), _vm.WalkDetail);
+    }
+
+    [TestMethod]
+    [DataRow(TrackingState.Locating)]
+    [DataRow(TrackingState.Tracking)]
+    public void WalkSaved_WhileANewWalkIsBeingRecorded_IsIgnored(TrackingState state)
+    {
+        _tracking.RaiseStateChanged(state);
+        _map.ClearReceivedCalls();
+
+        _saved.Raise(SavedWalk());
+
+        Assert.IsNull(_vm.WalkDetail);
+        Assert.IsTrue(_vm.IsLivePanelVisible);
+        Assert.IsEmpty(_map.ReceivedCalls());
+    }
+
+    [TestMethod]
+    public void WalkSaved_WhileAnotherWalkIsShown_KeepsThatWalk()
+    {
+        var opened = SavedWalk(1000);
+        _vm.ShowWalk(opened);
+        _map.ClearReceivedCalls();
+
+        _saved.Raise(SavedWalk(2000));
+
+        Assert.AreEqual(WalkDetailSummary.From(opened), _vm.WalkDetail);
+        Assert.IsEmpty(_map.ReceivedCalls());
+    }
+
+    [TestMethod]
+    public void WalkSaved_ThenCloseWalk_BringsBackTheLivePanel()
+    {
+        EndWalkAndSave(SavedWalk());
+
+        _vm.CloseWalkCommand.Execute(null);
+
+        Assert.IsNull(_vm.WalkDetail);
+        Assert.IsFalse(_vm.IsViewingWalk);
+        Assert.IsTrue(_vm.IsLivePanelVisible);
+    }
+
+    [TestMethod]
+    public void WalkSaved_ThenANewWalkStarts_BringsBackTheLivePanel()
+    {
+        EndWalkAndSave(SavedWalk());
+
+        BeginWalk();
+
+        Assert.IsNull(_vm.WalkDetail);
+        Assert.IsTrue(_vm.IsLivePanelVisible);
+    }
+
+    [TestMethod]
+    public void WalkSaved_RaisesPropertyChangedForTheViewState()
+    {
+        var changed = new List<string?>();
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _saved.Raise(SavedWalk());
+
+        CollectionAssert.Contains(changed, nameof(MainViewModel.WalkDetail));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.IsViewingWalk));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.IsLivePanelVisible));
+    }
+
     // ---------------------------------------------------------------- Live stats visibility
 
     [TestMethod]
@@ -1358,6 +1472,28 @@ public class MainViewModelTests
         _vm.Dispose();
 
         Assert.IsFalse(_tracking.HasSubscribers);
+    }
+
+    [TestMethod]
+    public void Dispose_UnsubscribesFromTheWalkSavedSource()
+    {
+        Assert.IsTrue(_saved.HasSubscribers);
+
+        _vm.Dispose();
+
+        Assert.IsFalse(_saved.HasSubscribers);
+    }
+
+    [TestMethod]
+    public void Dispose_IgnoresAWalkSavedLater()
+    {
+        _vm.Dispose();
+        _map.ClearReceivedCalls();
+
+        _saved.Raise(SavedWalk());
+
+        Assert.IsNull(_vm.WalkDetail);
+        Assert.IsEmpty(_map.ReceivedCalls());
     }
 
     [TestMethod]
