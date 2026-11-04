@@ -27,12 +27,23 @@ public sealed record WalkIndexEntryRecord(
     TimeSpan Duration,
     double DistanceMeters)
 {
+    /// <summary>The walk's name; absent in indexes written before walks were named.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>True while the walk waits for a name based on nearby places.</summary>
+    public bool NamePending { get; init; }
+
     public static WalkIndexEntryRecord From(WalkListEntry walk)
     {
         ArgumentNullException.ThrowIfNull(walk);
 
-        return new WalkIndexEntryRecord(walk.Id, walk.StartedAt, walk.Duration, walk.DistanceMeters);
+        return new WalkIndexEntryRecord(walk.Id, walk.StartedAt, walk.Duration, walk.DistanceMeters)
+        {
+            Name = walk.Name,
+            NamePending = walk.NamePending,
+        };
     }
 
-    public WalkListEntry ToEntry() => new(Id, StartedAt, Duration, DistanceMeters);
+    public WalkListEntry ToEntry() =>
+        new(Id, StartedAt, Duration, DistanceMeters) { Name = Name, NamePending = NamePending };
 }

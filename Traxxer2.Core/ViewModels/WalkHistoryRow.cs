@@ -18,10 +18,24 @@ public sealed record WalkHistoryRow(
     string DistanceText,
     string Description)
 {
+    /// <summary>The walk's name, or null when it has none.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>True when the walk has a name to show.</summary>
+    public bool HasName => !string.IsNullOrWhiteSpace(Name);
+
+    /// <summary>The row's heading: the walk's name, or when it started for walks without one.</summary>
+    public string TitleText => HasName ? Name! : DateText;
+
+    /// <summary>The line under the heading: the duration, preceded by the date when the heading is the name.</summary>
+    public string DetailText => HasName ? $"{DateText} · {DurationText}" : DurationText;
+
     /// <summary>Formats <paramref name="walk"/> using the current culture unless <paramref name="provider"/> is given.</summary>
     public static WalkHistoryRow From(WalkListEntry walk, IFormatProvider? provider = null)
     {
         ArgumentNullException.ThrowIfNull(walk);
+
+        var description = WalkHistoryFormatter.Describe(walk, provider);
 
         return new WalkHistoryRow(
             walk.Id,
@@ -29,6 +43,9 @@ public sealed record WalkHistoryRow(
             WalkHistoryFormatter.FormatDate(walk.StartedAt, provider),
             DurationFormatter.Format(walk.Duration),
             DistanceFormatter.Format(walk.DistanceMeters, TrackingStatusFormatter.DisplayUnit, provider),
-            WalkHistoryFormatter.Describe(walk, provider));
+            string.IsNullOrWhiteSpace(walk.Name) ? description : $"{walk.Name}. {description}")
+        {
+            Name = walk.Name,
+        };
     }
 }

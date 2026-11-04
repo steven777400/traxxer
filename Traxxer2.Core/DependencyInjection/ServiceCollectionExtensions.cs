@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Menu;
+using Traxxer2.Core.Naming;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tracking;
 using Traxxer2.Core.Tracking.Filters;
@@ -14,21 +15,23 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Registers the platform-independent services: tracking options, the location filter pipeline,
     /// <see cref="ITrackingService"/>, <see cref="WalkPersistenceService"/> (also exposed as
-    /// <see cref="IWalkSavedSource"/>), <see cref="MainViewModel"/> (also exposed as <see cref="IWalkDetailPresenter"/>;
+    /// <see cref="IWalkSavedSource"/>), <see cref="WalkNamingService"/> (also exposed as <see cref="IWalkNamedSource"/>;
+    /// it names saved walks after nearby places through <see cref="IWalkNamer"/>), <see cref="MainViewModel"/> (also exposed as <see cref="IWalkDetailPresenter"/>;
     /// it listens to <see cref="IWalkSavedSource"/> to show each walk once it is saved),
     /// <see cref="HistoryViewModel"/> and
     /// <see cref="MenuViewModel"/> (listing <see cref="AppMenuCatalog.Default"/> unless the host registers its own
     /// <c>IReadOnlyList&lt;AppMenuItem&gt;</c> first).
     /// The host must still register the platform services (<c>ILocationService</c>, <c>IPermissionService</c>,
     /// <c>IDialogService</c>, <c>IMapService</c>, <c>IScreenWakeService</c>, <c>IBackgroundTrackingService</c>,
-    /// <c>IUiTicker</c>, <c>IUserNotificationService</c>, <c>INavigationService</c>) and <see cref="IWalkRepository"/>.
+    /// <c>IUiTicker</c>, <c>IUserNotificationService</c>, <c>INavigationService</c>, <c>IGeocoding</c>, <c>IConnectivity</c>,
+    /// an <c>HttpClient</c> for the map feature lookups) and <see cref="IWalkRepository"/>.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="options">Tracking thresholds; the defaults are used when omitted.</param>
     /// <remarks>
     /// Add more <see cref="ILocationFilter"/> registrations to extend filtering; they run in registration order.
     /// <see cref="WalkPersistenceService"/> only saves walks that finish while it exists, so the host should resolve it
-    /// once at startup.
+    /// once at startup, and likewise <see cref="WalkNamingService"/>.
     /// </remarks>
     public static IServiceCollection AddTraxxerCore(this IServiceCollection services, TrackingOptions? options = null)
     {
@@ -46,6 +49,12 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(new WalkPersistenceOptions());
         services.TryAddSingleton<WalkPersistenceService>();
         services.TryAddSingleton<IWalkSavedSource>(sp => sp.GetRequiredService<WalkPersistenceService>());
+
+        services.TryAddSingleton<PoiWalkNamer>();
+        services.TryAddSingleton<GeocodingWalkNamer>();
+        services.TryAddSingleton<IWalkNamer, CompositeWalkNamer>();
+        services.TryAddSingleton<WalkNamingService>();
+        services.TryAddSingleton<IWalkNamedSource>(sp => sp.GetRequiredService<WalkNamingService>());
 
         services.TryAddSingleton<MainViewModel>();
         services.TryAddSingleton<IWalkDetailPresenter>(sp => sp.GetRequiredService<MainViewModel>());

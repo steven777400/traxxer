@@ -10,4 +10,14 @@ public sealed record WalkSummary(
     DateTimeOffset StartedAt,
     TimeSpan Duration,
     double DistanceMeters,
-    IReadOnlyList<Location> Points);
+    IReadOnlyList<Location> Points)
+{
+    /// <summary>The walk's display name, or null for walks saved before naming existed.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>True when <see cref="Name"/> was chosen by the app; a name the user chose is never replaced.</summary>
+    public bool NameIsAutomatic { get; init; }
+
+    /// <summary>True while <see cref="Name"/> is only a placeholder waiting for a name based on nearby places.</summary>
+    public bool NamePending { get; init; }
+}

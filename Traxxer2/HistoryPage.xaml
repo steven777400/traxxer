@@ -28,13 +28,13 @@
 
                             <Label Grid.Row="0"
                                    Grid.Column="0"
-                                   Text="{Binding DateText}"
+                                   Text="{Binding TitleText}"
                                    FontSize="16"
                                    FontAttributes="Bold" />
 
                             <Label Grid.Row="1"
                                    Grid.Column="0"
-                                   Text="{Binding DurationText}"
+                                   Text="{Binding DetailText}"
                                    FontSize="14"
                                    TextColor="Gray" />
 

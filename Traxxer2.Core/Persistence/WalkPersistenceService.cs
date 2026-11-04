@@ -1,5 +1,6 @@
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Messaging;
+using Traxxer2.Core.Naming;
 using Traxxer2.Core.Tracking;
 
 namespace Traxxer2.Core.Persistence;
@@ -66,6 +67,18 @@ public sealed class WalkPersistenceService : IWalkSavedSource, IDisposable
 
         if (walk.DistanceMeters < _options.MinDistanceMeters)
             return;
+
+        // A walk is stored with a name it can show right away; WalkNamingService replaces it with one based on nearby
+        // places once that can be looked up.
+        if (walk.Name is null)
+        {
+            walk = walk with
+            {
+                Name = FallbackWalkNamer.Name(walk.StartedAt),
+                NameIsAutomatic = true,
+                NamePending = true,
+            };
+        }
 
         if (await TrySaveWithRetryAsync(walk, cancellationToken))
         {

@@ -16,6 +16,17 @@ public sealed record WalkDetailSummary(
     string SpeedText,
     string Description)
 {
+    /// <summary>The id of the walk shown.</summary>
+    public Guid WalkId { get; init; }
+
+    /// <summary>The walk's name, or null when it has none.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>True when the walk has a name; the date is then shown under it.</summary>
+    public bool HasName => !string.IsNullOrWhiteSpace(Name);
+
+    /// <summary>The heading: the walk's name, or when it started for walks without one.</summary>
+    public string TitleText => HasName ? Name! : DateText;
     /// <summary>The walk's elevation against distance walked; <see cref="ElevationProfile.Empty"/> when the walk has no altitude data.</summary>
     public ElevationProfile Elevation { get; init; } = ElevationProfile.Empty;
 
@@ -53,6 +64,8 @@ public sealed record WalkDetailSummary(
 
         return new WalkDetailSummary(dateText, lengthText, timeText, speedText, description)
         {
+            WalkId = walk.Id,
+            Name = walk.Name,
             Elevation = elevation,
             MinElevationText = minElevationText,
             MaxElevationText = maxElevationText,

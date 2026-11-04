@@ -17,6 +17,15 @@ public sealed record WalkRecord(
 {
     public const int CurrentVersion = 1;
 
+    /// <summary>The walk's name; absent in files written before walks were named.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>True when the app chose <see cref="Name"/>; absent (false) in older files.</summary>
+    public bool NameIsAutomatic { get; init; }
+
+    /// <summary>True while <see cref="Name"/> is a placeholder; absent (false) in older files.</summary>
+    public bool NamePending { get; init; }
+
     public static WalkRecord From(WalkSummary walk)
     {
         ArgumentNullException.ThrowIfNull(walk);
@@ -27,12 +36,22 @@ public sealed record WalkRecord(
             walk.StartedAt,
             walk.Duration,
             walk.DistanceMeters,
-            walk.Points.Select(TrackPointRecord.From).ToArray());
+            walk.Points.Select(TrackPointRecord.From).ToArray())
+        {
+            Name = walk.Name,
+            NameIsAutomatic = walk.NameIsAutomatic,
+            NamePending = walk.NamePending,
+        };
     }
 
     /// <summary>Rebuilds the walk this record was made from.</summary>
     public WalkSummary ToSummary() =>
-        new(Id, StartedAt, Duration, DistanceMeters, Points.Select(point => point.ToLocation()).ToArray());
+        new(Id, StartedAt, Duration, DistanceMeters, Points.Select(point => point.ToLocation()).ToArray())
+        {
+            Name = Name,
+            NameIsAutomatic = NameIsAutomatic,
+            NamePending = NamePending,
+        };
 }
 
 /// <summary>On-disk representation of one recorded location. Optional sensor values are omitted when unknown.</summary>

@@ -29,6 +29,9 @@ public class ServiceCollectionExtensionsTests
         services.AddSingleton(Substitute.For<IUserNotificationService>());
         services.AddSingleton(Substitute.For<INavigationService>());
         services.AddSingleton(Substitute.For<IWalkRepository>());
+        services.AddSingleton(Substitute.For<Microsoft.Maui.Devices.Sensors.IGeocoding>());
+        services.AddSingleton(Substitute.For<Microsoft.Maui.Networking.IConnectivity>());
+        services.AddSingleton(new HttpClient());
         return services;
     }
 

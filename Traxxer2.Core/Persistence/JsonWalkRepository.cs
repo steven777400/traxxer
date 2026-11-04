@@ -157,7 +157,11 @@ public sealed class JsonWalkRepository : IWalkRepository
             if (record is null || record.Version > WalkRecord.CurrentVersion)
                 return null;
 
-            return new WalkListEntry(id, record.StartedAt, record.Duration, record.DistanceMeters);
+            return new WalkListEntry(id, record.StartedAt, record.Duration, record.DistanceMeters)
+            {
+                Name = record.Name,
+                NamePending = record.NamePending,
+            };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

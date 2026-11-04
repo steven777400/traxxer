@@ -4,6 +4,7 @@ using Microsoft.Maui.Devices.Sensors;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Formatting;
 using Traxxer2.Core.Messaging;
+using Traxxer2.Core.Naming;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tracking;
 
@@ -27,6 +28,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     readonly IMapService _map;
     readonly IUiTicker _ticker;
     readonly IWalkSavedSource _walkSaved;
+    readonly IWalkNamedSource? _walkNamed;
 
     Location? _currentLocation;
     bool _isInitializing;
@@ -93,7 +95,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         IDialogService dialogs,
         IMapService map,
         IUiTicker ticker,
-        IWalkSavedSource walkSaved)
+        IWalkSavedSource walkSaved,
+        IWalkNamedSource? walkNamed = null)
     {
         _tracking = tracking;
         _permissions = permissions;
@@ -112,6 +115,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _ticker.Tick += OnTick;
         _map.UserMovedMap += OnUserMovedMap;
         _walkSaved.WalkSaved += OnWalkSaved;
+        _walkNamed = walkNamed;
+        if (_walkNamed is not null)
+            _walkNamed.WalkNamed += OnWalkNamed;
 
         RefreshElevation();
     }
@@ -343,6 +349,13 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         ShowWalk(walk);
     }
 
+    // Only the name of the walk on screen changes; the map and stats stay as they are.
+    void OnWalkNamed(object? sender, WalkSummary walk)
+    {
+        if (WalkDetail is { } detail && detail.WalkId == walk.Id)
+            WalkDetail = detail with { Name = walk.Name };
+    }
+
     void OnTrackUpdated(object? sender, EventArgs e)
     {
         RefreshTrack();
@@ -410,6 +423,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _ticker.Tick -= OnTick;
         _map.UserMovedMap -= OnUserMovedMap;
         _walkSaved.WalkSaved -= OnWalkSaved;
+        if (_walkNamed is not null)
+            _walkNamed.WalkNamed -= OnWalkNamed;
         _ticker.Stop();
     }
 }

@@ -13,7 +13,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] When tracking finishes, switch to the walk detail page automatically, so the user can see the route and stats immediately (`MainViewModel` listens to `IWalkSavedSource.WalkSaved` and calls `ShowWalk`, so walks that are too short to save, or fail to save, are not shown; it does not navigate, so the walk is waiting on the main page if another page is on top)
 - [ ] Export a walk as GPX (`WalkSummary` is designed for this)
 - [ ] Elevation follow-ups: show elevation in meters when the distance unit is kilometers (it is always feet today, see `ElevationFormatter`), and consider correcting Android's ellipsoid height to mean sea level
-- [ ] Delete / rename saved walks, including corrupt files
+- [ ] Delete / rename saved walks, including corrupt files (renaming must set `NameIsAutomatic = false` and `NamePending = false`, so `WalkNamingService` never overwrites the user's name)
 - [ ] Recover an in-progress walk if the app process is killed (currently `MainViewModel.OnUnloaded` just stops tracking)
 - [ ] Let the user choose the distance unit (`TrackingStatusFormatter.DisplayUnit` is a compile-time constant)
 - [ ] Expose `TrackingOptions` (accuracy / minimum movement) in a settings page
@@ -29,7 +29,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Estimate distance back to start point and display on map, with a "return to start" button that will show the route back to the starting point, following the shortest path based on the path already taken. e.g. if the user walked in a loop several times, it should show the shortest way along the loop back, not just reverse the track
 - [ ] Calendar view that shows total miles and calories burned per day, week, month, and year, with the ability to drill down into each day to see the individual walks
 - [ ] If data/cellular signal is lost, ensure the app still works even though map tiles may not load, and the app should still be able to record the walk and save it for later viewing when the data signal is restored.
-- [ ] Is there a way when the saved walks can be assigned a name automatically based on nearby features on the map?
+- [x] Name saved walks automatically from nearby map features (`Traxxer2.Core/Naming`): a walk is saved with a placeholder such as "Morning walk, Wed 15 Jan" (`FallbackWalkNamer`, marked `NamePending`), then `WalkNamingService` asks `CompositeWalkNamer` for a name built from the route shape (`RouteShapeClassifier`: loop / out & back / point to point), named parks, trails and water from OpenStreetMap Overpass (`PoiWalkNamer`) and otherwise streets and areas from the platform geocoder (`GeocodingWalkNamer`), e.g. "Lakeside Park Loop" or "Elm Street → Main Street". Walks named while offline are retried when the connection returns and at startup. Walks saved before this change keep showing their date.
 - [ ] When the walk ends, or a saved walk is selected, zoom the map to show the entire walk.
 - [ ] Place a green flag at the start, and a checkered flag at the end of the walk, and a yellow dot for any stops along the way. If the start and end are very near each other, the checkered flag should be placed slightly offset from the start so that both are visible.
 - [ ] Auto stop walk if speed exceeds a certain threshold (e.g., 15 mph) for a certain duration (e.g., 30 seconds), to prevent accidental tracking of car rides.

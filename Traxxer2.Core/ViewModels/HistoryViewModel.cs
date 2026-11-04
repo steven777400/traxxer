@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Messaging;
+using Traxxer2.Core.Naming;
 using Traxxer2.Core.Navigation;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tracking;
@@ -22,6 +23,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     readonly IDialogService _dialogs;
     readonly INavigationService _navigation;
     readonly IWalkDetailPresenter _presenter;
+    readonly IWalkNamedSource? _walkNamed;
 
     // Walks saved while a load is running. The load's result may predate them, so they are merged in when it ends.
     readonly List<WalkListEntry> _savedDuringLoad = [];
@@ -40,7 +42,8 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         IWalkSavedSource walkSaved,
         IDialogService dialogs,
         INavigationService navigation,
-        IWalkDetailPresenter presenter)
+        IWalkDetailPresenter presenter,
+        IWalkNamedSource? walkNamed = null)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(walkSaved);
@@ -56,6 +59,11 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 
         Walks.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
         _walkSaved.WalkSaved += OnWalkSaved;
+
+        // A renamed walk is stored again, so it updates its row just like a newly saved one.
+        _walkNamed = walkNamed;
+        if (_walkNamed is not null)
+            _walkNamed.WalkNamed += OnWalkSaved;
     }
 
     /// <summary>The saved walks, newest first.</summary>
@@ -220,5 +228,10 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         return byDate != 0 ? byDate : a.Id.CompareTo(b.Id);
     }
 
-    public void Dispose() => _walkSaved.WalkSaved -= OnWalkSaved;
+    public void Dispose()
+    {
+        _walkSaved.WalkSaved -= OnWalkSaved;
+        if (_walkNamed is not null)
+            _walkNamed.WalkNamed -= OnWalkSaved;
+    }
 }

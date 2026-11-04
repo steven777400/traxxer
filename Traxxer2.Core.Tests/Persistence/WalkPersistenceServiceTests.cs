@@ -51,6 +51,9 @@ public class WalkPersistenceServiceTests
     void VerifyAlert(UserMessage message) =>
         _ = _dialogs.Received(1).ShowAlertAsync(message.Title, message.Body, "OK");
 
+    // New walks are stored with a placeholder name, so match the saved walk by id rather than by value.
+    static WalkSummary SameWalk(WalkSummary walk) => Arg.Is<WalkSummary>(saved => saved.Id == walk.Id);
+
     // ---------------------------------------------------------------- distance threshold
 
     [TestMethod]
@@ -69,7 +72,7 @@ public class WalkPersistenceServiceTests
 
         await _service.PersistAsync(walk);
 
-        _ = _repository.Received(1).SaveAsync(walk, Arg.Any<CancellationToken>());
+        _ = _repository.Received(1).SaveAsync(SameWalk(walk), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -103,8 +106,34 @@ public class WalkPersistenceServiceTests
 
         await _service.PersistAsync(walk, cts.Token);
 
-        _ = _repository.Received(1).SaveAsync(walk, cts.Token);
+        _ = _repository.Received(1).SaveAsync(SameWalk(walk), cts.Token);
         VerifyNoReport();
+    }
+
+    // ---------------------------------------------------------------- placeholder name
+
+    [TestMethod]
+    public async Task PersistAsync_UnnamedWalk_IsSavedWithAPendingAutomaticName()
+    {
+        var walk = WalkBuilder.Create();
+        var saved = CaptureSavedWalks();
+
+        await _service.PersistAsync(walk);
+
+        Assert.HasCount(1, saved);
+        Assert.AreEqual(Traxxer2.Core.Naming.FallbackWalkNamer.Name(walk.StartedAt), saved[0].Name);
+        Assert.IsTrue(saved[0].NameIsAutomatic);
+        Assert.IsTrue(saved[0].NamePending);
+    }
+
+    [TestMethod]
+    public async Task PersistAsync_NamedWalk_KeepsItsName()
+    {
+        var walk = WalkBuilder.Create() with { Name = "Home loop" };
+
+        await _service.PersistAsync(walk);
+
+        _ = _repository.Received(1).SaveAsync(walk, Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -245,7 +274,7 @@ public class WalkPersistenceServiceTests
 
         _tracking.RaiseWalkFinished(walk);
 
-        _ = _repository.Received(1).SaveAsync(walk, Arg.Any<CancellationToken>());
+        _ = _repository.Received(1).SaveAsync(SameWalk(walk), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
@@ -283,7 +312,7 @@ public class WalkPersistenceServiceTests
         await _service.PersistAsync(walk);
 
         Assert.HasCount(1, saved);
-        Assert.AreSame(walk, saved[0]);
+        Assert.AreEqual(walk.Id, saved[0].Id);
     }
 
     [TestMethod]
@@ -375,7 +404,7 @@ public class WalkPersistenceServiceTests
         _tracking.RaiseWalkFinished(walk);
 
         Assert.HasCount(1, saved);
-        Assert.AreSame(walk, saved[0]);
+        Assert.AreEqual(walk.Id, saved[0].Id);
     }
 
     [TestMethod]

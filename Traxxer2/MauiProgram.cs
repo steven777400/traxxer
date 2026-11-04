@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using SkiaSharp.Views.Maui.Controls.Hosting;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.DependencyInjection;
+using Traxxer2.Core.Naming;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Services;
 
@@ -34,6 +35,9 @@ namespace Traxxer2
             // in the background service before any page has been shown.
             app.Services.GetRequiredService<WalkPersistenceService>();
 
+            // Likewise for the walk namer; it also names walks that were saved while offline.
+            _ = app.Services.GetRequiredService<WalkNamingService>().RetryPendingAsync();
+
             return app;
         }
 
@@ -45,6 +49,16 @@ namespace Traxxer2
             // MAUI Essentials entry points the adapters depend on.
             services.TryAddSingleton<IGeolocation>(_ => Geolocation.Default);
             services.TryAddSingleton<IDeviceDisplay>(_ => DeviceDisplay.Current);
+            services.TryAddSingleton<IGeocoding>(_ => Geocoding.Default);
+            services.TryAddSingleton<IConnectivity>(_ => Connectivity.Current);
+
+            // Used to look up named map features near a walk (OpenStreetMap asks clients to identify themselves).
+            services.TryAddSingleton(_ =>
+            {
+                var http = new HttpClient();
+                http.DefaultRequestHeaders.UserAgent.ParseAdd($"Traxxer2/{AppInfo.Current.VersionString}");
+                return http;
+            });
 
             // Platform adapters implementing the Core abstractions.
             services.AddSingleton<ILocationService, MauiLocationService>();

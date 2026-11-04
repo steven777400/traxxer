@@ -142,11 +142,18 @@
                              IsVisible="{Binding IsViewingWalk}"
                              BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}">
 
-            <Label Text="{Binding WalkDetail.DateText}"
-                   FontSize="18"
-                   FontAttributes="Bold"
-                   VerticalOptions="Center"
-                   SemanticProperties.HeadingLevel="Level1" />
+            <VerticalStackLayout Spacing="2">
+                <Label Text="{Binding WalkDetail.TitleText}"
+                       FontSize="18"
+                       FontAttributes="Bold"
+                       VerticalOptions="Center"
+                       SemanticProperties.HeadingLevel="Level1" />
+
+                <Label Text="{Binding WalkDetail.DateText}"
+                       FontSize="14"
+                       TextColor="Gray"
+                       IsVisible="{Binding WalkDetail.HasName}" />
+            </VerticalStackLayout>
 
             <controls:ElevationGraphView Profile="{Binding WalkDetail.Elevation}"
                                          MinText="{Binding WalkDetail.MinElevationText}"
