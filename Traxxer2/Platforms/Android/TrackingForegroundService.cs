@@ -18,7 +18,9 @@ namespace Traxxer2.Services;
 public class TrackingForegroundService : Service
 {
     const string LogTag = "Traxxer2";
-    const string ChannelId = "walk_tracking";
+    // A channel's importance cannot be raised once created, so lock-screen visibility needed a new channel ID.
+    const string ChannelId = "walk_tracking_v2";
+    const string LegacyChannelId = "walk_tracking";
     const int NotificationId = 1001;
     static readonly TimeSpan DefaultRefreshInterval = TimeSpan.FromSeconds(5);
 
@@ -99,12 +101,17 @@ public class TrackingForegroundService : Service
 
     void EnsureNotificationChannel()
     {
-        var channel = new NotificationChannel(ChannelId, "Walk tracking", NotificationImportance.Low)
+        var channel = new NotificationChannel(ChannelId, "Walk tracking", NotificationImportance.Default)
         {
             Description = "Shows the time and distance of the walk being tracked.",
+            LockscreenVisibility = NotificationVisibility.Public,
         };
+        channel.SetSound(null, null);
+        channel.EnableVibration(false);
+        channel.EnableLights(false);
         channel.SetShowBadge(false);
 
+        NotificationManager?.DeleteNotificationChannel(LegacyChannelId);
         NotificationManager?.CreateNotificationChannel(channel);
     }
 
