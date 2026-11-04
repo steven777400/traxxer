@@ -55,6 +55,46 @@ public class CompositeWalkNamerTests
     }
 
     [TestMethod]
+    public async Task SuggestNameAsync_PointToPointAlongATrail_PrefersTheTrailOverStreets()
+    {
+        _geocoding.GetPlacemarksAsync(Arg.Any<double>(), Arg.Any<double>()).Returns(
+            Task.FromResult<IEnumerable<Placemark>>([new Placemark { Thoroughfare = "Highway 101" }]),
+            Task.FromResult<IEnumerable<Placemark>>([new Placemark { Thoroughfare = "Main Street" }]));
+        var namer = Create(FakeHttpHandler.Json(PoiWalkNamerTests.Reply(
+            PoiWalkNamerTests.Element("{\"name\":\"Mill Creek Trail\",\"highway\":\"path\"}", PoiWalkNamerTests.BoundsAlongRoute(1000)))));
+
+        var name = await namer.SuggestNameAsync(WalkBuilder.Create(points: RouteBuilder.Straight(1000)));
+
+        Assert.AreEqual("Mill Creek Trail walk", name);
+    }
+
+    [TestMethod]
+    public async Task SuggestNameAsync_LoopFollowingATrailPastAPark_PrefersTheTrail()
+    {
+        var namer = Create(FakeHttpHandler.Json(PoiWalkNamerTests.Reply(
+            PoiWalkNamerTests.Element("{\"name\":\"Lakeside Park\",\"leisure\":\"park\"}", PoiWalkNamerTests.BoundsAlongRoute(500)),
+            PoiWalkNamerTests.Element("{\"name\":\"Mill Creek Trail\",\"highway\":\"path\"}", PoiWalkNamerTests.BoundsAlongRoute(500)))));
+
+        var name = await namer.SuggestNameAsync(WalkBuilder.Create(points: RouteBuilder.OutAndBack(500)));
+
+        Assert.AreEqual("Mill Creek Trail Out & Back", name);
+    }
+
+    [TestMethod]
+    public async Task SuggestNameAsync_TrailOnlyTouchedBriefly_DoesNotReplaceTheStreets()
+    {
+        _geocoding.GetPlacemarksAsync(Arg.Any<double>(), Arg.Any<double>()).Returns(
+            Task.FromResult<IEnumerable<Placemark>>([new Placemark { Thoroughfare = "Elm Street" }]),
+            Task.FromResult<IEnumerable<Placemark>>([new Placemark { Thoroughfare = "Main Street" }]));
+        var namer = Create(FakeHttpHandler.Json(PoiWalkNamerTests.Reply(
+            PoiWalkNamerTests.Element("{\"name\":\"Short Path\",\"highway\":\"footway\"}", PoiWalkNamerTests.BoundsAlongRoute(100)))));
+
+        var name = await namer.SuggestNameAsync(WalkBuilder.Create(points: RouteBuilder.Straight(1000)));
+
+        Assert.AreEqual("Elm Street → Main Street", name);
+    }
+
+    [TestMethod]
     public async Task SuggestNameAsync_EverythingOffline_ReturnsNull()
     {
         _geocoding.GetPlacemarksAsync(Arg.Any<double>(), Arg.Any<double>())

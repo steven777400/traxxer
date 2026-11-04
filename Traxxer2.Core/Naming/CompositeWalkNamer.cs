@@ -17,6 +17,9 @@ public sealed class CompositeWalkNamer : IWalkNamer
     /// <summary>A second feature is named too when it scores at least this share of the best one.</summary>
     const double SecondFeatureShare = 0.5;
 
+    /// <summary>A trail is taken as followed when at least this share of the route lies along it.</summary>
+    public const double FollowedTrailCoverage = 0.5;
+
     readonly PoiWalkNamer _poi;
     readonly GeocodingWalkNamer _geocoding;
 
@@ -42,9 +45,14 @@ public sealed class CompositeWalkNamer : IWalkNamer
 
         var shape = RouteShapeClassifier.Classify(points);
         var features = await _poi.FindFeaturesAsync(points, cancellationToken);
+        var trail = FollowedTrail(features);
 
         if (shape == RouteShape.PointToPoint)
         {
+            // A trail the walk follows says more about it than the streets at either end.
+            if (trail is not null)
+                return $"{trail} walk";
+
             var start = await DescribeAsync(points[0], cancellationToken);
             var end = await DescribeAsync(points[^1], cancellationToken);
             var from = start?.Street ?? start?.Area;
@@ -59,7 +67,7 @@ public sealed class CompositeWalkNamer : IWalkNamer
 
         var suffix = shape == RouteShape.OutAndBack ? "Out & Back" : "Loop";
 
-        if (FeatureSubject(features) is { } feature)
+        if ((trail ?? FeatureSubject(features)) is { } feature)
             return $"{feature} {suffix}";
 
         var farthest = points[RouteSampler.FarthestFromStartIndex(points)];
@@ -72,6 +80,13 @@ public sealed class CompositeWalkNamer : IWalkNamer
 
         return WithArea($"{place.Street} {suffix}", place.Area, place.Street);
     }
+
+    /// <summary>The trail covering the most of the route, if the walk follows it for at least <see cref="FollowedTrailCoverage"/>.</summary>
+    static string? FollowedTrail(IReadOnlyList<NearbyFeature> features) =>
+        features
+            .Where(feature => feature.IsTrail && feature.Coverage >= FollowedTrailCoverage)
+            .OrderByDescending(feature => feature.Coverage)
+            .FirstOrDefault()?.Name;
 
     /// <summary>The best feature, joined by the second best when that is nearly as prominent and the result is short.</summary>
     static string? FeatureSubject(IReadOnlyList<NearbyFeature> features)

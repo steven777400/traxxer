@@ -6,7 +6,14 @@ using Microsoft.Maui.Devices.Sensors;
 namespace Traxxer2.Core.Naming;
 
 /// <summary>A named map feature found near a walk, with how strongly it represents the walk.</summary>
-public sealed record NearbyFeature(string Name, double Score);
+public sealed record NearbyFeature(string Name, double Score)
+{
+    /// <summary>True for footpaths, tracks, cycleways and hiking routes: features a walk can follow.</summary>
+    public bool IsTrail { get; init; }
+
+    /// <summary>The share (0 to 1) of the route's samples that lie along this feature.</summary>
+    public double Coverage { get; init; }
+}
 
 /// <summary>
 /// Finds named parks, trails and water near a route using the OpenStreetMap Overpass API. A feature scores higher the
@@ -105,7 +112,7 @@ public sealed class PoiWalkNamer
             return [];
 
         // The same trail or river is often split into many ways: merge them by name.
-        var hitsByName = new Dictionary<string, (double Weight, HashSet<int> Hits)>(StringComparer.OrdinalIgnoreCase);
+        var hitsByName = new Dictionary<string, (double Weight, bool IsTrail, HashSet<int> Hits)>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var element in elements.EnumerateArray())
         {
@@ -118,14 +125,15 @@ public sealed class PoiWalkNamer
             if (weight <= 0 || !TryGetBounds(element, out var bounds))
                 continue;
 
+            var isTrail = IsTrail(tags);
             if (!hitsByName.TryGetValue(name, out var entry))
             {
-                entry = (weight, []);
+                entry = (weight, isTrail, []);
                 hitsByName[name] = entry;
             }
-            else if (weight > entry.Weight)
+            else if (weight > entry.Weight || (isTrail && !entry.IsTrail))
             {
-                hitsByName[name] = entry = (weight, entry.Hits);
+                hitsByName[name] = entry = (Math.Max(weight, entry.Weight), entry.IsTrail || isTrail, entry.Hits);
             }
 
             for (var i = 0; i < samples.Count; i++)
@@ -137,11 +145,19 @@ public sealed class PoiWalkNamer
 
         return hitsByName
             .Where(pair => pair.Value.Hits.Count > 0)
-            .Select(pair => new NearbyFeature(pair.Key, pair.Value.Weight * pair.Value.Hits.Count))
+            .Select(pair => new NearbyFeature(pair.Key, pair.Value.Weight * pair.Value.Hits.Count)
+            {
+                IsTrail = pair.Value.IsTrail,
+                Coverage = samples.Count == 0 ? 0 : pair.Value.Hits.Count / (double)samples.Count,
+            })
             .OrderByDescending(feature => feature.Score)
             .ThenBy(feature => feature.Name, StringComparer.Ordinal)
             .ToArray();
     }
+
+    static bool IsTrail(JsonElement tags) =>
+        GetString(tags, "route") is "hiking" or "foot" ||
+        GetString(tags, "highway") is "footway" or "path" or "track" or "cycleway" or "bridleway";
 
     static double WeightOf(JsonElement tags)
     {
