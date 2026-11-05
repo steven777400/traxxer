@@ -50,7 +50,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Test behavior with the screen off / app backgrounded for a long walk (battery optimization, OEM task killers)
 - [x] Is it possible for the Android manifest version number and name to autoincrement with each build?  If so, implement that.
 - [x] While tracking, show the notification tile (time and distance) on the lock screen, not just in the notification shade (`TrackingForegroundService`: the `walk_tracking_v2` channel uses default importance, public lock-screen visibility and no sound/vibration; Android hides low-importance "silent" notifications on the lock screen)
-- [ ] While tracking, appear on the lock screen
+
 
 ## UI / UX
 
