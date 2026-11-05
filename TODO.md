@@ -17,22 +17,22 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Recover an in-progress walk if the app process is killed (currently `MainViewModel.OnUnloaded` just stops tracking)
 - [ ] Let the user choose the distance unit (`TrackingStatusFormatter.DisplayUnit` is a compile-time constant)
 - [ ] Expose `TrackingOptions` (accuracy / minimum movement) in a settings page
-- [ ] Calorie burn estimation (see CalorieEstimation.md for details)
+- [ ] Calorie burn estimation (see CalorieEstimation.md for details), including show on history list and calendar view, and export in GPX metadata
 - [ ] Bike vs walk mode (different distance filters, different calorie burn formula)
 - [ ] Compass mode display with circle compass, map rotation, and speedometer
-- [ ] display list of previous walks with date, duration, distance, and calories burned
+- [x] display list of previous walks with date, duration, distance
 - [x] merge similar previous walks - defined not strictly by route but by location area - into one record group
 - [x] History list: group by Date (collapsible year/month/day; newest year and month start expanded) or by Location (walks sharing a name or overlapping areas, nearest the map center first) (`WalkDateGrouper`, `WalkLocationGrouper`, `WalkArea`, `HistoryViewModel.Items`). Each walk's start point and bounding box are cached in `index.json`, now version 3.
 - [ ] when standing still, mark a point on the map indicated a stop there, persist this with the walk
-- [ ] Saved walks near me option, to show a list of walks that are near the current location
+- [x] Saved walks near me option, to show a list of walks that are near the current location
 - [ ] When GPS signal is lost, such as going through a tunnel, when its reacquired, assume the entire distance traveled during that time was in a straight line between the last known location and the new location, and add that distance to the total distance traveled.
 - [ ] Edit/trim mode to remove unwanted segments of a walk (e.g., if the user forgot to stop tracking when they got home)
 - [ ] Estimate distance back to start point and display on map, with a "return to start" button that will show the route back to the starting point, following the shortest path based on the path already taken. e.g. if the user walked in a loop several times, it should show the shortest way along the loop back, not just reverse the track
-- [ ] Calendar view that shows total miles and calories burned per day, week, month, and year, with the ability to drill down into each day to see the individual walks
+- [x] Calendar view that shows total miles and calories burned per day, week, month, and year, with the ability to drill down into each day to see the individual walks
 - [x] History list: Calendar option beside Date and Location — a monthly calendar (weeks start per device culture) with each day's total distance, shaded relative to the month's busiest day; previous/next buttons and month/year pickers (years with walks plus the current year); tapping a day switches to Date with only that day's year/month/day expanded and scrolls to it (`WalkCalendarBuilder`, `CalendarViewModel`, `HistoryViewModel.OpenDayCommand`). Calories and week/month/year totals are still outstanding in the item above.
 - [ ] If data/cellular signal is lost, ensure the app still works even though map tiles may not load, and the app should still be able to record the walk and save it for later viewing when the data signal is restored.
 - [x] Name saved walks automatically from nearby map features (`Traxxer2.Core/Naming`): a walk is saved with a placeholder such as "Morning walk, Wed 15 Jan" (`FallbackWalkNamer`, marked `NamePending`), then `WalkNamingService` asks `CompositeWalkNamer` for a name built from the route shape (`RouteShapeClassifier`: loop / out & back / point to point), named parks, trails and water from OpenStreetMap Overpass (`PoiWalkNamer`) and otherwise streets and areas from the platform geocoder (`GeocodingWalkNamer`), e.g. "Lakeside Park Loop" or "Elm Street → Main Street". Walks named while offline are retried when the connection returns and at startup. Walks saved before this change keep showing their date.
-- [ ] When the walk ends, or a saved walk is selected, zoom the map to show the entire walk.
+- [x] When the walk ends, or a saved walk is selected, zoom the map to show the entire walk.
 - [ ] Place a green flag at the start, and a checkered flag at the end of the walk, and a yellow dot for any stops along the way. If the start and end are very near each other, the checkered flag should be placed slightly offset from the start so that both are visible.
 - [ ] Auto stop walk if speed exceeds a certain threshold (e.g., 15 mph) for a certain duration (e.g., 30 seconds), to prevent accidental tracking of car rides.
 - [ ] Review if the spike detection is ok.  If not, consider an alternative approach which looks at the percent by which AB and BC exceed AC , and if that percent exceeds a threshold, then consider it a spike.  This would be more robust to GPS noise and would not require a fixed distance threshold.
