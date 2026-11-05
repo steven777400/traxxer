@@ -23,6 +23,15 @@ public interface IMapService
     /// <summary>Moves the "my location" marker.</summary>
     void ShowMyLocation(Location location);
 
+    /// <summary>
+    /// Shows the "my location" marker as an arrow pointing <paramref name="degrees"/> clockwise from north, instead of
+    /// a dot.
+    /// </summary>
+    void ShowHeading(double degrees);
+
+    /// <summary>Shows the "my location" marker as a dot again.</summary>
+    void ClearHeading();
+
     /// <summary>Pans the map to the location, keeping the current zoom.</summary>
     void CenterOn(Location location);
 

@@ -1537,4 +1537,111 @@ public class MainViewModelTests
 
         Assert.IsFalse(_ticker.IsRunning);
     }
+
+    // ---------------------------------------------------------------- Compass heading
+
+    ICompassService CreateCompass(bool supported)
+    {
+        var compass = Substitute.For<ICompassService>();
+        compass.IsSupported.Returns(supported);
+        return compass;
+    }
+
+    MainViewModel CreateViewModel(ICompassService compass) =>
+        new(_tracking, _permissions, _dialogs, _map, _ticker, _saved, compass: compass);
+
+    static void RaiseHeading(ICompassService compass, double heading) =>
+        compass.HeadingChanged += Raise.Event<EventHandler<double>>(compass, heading);
+
+    [TestMethod]
+    public void Compass_NotSupported_NeverStartsAndKeepsTheDot()
+    {
+        var compass = CreateCompass(supported: false);
+        using var vm = CreateViewModel(compass);
+
+        BeginWalk();
+        RaiseHeading(compass, 90);
+
+        compass.DidNotReceive().Start();
+        _map.DidNotReceiveWithAnyArgs().ShowHeading(default);
+    }
+
+    [TestMethod]
+    public void Compass_Idle_IsNotStarted()
+    {
+        var compass = CreateCompass(supported: true);
+        using var vm = CreateViewModel(compass);
+
+        compass.DidNotReceive().Start();
+    }
+
+    [TestMethod]
+    public void Compass_Tracking_StartsAndShowsTheDotUntilTheFirstHeading()
+    {
+        var compass = CreateCompass(supported: true);
+        using var vm = CreateViewModel(compass);
+
+        BeginWalk();
+
+        compass.Received(1).Start();
+        _map.DidNotReceiveWithAnyArgs().ShowHeading(default);
+
+        RaiseHeading(compass, 135);
+
+        _map.Received(1).ShowHeading(135);
+    }
+
+    [TestMethod]
+    public void Compass_Locating_IsNotStarted()
+    {
+        var compass = CreateCompass(supported: true);
+        using var vm = CreateViewModel(compass);
+
+        _tracking.RaiseStateChanged(TrackingState.Locating);
+
+        compass.DidNotReceive().Start();
+    }
+
+    [TestMethod]
+    public void Compass_TrackingStops_StopsTheCompassAndRestoresTheDot()
+    {
+        var compass = CreateCompass(supported: true);
+        using var vm = CreateViewModel(compass);
+        BeginWalk();
+
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        compass.Received(1).Stop();
+        _map.Received(1).ClearHeading();
+
+        _map.ClearReceivedCalls();
+        RaiseHeading(compass, 45);
+        _map.DidNotReceiveWithAnyArgs().ShowHeading(default);
+    }
+
+    [TestMethod]
+    public void Compass_AlreadyTrackingWhenCreated_Starts()
+    {
+        _tracking.State = TrackingState.Tracking;
+        var compass = CreateCompass(supported: true);
+
+        using var vm = CreateViewModel(compass);
+
+        compass.Received(1).Start();
+    }
+
+    [TestMethod]
+    public void Compass_Dispose_StopsTheCompassAndIgnoresLaterHeadings()
+    {
+        var compass = CreateCompass(supported: true);
+        var vm = CreateViewModel(compass);
+        BeginWalk();
+
+        vm.Dispose();
+
+        compass.Received(1).Stop();
+        _map.ClearReceivedCalls();
+        RaiseHeading(compass, 10);
+        _map.DidNotReceiveWithAnyArgs().ShowHeading(default);
+    }
 }

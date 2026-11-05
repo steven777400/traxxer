@@ -29,6 +29,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     readonly IUiTicker _ticker;
     readonly IWalkSavedSource _walkSaved;
     readonly IWalkNamedSource? _walkNamed;
+    readonly ICompassService? _compass;
+    bool _isCompassRunning;
 
     Location? _currentLocation;
     bool _isInitializing;
@@ -96,7 +98,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         IMapService map,
         IUiTicker ticker,
         IWalkSavedSource walkSaved,
-        IWalkNamedSource? walkNamed = null)
+        IWalkNamedSource? walkNamed = null,
+        ICompassService? compass = null)
     {
         _tracking = tracking;
         _permissions = permissions;
@@ -118,8 +121,10 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _walkNamed = walkNamed;
         if (_walkNamed is not null)
             _walkNamed.WalkNamed += OnWalkNamed;
+        _compass = compass;
 
         RefreshElevation();
+        UpdateCompass();
     }
 
     public bool IsTracking => State == TrackingState.Tracking;
@@ -317,6 +322,49 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
         RefreshElevation();
         RefreshStats();
+        UpdateCompass();
+    }
+
+    /// <summary>
+    /// Reads the compass only while tracking, so the location marker is an arrow then and a dot otherwise. The marker
+    /// stays a dot until the first heading arrives, and always on devices without a compass.
+    /// </summary>
+    void UpdateCompass()
+    {
+        if (_compass is null)
+            return;
+
+        var shouldRun = State == TrackingState.Tracking && _compass.IsSupported;
+        if (shouldRun == _isCompassRunning)
+            return;
+
+        _isCompassRunning = shouldRun;
+        if (shouldRun)
+        {
+            _compass.HeadingChanged += OnHeadingChanged;
+            _compass.Start();
+        }
+        else
+        {
+            StopCompass();
+        }
+    }
+
+    void StopCompass()
+    {
+        if (_compass is null)
+            return;
+
+        _isCompassRunning = false;
+        _compass.HeadingChanged -= OnHeadingChanged;
+        _compass.Stop();
+        _map.ClearHeading();
+    }
+
+    void OnHeadingChanged(object? sender, double heading)
+    {
+        if (State == TrackingState.Tracking)
+            _map.ShowHeading(heading);
     }
 
     void OnStartLocationConfirmed(object? sender, Location location)
@@ -425,6 +473,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _walkSaved.WalkSaved -= OnWalkSaved;
         if (_walkNamed is not null)
             _walkNamed.WalkNamed -= OnWalkNamed;
+        if (_isCompassRunning)
+            StopCompass();
         _ticker.Stop();
     }
 }

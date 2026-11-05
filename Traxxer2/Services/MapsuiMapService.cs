@@ -34,6 +34,7 @@ public sealed class MapsuiMapService : IMapService
     MapsuiMap? _map;
     MyLocationLayer? _myLocationLayer;
     Location? _lastLocation;
+    double? _heading;
     ViewState _lastView;
     bool _isMovingProgrammatically;
 
@@ -100,9 +101,33 @@ public sealed class MapsuiMapService : IMapService
         {
             _myLocationLayer = new MyLocationLayer(_map) { IsCentered = false };
             _map.Layers.Add(_myLocationLayer);
+            ApplyHeading();
         }
 
         _myLocationLayer.UpdateMyLocation(point, false);
+    }
+
+    public void ShowHeading(double degrees)
+    {
+        _heading = degrees;
+        ApplyHeading();
+    }
+
+    public void ClearHeading()
+    {
+        _heading = null;
+        ApplyHeading();
+    }
+
+    /// <summary>Draws the location marker as the direction arrow when a heading is known, otherwise as the dot.</summary>
+    void ApplyHeading()
+    {
+        if (_map is null || _myLocationLayer is null)
+            return;
+
+        _myLocationLayer.IsMoving = _heading is not null;
+        if (_heading is { } heading)
+            _myLocationLayer.UpdateMyDirection(heading, _map.Navigator.Viewport.Rotation, false);
     }
 
     public void CenterOn(Location location)
@@ -209,6 +234,9 @@ public sealed class MapsuiMapService : IMapService
         var previous = _lastView;
         var current = CaptureView(_map);
         _lastView = current;
+
+        if (_heading is not null)
+            ApplyHeading();
 
         if (!_isMovingProgrammatically && IsUserPan(previous, current))
             UserMovedMap?.Invoke(this, EventArgs.Empty);

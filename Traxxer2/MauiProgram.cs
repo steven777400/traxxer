@@ -85,6 +85,7 @@ namespace Traxxer2
             // The page attaches its map control to this instance, so the view model and the page share it.
             services.AddSingleton<MapsuiMapService>();
             services.AddSingleton<IMapService>(sp => sp.GetRequiredService<MapsuiMapService>());
+            services.AddSingleton<ICompassService, MauiCompassService>();
 
             services.AddTransient<MainPage>();
             services.AddTransient<ComingSoonPage>();
