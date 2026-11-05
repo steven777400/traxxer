@@ -30,12 +30,21 @@ public sealed class GeocodingWalkNamer
             var placemarks = await _geocoding.GetPlacemarksAsync(location.Latitude, location.Longitude)
                 .WaitAsync(cancellationToken);
 
-            var placemark = placemarks?.FirstOrDefault();
+            
+            // Prefer a placemark with a feature name over one without.
+            var placemark =
+                placemarks?.FirstOrDefault(p => !String.IsNullOrEmpty(p.FeatureName)) ??
+                placemarks?.FirstOrDefault();
+
             if (placemark is null)
                 return null;
 
+            var feature = Clean(placemark.FeatureName);
             var street = Clean(placemark.Thoroughfare);
             var area = Clean(placemark.SubLocality) ?? Clean(placemark.Locality);
+
+            if (feature is not null)
+                return new PlaceName(feature, area);
 
             return street is null && area is null ? null : new PlaceName(street, area);
         }

@@ -49,8 +49,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(new WalkPersistenceOptions());
         services.TryAddSingleton<WalkPersistenceService>();
         services.TryAddSingleton<IWalkSavedSource>(sp => sp.GetRequiredService<WalkPersistenceService>());
-
-        services.TryAddSingleton<PoiWalkNamer>();
+        
         services.TryAddSingleton<GeocodingWalkNamer>();
         services.TryAddSingleton<IWalkNamer, CompositeWalkNamer>();
         services.TryAddSingleton<WalkNamingService>();

@@ -19,19 +19,16 @@ public sealed class CompositeWalkNamer : IWalkNamer
 
     /// <summary>A trail is taken as followed when at least this share of the route lies along it.</summary>
     public const double FollowedTrailCoverage = 0.5;
-
-    readonly PoiWalkNamer _poi;
+    
     readonly GeocodingWalkNamer _geocoding;
 
     // Reverse geocoding results by location rounded to about 100 m, so repeated walks from home cost no lookups.
     readonly ConcurrentDictionary<(double, double), PlaceName> _placeCache = new();
 
-    public CompositeWalkNamer(PoiWalkNamer poi, GeocodingWalkNamer geocoding)
-    {
-        ArgumentNullException.ThrowIfNull(poi);
+    public CompositeWalkNamer(GeocodingWalkNamer geocoding)
+    {        
         ArgumentNullException.ThrowIfNull(geocoding);
 
-        _poi = poi;
         _geocoding = geocoding;
     }
 
@@ -43,15 +40,10 @@ public sealed class CompositeWalkNamer : IWalkNamer
         if (points.Count == 0)
             return null;
 
-        var shape = RouteShapeClassifier.Classify(points);
-        var features = await _poi.FindFeaturesAsync(points, cancellationToken);
-        var trail = FollowedTrail(features);
+        var shape = RouteShapeClassifier.Classify(points);                
 
         if (shape == RouteShape.PointToPoint)
-        {
-            // A trail the walk follows says more about it than the streets at either end.
-            if (trail is not null)
-                return $"{trail} walk";
+        {            
 
             var start = await DescribeAsync(points[0], cancellationToken);
             var end = await DescribeAsync(points[^1], cancellationToken);
@@ -61,14 +53,11 @@ public sealed class CompositeWalkNamer : IWalkNamer
             if (from is not null && to is not null && !string.Equals(from, to, StringComparison.OrdinalIgnoreCase))
                 return $"{from} → {to}";
 
-            var subject = FeatureSubject(features) ?? from ?? to;
-            return subject is null ? null : WithArea($"{subject} walk", features.Count == 0 ? start?.Area ?? end?.Area : null, subject);
+            var subject = from ?? to;
+            return subject is null ? null : WithArea($"{subject}", start?.Area ?? end?.Area, subject);
         }
 
-        var suffix = shape == RouteShape.OutAndBack ? "Out & Back" : "Loop";
-
-        if ((trail ?? FeatureSubject(features)) is { } feature)
-            return $"{feature} {suffix}";
+        var suffix = shape == RouteShape.OutAndBack ? "Out & Back" : "Loop";        
 
         var farthest = points[RouteSampler.FarthestFromStartIndex(points)];
         var place = await DescribeAsync(farthest, cancellationToken) ?? await DescribeAsync(points[0], cancellationToken);
@@ -81,29 +70,7 @@ public sealed class CompositeWalkNamer : IWalkNamer
         return WithArea($"{place.Street} {suffix}", place.Area, place.Street);
     }
 
-    /// <summary>The trail covering the most of the route, if the walk follows it for at least <see cref="FollowedTrailCoverage"/>.</summary>
-    static string? FollowedTrail(IReadOnlyList<NearbyFeature> features) =>
-        features
-            .Where(feature => feature.IsTrail && feature.Coverage >= FollowedTrailCoverage)
-            .OrderByDescending(feature => feature.Coverage)
-            .FirstOrDefault()?.Name;
-
-    /// <summary>The best feature, joined by the second best when that is nearly as prominent and the result is short.</summary>
-    static string? FeatureSubject(IReadOnlyList<NearbyFeature> features)
-    {
-        if (features.Count == 0)
-            return null;
-
-        var best = features[0];
-        if (features.Count > 1 && features[1].Score >= best.Score * SecondFeatureShare)
-        {
-            var both = $"{best.Name} & {features[1].Name}";
-            if (both.Length <= PreferredMaxLength - 10)
-                return both;
-        }
-
-        return best.Name;
-    }
+    
 
     static string WithArea(string name, string? area, string subject)
     {
