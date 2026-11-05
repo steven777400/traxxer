@@ -10,6 +10,9 @@ public enum HistoryGrouping
 
     /// <summary>Sections for places, nearest the map center first.</summary>
     Location,
+
+    /// <summary>A monthly calendar with the distance walked on each day.</summary>
+    Calendar,
 }
 
 /// <summary>

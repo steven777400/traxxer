@@ -56,6 +56,7 @@ namespace Traxxer2.Controls
                 return;
 
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _viewModel.History.ScrollToRequested += OnScrollToRequested;
             _ = SetOpenAsync(_viewModel.IsOpen, animate: false);
         }
 
@@ -65,6 +66,7 @@ namespace Traxxer2.Controls
                 return;
 
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.History.ScrollToRequested -= OnScrollToRequested;
             _viewModel = null;
         }
 
@@ -91,6 +93,16 @@ namespace Traxxer2.Controls
             if (e.Parameter is HistoryGroupHeader header)
                 _viewModel?.History.ToggleGroupCommand.Execute(header);
         }
+
+        void OnCalendarDayTapped(object? sender, TappedEventArgs e)
+        {
+            if (e.Parameter is CalendarDayCell day)
+                _viewModel?.History.OpenDayCommand.Execute(day);
+        }
+
+        // The list has just been made visible and refilled, so wait for it to lay out before scrolling.
+        void OnScrollToRequested(object? sender, HistoryGroupHeader header) =>
+            Dispatcher.Dispatch(() => historyList.ScrollTo(header, position: ScrollToPosition.Start, animate: false));
 
         async Task SetOpenAsync(bool isOpen, bool animate)
         {

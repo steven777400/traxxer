@@ -40,6 +40,9 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 
     bool _isOpening;
 
+    // Key of the day opened from the calendar ("yyyy-MM-dd"). While set, only that day's year, month and day start expanded.
+    string? _dateFocus;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     bool _isLoaded;
@@ -51,6 +54,8 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDateGrouping))]
     [NotifyPropertyChangedFor(nameof(IsLocationGrouping))]
+    [NotifyPropertyChangedFor(nameof(IsCalendarGrouping))]
+    [NotifyPropertyChangedFor(nameof(IsListGrouping))]
     HistoryGrouping _grouping = HistoryGrouping.Date;
 
     public HistoryViewModel(
@@ -59,7 +64,8 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         IDialogService dialogs,
         IWalkDetailPresenter presenter,
         IWalkNamedSource? walkNamed = null,
-        IMapService? map = null)
+        IMapService? map = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(walkSaved);
@@ -71,6 +77,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         _dialogs = dialogs;
         _presenter = presenter;
         _map = map;
+        Calendar = new CalendarViewModel(() => Walks, timeProvider);
 
         Walks.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
         _walkSaved.WalkSaved += OnWalkSaved;
@@ -84,6 +91,12 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     /// <summary>Raised after a walk from the list has been shown on the main page.</summary>
     public event EventHandler? WalkOpened;
 
+    /// <summary>Raised after a day was opened from the calendar, with its heading in <see cref="Items"/>, so the host can scroll to it.</summary>
+    public event EventHandler<HistoryGroupHeader>? ScrollToRequested;
+
+    /// <summary>The monthly calendar shown for <see cref="HistoryGrouping.Calendar"/>.</summary>
+    public CalendarViewModel Calendar { get; }
+
     /// <summary>The saved walks, newest first.</summary>
     public ObservableCollection<WalkHistoryRow> Walks { get; } = [];
 
@@ -96,6 +109,11 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     public bool IsDateGrouping => Grouping == HistoryGrouping.Date;
 
     public bool IsLocationGrouping => Grouping == HistoryGrouping.Location;
+
+    public bool IsCalendarGrouping => Grouping == HistoryGrouping.Calendar;
+
+    /// <summary>True when the walks are shown as a list (by date or location) rather than as a calendar.</summary>
+    public bool IsListGrouping => Grouping != HistoryGrouping.Calendar;
 
     /// <summary>True once the walks have loaded and there are none, so the list can invite the user to record one.</summary>
     public bool IsEmpty => IsLoaded && Walks.Count == 0;
@@ -170,11 +188,38 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
             return;
 
         Grouping = grouping;
+        _dateFocus = null;
 
         if (grouping == HistoryGrouping.Location)
             _reference = _map?.Center;
+        else if (grouping == HistoryGrouping.Calendar)
+            Calendar.ShowCurrentMonth();
 
         RebuildItems();
+    }
+
+    /// <summary>
+    /// Shows a calendar day in the date list: switches to <see cref="HistoryGrouping.Date"/> with only that day's year,
+    /// month and day expanded, then raises <see cref="ScrollToRequested"/>. Days without walks are ignored.
+    /// </summary>
+    [RelayCommand]
+    void OpenDay(CalendarDayCell day)
+    {
+        ArgumentNullException.ThrowIfNull(day);
+
+        if (!day.HasWalks)
+            return;
+
+        foreach (var key in _expanded.Keys.Where(key => key.Grouping == HistoryGrouping.Date).ToList())
+            _expanded.Remove(key);
+
+        _dateFocus = day.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        Grouping = HistoryGrouping.Date;
+        RebuildItems();
+
+        var header = Items.OfType<HistoryGroupHeader>().FirstOrDefault(item => item.Key == _dateFocus);
+        if (header is not null)
+            ScrollToRequested?.Invoke(this, header);
     }
 
     /// <summary>Expands or collapses a section, inserting or removing only the items inside it.</summary>
@@ -319,11 +364,18 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         Items.Clear();
         foreach (var item in items)
             Items.Add(item);
+
+        if (Grouping == HistoryGrouping.Calendar)
+            Calendar.Refresh();
     }
 
     /// <summary>The visible items for the current grouping: every heading whose parents are expanded, and the walks of expanded sections.</summary>
-    List<HistoryListItem> BuildItems() =>
-        Grouping == HistoryGrouping.Location ? BuildLocationItems() : BuildDateItems();
+    List<HistoryListItem> BuildItems() => Grouping switch
+    {
+        HistoryGrouping.Location => BuildLocationItems(),
+        HistoryGrouping.Calendar => [],
+        _ => BuildDateItems(),
+    };
 
     List<HistoryListItem> BuildDateItems()
     {
@@ -410,6 +462,9 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         var summary = WalkHistoryFormatter.FormatGroupSummary(walks.Count, walks.Sum(row => row.DistanceMeters));
         if (suffix is not null)
             summary += $" · {suffix}";
+
+        if (Grouping == HistoryGrouping.Date && _dateFocus is { } focus)
+            defaultExpanded = focus == key || focus.StartsWith(key + "-", StringComparison.Ordinal);
 
         var isExpanded = _expanded.TryGetValue((Grouping, key), out var stored) ? stored : defaultExpanded;
         return new HistoryGroupHeader(key, title, summary, level, isExpanded);
