@@ -44,8 +44,11 @@ public interface IMapService
     /// </summary>
     void ZoomToFit(IReadOnlyList<Location> points);
 
-    /// <summary>Draws the walked route.</summary>
-    void SetTrack(IReadOnlyList<Location> points);
+    /// <summary>
+    /// Draws the walked route with a start flag at its first point and, when <paramref name="showFinish"/>, a finish
+    /// flag at its last point (moved beside the start flag when the two would overlap on screen).
+    /// </summary>
+    void SetTrack(IReadOnlyList<Location> points, bool showFinish);
 
     void ClearTrack();
 

@@ -70,6 +70,9 @@
 
 		<!-- Raw Assets (also remove the "Resources\Raw" prefix) -->
 		<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+
+		<!-- Start/finish flags, shared by the Mapsui map and the exported walk image (Services\FlagIcons.cs) -->
+		<EmbeddedResource Include="Resources\Flags\*.svg" LogicalName="Traxxer2.Flags.%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<ItemGroup>

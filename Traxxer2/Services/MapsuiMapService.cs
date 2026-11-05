@@ -1,10 +1,14 @@
 using Mapsui;
+using Mapsui.Extensions;
 using Mapsui.Layers;
 using Mapsui.Nts;
 using Mapsui.Projections;
 using Mapsui.Tiling;
 using Traxxer2.Core.Abstractions;
+using Traxxer2.Core.Mapping;
 using Coordinate = NetTopologySuite.Geometries.Coordinate;
+using ImageStyle = Mapsui.Styles.ImageStyle;
+using RelativeOffset = Mapsui.Styles.RelativeOffset;
 using LineString = NetTopologySuite.Geometries.LineString;
 using MapColor = Mapsui.Styles.Color;
 using MapsuiMap = Mapsui.Map;
@@ -31,8 +35,16 @@ public sealed class MapsuiMapService : IMapService
         Style = new VectorStyle { Line = new Pen(MapColor.FromArgb(255, 33, 150, 243), TrackLineWidth) },
     };
 
+    readonly MemoryLayer _flagLayer = new("Flags") { Style = null };
+    readonly ImageStyle _startFlagStyle = FlagStyle(FlagIcons.StartResource);
+    readonly ImageStyle _finishFlagStyle = FlagStyle(FlagIcons.FinishResource);
+    readonly ImageStyle _hangingFinishFlagStyle = FlagStyle(FlagIcons.HangingFinishResource, hanging: true);
+
     MapsuiMap? _map;
     MyLocationLayer? _myLocationLayer;
+    MPoint? _startFlagPoint;
+    MPoint? _finishFlagPoint;
+    bool _finishFlagHanging;
     Location? _lastLocation;
     double? _heading;
     ViewState _lastView;
@@ -77,6 +89,7 @@ public sealed class MapsuiMapService : IMapService
 
         map.Layers.Add(OpenStreetMap.CreateTileLayer("Traxxer2"));
         map.Layers.Add(_trackLayer);
+        map.Layers.Add(_flagLayer);
 
         // The map stays north-up: a two-finger twist must not rotate it.
         map.Navigator.RotationLock = true;
@@ -183,7 +196,7 @@ public sealed class MapsuiMapService : IMapService
         MoveProgrammatically(navigator => navigator.ZoomToBox(box, MBoxFit.Fit, duration: 0));
     }
 
-    public void SetTrack(IReadOnlyList<Location> points)
+    public void SetTrack(IReadOnlyList<Location> points, bool showFinish)
     {
         ArgumentNullException.ThrowIfNull(points);
 
@@ -202,12 +215,61 @@ public sealed class MapsuiMapService : IMapService
 
         _trackLayer.Features = [new GeometryFeature(new LineString(coordinates))];
         _trackLayer.DataHasChanged();
+
+        _startFlagPoint = new MPoint(coordinates[0].X, coordinates[0].Y);
+        _finishFlagPoint = showFinish ? new MPoint(coordinates[^1].X, coordinates[^1].Y) : null;
+        UpdateFlags(force: true);
     }
 
     public void ClearTrack()
     {
         _trackLayer.Features = [];
         _trackLayer.DataHasChanged();
+
+        _startFlagPoint = null;
+        _finishFlagPoint = null;
+        UpdateFlags(force: true);
+    }
+
+    static ImageStyle FlagStyle(string resource, bool hanging = false) => new()
+    {
+        Image = $"embedded://{resource}",
+        // Puts the foot of the pole, not the middle of the icon, on the point: the bottom of an upright flag, the top
+        // of a hanging one.
+        RelativeOffset = new RelativeOffset(0.5 - FlagIcons.PoleX / FlagIcons.Size, hanging ? -0.5 : 0.5),
+    };
+
+    /// <summary>
+    /// Redraws the flags. The finish flag hangs upside down from the end of the walk when it would overlap the start
+    /// flag at the current zoom, so the flags are only rebuilt when that changes, unless <paramref name="force"/>.
+    /// </summary>
+    void UpdateFlags(bool force)
+    {
+        var hang = false;
+        if (_map is not null && _startFlagPoint is { } start && _finishFlagPoint is { } finish)
+        {
+            var viewport = _map.Navigator.Viewport;
+            if (viewport.Width > 0 && viewport.Height > 0)
+            {
+                var startPx = viewport.WorldToScreen(start.X, start.Y);
+                var finishPx = viewport.WorldToScreen(finish.X, finish.Y);
+                hang = FlagPlacement.Overlaps((startPx.X, startPx.Y), (finishPx.X, finishPx.Y), FlagIcons.Size, FlagIcons.Size);
+            }
+        }
+
+        if (!force && hang == _finishFlagHanging)
+            return;
+
+        _finishFlagHanging = hang;
+
+        var features = new List<IFeature>(2);
+        if (_startFlagPoint is { } startPoint)
+            features.Add(new PointFeature(startPoint) { Styles = [_startFlagStyle] });
+        if (_finishFlagPoint is { } finishPoint)
+            features.Add(new PointFeature(finishPoint) { Styles = [hang ? _hangingFinishFlagStyle : _finishFlagStyle] });
+
+        _flagLayer.Features = features;
+        _flagLayer.DataHasChanged();
     }
 
     // Mapsui turns the map clockwise by its viewport rotation, so the bearing that should end up at the top is the
@@ -274,6 +336,8 @@ public sealed class MapsuiMapService : IMapService
 
         if (_heading is not null)
             ApplyHeading();
+
+        UpdateFlags(force: false);
 
         if (!_isMovingProgrammatically && IsUserPan(previous, current))
             UserMovedMap?.Invoke(this, EventArgs.Empty);

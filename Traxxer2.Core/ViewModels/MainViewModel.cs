@@ -237,7 +237,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
         _shownWalk = walk;
         WalkDetail = WalkDetailSummary.From(walk);
-        _map.SetTrack(walk.Points);
+        _map.SetTrack(walk.Points, showFinish: true);
         _map.ZoomToFit(walk.Points);
     }
 
@@ -537,7 +537,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         if (points.Count < 2)
             _map.ClearTrack();
         else
-            _map.SetTrack(points);
+            _map.SetTrack(points, showFinish: false);
     }
 
     void RefreshElevation()

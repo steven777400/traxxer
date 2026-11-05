@@ -677,7 +677,7 @@ public class MainViewModelTests
         _tracking.RaiseTrackUpdated();
 
         _map.Received(1).ClearTrack();
-        _map.DidNotReceiveWithAnyArgs().SetTrack(default!);
+        _map.DidNotReceiveWithAnyArgs().SetTrack(default!, default);
     }
 
     [TestMethod]
@@ -688,7 +688,7 @@ public class MainViewModelTests
 
         _tracking.RaiseTrackUpdated();
 
-        _map.Received(1).SetTrack(_session.Points);
+        _map.Received(1).SetTrack(_session.Points, false);
         _map.DidNotReceive().ClearTrack();
         Assert.AreEqual(DistanceFormatter.Format(_session.TotalMeters), _vm.DistanceText);
         Assert.AreNotEqual(DistanceFormatter.Format(0), _vm.DistanceText);
@@ -1068,7 +1068,7 @@ public class MainViewModelTests
 
         Received.InOrder(() =>
         {
-            _map.SetTrack(walk.Points);
+            _map.SetTrack(walk.Points, true);
             _map.ZoomToFit(walk.Points);
         });
     }
@@ -1081,7 +1081,7 @@ public class MainViewModelTests
         _vm.ShowWalk(walk);
 
         Assert.IsTrue(_vm.IsViewingWalk);
-        _map.Received(1).SetTrack(walk.Points);
+        _map.Received(1).SetTrack(walk.Points, true);
         _map.Received(1).ZoomToFit(walk.Points);
     }
 
@@ -1095,7 +1095,7 @@ public class MainViewModelTests
         _vm.ShowWalk(second);
 
         Assert.AreEqual(WalkDetailSummary.From(second), _vm.WalkDetail);
-        _map.Received(1).SetTrack(second.Points);
+        _map.Received(1).SetTrack(second.Points, true);
         _map.Received(1).ZoomToFit(second.Points);
     }
 
@@ -1215,7 +1215,7 @@ public class MainViewModelTests
 
         Received.InOrder(() =>
         {
-            _map.SetTrack(walk.Points);
+            _map.SetTrack(walk.Points, true);
             _map.ZoomToFit(walk.Points);
         });
     }
@@ -1391,7 +1391,7 @@ public class MainViewModelTests
         _vm.CloseWalkCommand.Execute(null);
 
         _map.Received(1).ClearTrack();
-        _map.DidNotReceiveWithAnyArgs().SetTrack(default!);
+        _map.DidNotReceiveWithAnyArgs().SetTrack(default!, default);
     }
 
     [TestMethod]
@@ -1405,7 +1405,7 @@ public class MainViewModelTests
 
         _vm.CloseWalkCommand.Execute(null);
 
-        _map.Received(1).SetTrack(_session.Points);
+        _map.Received(1).SetTrack(_session.Points, false);
         _map.DidNotReceive().ClearTrack();
     }
 

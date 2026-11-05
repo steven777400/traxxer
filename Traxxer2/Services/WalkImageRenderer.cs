@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text;
 using SkiaSharp;
+using Svg.Skia;
 using Traxxer2.Core.Abstractions;
+using Traxxer2.Core.Mapping;
 using Traxxer2.Core.Tracking;
 using Traxxer2.Core.ViewModels;
 
@@ -22,6 +24,7 @@ public sealed class WalkImageRenderer(HttpClient http) : IWalkImageRenderer
     const double FitMarginFraction = 0.15;
     const float Padding = 48;
     const float RouteWidth = 8;
+    const float FlagSize = 64;
     static readonly TimeSpan TileTimeout = TimeSpan.FromSeconds(15);
 
     static readonly SKColor RouteColor = new(33, 150, 243);
@@ -120,7 +123,41 @@ public sealed class WalkImageRenderer(HttpClient http) : IWalkImageRenderer
             canvas.DrawPath(path, routePaint);
         }
 
+        DrawFlags(canvas, view, points);
         DrawAttribution(canvas);
+        canvas.Restore();
+    }
+
+    /// <summary>
+    /// Draws the start flag on the first point and the finish flag on the last. When the two would overlap the finish
+    /// flag hangs upside down from its point, so both stay on their exact points and can be seen.
+    /// </summary>
+    static void DrawFlags(SKCanvas canvas, MapView view, IReadOnlyList<Location> points)
+    {
+        if (points.Count < 2)
+            return;
+
+        var scale = FlagSize / (float)FlagIcons.Size;
+        var start = view.ToPixel(points[0]);
+        var end = view.ToPixel(points[^1]);
+        var hang = FlagPlacement.Overlaps((start.X, start.Y), (end.X, end.Y), FlagSize, FlagSize);
+
+        DrawFlag(canvas, FlagIcons.StartResource, start, scale, hanging: false);
+        DrawFlag(canvas, hang ? FlagIcons.HangingFinishResource : FlagIcons.FinishResource, end, scale, hang);
+    }
+
+    static void DrawFlag(SKCanvas canvas, string resource, SKPoint anchor, float scale, bool hanging)
+    {
+        using var stream = FlagIcons.Open(resource);
+        using var svg = new SKSvg();
+        if (svg.Load(stream) is not { } picture)
+            return;
+
+        canvas.Save();
+        // The foot of the pole goes on the anchor: the bottom of an upright flag, the top of a hanging one.
+        canvas.Translate(anchor.X - (float)FlagIcons.PoleX * scale, hanging ? anchor.Y : anchor.Y - FlagSize);
+        canvas.Scale(scale);
+        canvas.DrawPicture(picture);
         canvas.Restore();
     }
 
