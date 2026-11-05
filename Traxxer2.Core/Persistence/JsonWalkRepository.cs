@@ -9,8 +9,9 @@ namespace Traxxer2.Core.Persistence;
 /// into place, so an interrupted save never leaves a truncated walk behind.
 /// </summary>
 /// <remarks>
-/// Listing walks must not parse every walk's recorded track, so a summary of each walk is cached in
-/// <c>index.json</c> beside the walk files (see <see cref="WalkIndexRecord"/>). The walk files are the source of
+/// Listing walks must not parse every walk's recorded track, so a summary of each walk (including a tiny
+/// <see cref="RoutePreview"/> of its route) is cached in <c>index.json</c> beside the walk files (see
+/// <see cref="WalkIndexRecord"/>). The walk files are the source of
 /// truth: every listing is reconciled against the files actually present, and a missing, corrupt or stale index is
 /// repaired from them. Index upkeep is best effort and never fails a save.
 /// </remarks>
@@ -161,6 +162,7 @@ public sealed class JsonWalkRepository : IWalkRepository
             {
                 Name = record.Name,
                 NamePending = record.NamePending,
+                Route = record.Points is null ? null : RoutePreview.From(record.Points.Select(point => point.ToLocation()).ToArray()),
             };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

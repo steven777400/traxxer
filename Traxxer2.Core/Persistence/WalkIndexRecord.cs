@@ -10,7 +10,8 @@ namespace Traxxer2.Core.Persistence;
 /// </summary>
 public sealed record WalkIndexRecord(int Version, IReadOnlyList<WalkIndexEntryRecord> Walks)
 {
-    public const int CurrentVersion = 1;
+    /// <summary>Version 2 added each walk's <see cref="WalkIndexEntryRecord.Route"/>; a version 1 index is rebuilt from the walk files.</summary>
+    public const int CurrentVersion = 2;
 
     public static WalkIndexRecord From(IEnumerable<WalkListEntry> walks)
     {
@@ -33,6 +34,12 @@ public sealed record WalkIndexEntryRecord(
     /// <summary>True while the walk waits for a name based on nearby places.</summary>
     public bool NamePending { get; init; }
 
+    /// <summary>
+    /// The walk's route preview as a flat list, <c>x0, y0, x1, y1, ...</c> (see <see cref="RoutePreview.ToCoordinates"/>);
+    /// absent when the walk has no route worth drawing.
+    /// </summary>
+    public float[]? Route { get; init; }
+
     public static WalkIndexEntryRecord From(WalkListEntry walk)
     {
         ArgumentNullException.ThrowIfNull(walk);
@@ -41,9 +48,15 @@ public sealed record WalkIndexEntryRecord(
         {
             Name = walk.Name,
             NamePending = walk.NamePending,
+            Route = walk.Route?.ToCoordinates(),
         };
     }
 
     public WalkListEntry ToEntry() =>
-        new(Id, StartedAt, Duration, DistanceMeters) { Name = Name, NamePending = NamePending };
+        new(Id, StartedAt, Duration, DistanceMeters)
+        {
+            Name = Name,
+            NamePending = NamePending,
+            Route = RoutePreview.FromCoordinates(Route),
+        };
 }

@@ -3,6 +3,7 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
       xmlns:vm="clr-namespace:Traxxer2.Core.ViewModels;assembly=Traxxer2.Core"
       xmlns:menu="clr-namespace:Traxxer2.Core.Menu;assembly=Traxxer2.Core"
+      xmlns:controls="clr-namespace:Traxxer2.Controls"
       x:Class="Traxxer2.Controls.MenuOverlay"
       x:DataType="vm:MenuViewModel"
       InputTransparent="True"
@@ -98,8 +99,9 @@
                                                           Tapped="OnWalkTapped" />
                                 </VerticalStackLayout.GestureRecognizers>
 
+                                <!-- The name and date use the full width; the distance, duration and route thumbnail share the bottom row. -->
                                 <Grid ColumnDefinitions="*,Auto"
-                                      RowDefinitions="Auto,Auto"
+                                      RowDefinitions="Auto,Auto,Auto"
                                       ColumnSpacing="16"
                                       RowSpacing="2"
                                       Padding="20,14"
@@ -107,6 +109,7 @@
 
                                     <Label Grid.Row="0"
                                            Grid.Column="0"
+                                           Grid.ColumnSpan="2"
                                            Text="{Binding TitleText}"
                                            FontSize="16"
                                            FontAttributes="Bold"
@@ -114,18 +117,37 @@
 
                                     <Label Grid.Row="1"
                                            Grid.Column="0"
-                                           Text="{Binding DetailText}"
+                                           Grid.ColumnSpan="2"
+                                           Text="{Binding SubtitleText}"
+                                           IsVisible="{Binding HasSubtitle}"
                                            FontSize="14"
                                            TextColor="Gray"
                                            LineBreakMode="TailTruncation" />
 
-                                    <Label Grid.Row="0"
-                                           Grid.RowSpan="2"
-                                           Grid.Column="1"
-                                           Text="{Binding DistanceText}"
-                                           FontSize="20"
-                                           FontAttributes="Bold"
-                                           VerticalOptions="Center" />
+                                    <VerticalStackLayout Grid.Row="2"
+                                                         Grid.Column="0"
+                                                         Margin="0,8,0,0"
+                                                         Spacing="2"
+                                                         VerticalOptions="Center">
+                                        <Label Text="{Binding DistanceText}"
+                                               FontSize="20"
+                                               FontAttributes="Bold"
+                                               LineBreakMode="TailTruncation" />
+
+                                        <Label Text="{Binding DurationText}"
+                                               FontSize="14"
+                                               TextColor="Gray"
+                                               LineBreakMode="TailTruncation" />
+                                    </VerticalStackLayout>
+
+                                    <!-- Decorative: the row's own description already tells the walk's date, time, duration and distance. -->
+                                    <controls:RoutePreviewView Grid.Row="2"
+                                                               Grid.Column="1"
+                                                               Margin="0,8,0,0"
+                                                               Route="{Binding Route}"
+                                                               IsVisible="{Binding HasRoute}"
+                                                               VerticalOptions="Center"
+                                                               AutomationProperties.IsInAccessibleTree="False" />
                                 </Grid>
 
                                 <BoxView HeightRequest="1"

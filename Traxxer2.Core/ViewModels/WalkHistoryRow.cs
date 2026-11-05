@@ -7,7 +7,7 @@ namespace Traxxer2.Core.ViewModels;
 /// <param name="Id">The walk's identifier.</param>
 /// <param name="StartedAt">When the walk started; used to keep the list ordered, not shown directly.</param>
 /// <param name="DateText">When the walk started, e.g. "Wed, Jan 15, 2025 · 8:30 AM".</param>
-/// <param name="DurationText">How long the walk took, e.g. "00:12:34".</param>
+/// <param name="DurationText">How long the walk took, e.g. "00:12:34"; shown with the distance, below the heading.</param>
 /// <param name="DistanceText">How far the walk went, e.g. "1.25 mi".</param>
 /// <param name="Description">The whole row as one sentence, for screen readers.</param>
 public sealed record WalkHistoryRow(
@@ -27,8 +27,17 @@ public sealed record WalkHistoryRow(
     /// <summary>The row's heading: the walk's name, or when it started for walks without one.</summary>
     public string TitleText => HasName ? Name! : DateText;
 
-    /// <summary>The line under the heading: the duration, preceded by the date when the heading is the name.</summary>
-    public string DetailText => HasName ? $"{DateText} · {DurationText}" : DurationText;
+    /// <summary>The line under the heading: when the walk started, for walks whose heading is their name; empty when the heading already is the date.</summary>
+    public string SubtitleText => HasName ? DateText : string.Empty;
+
+    /// <summary>True when there is a <see cref="SubtitleText"/> to show.</summary>
+    public bool HasSubtitle => HasName;
+
+    /// <summary>A small picture of the walk's route, or null when the walk has no route worth drawing.</summary>
+    public RoutePreview? Route { get; init; }
+
+    /// <summary>True when there is a <see cref="Route"/> to draw.</summary>
+    public bool HasRoute => Route is not null;
 
     /// <summary>Formats <paramref name="walk"/> using the current culture unless <paramref name="provider"/> is given.</summary>
     public static WalkHistoryRow From(WalkListEntry walk, IFormatProvider? provider = null)
@@ -46,6 +55,7 @@ public sealed record WalkHistoryRow(
             string.IsNullOrWhiteSpace(walk.Name) ? description : $"{walk.Name}. {description}")
         {
             Name = walk.Name,
+            Route = walk.Route,
         };
     }
 }

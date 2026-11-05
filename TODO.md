@@ -38,6 +38,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] In dark mode the X to exit historical walk is very hard to see.  Move it to the upper right, and make it high contrast round button like the recenter button, with a X on a circle background.
 - [ ] When tracking, the current location indicator should be in the shape of an arrow pointing in the direction the user is facing based on the device compass, rather than a simple blue dot.  If the device does not have a compass, then use the blue dot.
 - [x] When not tracking, don't show the bottom bar with the speed distance etc
+- [x] In the history list, show a small route thumbnail (64x64, route line only) on each row, and re-lay out the row so the walk name and date get the full width: the name and date sit on their own lines, with the distance and duration stacked on the left of a bottom row and the thumbnail on the right (`RoutePreview`, `RoutePreviewView`, `WalkHistoryRow`). The simplified route (at most 40 points) is cached in `index.json`, whose version is now 2, so older indexes are rebuilt from the walk files, which backfills existing walks. Walks without a usable route (fewer than two points, or under 10 m) show no thumbnail.
 
 ## Platform support
 

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Maui.Devices.Sensors;
 using Traxxer2.Core.Persistence;
+using Traxxer2.Core.Tests.Naming;
 using Traxxer2.Core.Tests.TestData;
 using Traxxer2.Core.Tracking;
 
@@ -238,7 +239,10 @@ public class JsonWalkRepositoryTests
         var result = await _repository.ListAsync();
 
         var entry = result.Walks.Single();
-        Assert.AreEqual(new WalkListEntry(walk.Id, walk.StartedAt, walk.Duration, 1234.5), entry);
+        Assert.AreEqual(
+            new WalkListEntry(walk.Id, walk.StartedAt, walk.Duration, 1234.5) { Route = RoutePreview.From(walk.Points) },
+            entry);
+        Assert.IsNotNull(entry.Route);
         Assert.AreEqual(walk.StartedAt.Offset, entry.StartedAt.Offset);
     }
 
@@ -327,6 +331,116 @@ public class JsonWalkRepositoryTests
 
         CollectionAssert.AreEqual(new[] { walk.Id }, IdsOf(result));
         Assert.AreEqual(WalkIndexRecord.CurrentVersion, (await ReadIndexAsync()).Version);
+    }
+
+    // ---------------------------------------------------------------- Route previews
+
+    [TestMethod]
+    public async Task ListAsync_BuiltFromTheWalkFiles_IncludesTheRoutePreview()
+    {
+        var walk = WalkBuilder.Create(points: RouteBuilder.Square(200));
+        await _repository.SaveAsync(walk);
+
+        var result = await _repository.ListAsync();
+
+        var route = result.Walks.Single().Route;
+        Assert.IsNotNull(route);
+        Assert.AreEqual(RoutePreview.From(walk.Points), route);
+    }
+
+    [TestMethod]
+    public async Task ListAsync_FromTheIndex_IncludesTheRoutePreview()
+    {
+        var walk = WalkBuilder.Create(points: RouteBuilder.Square(200));
+        await _repository.SaveAsync(walk);
+        await _repository.ListAsync();
+
+        // If the walk file were read again, the walk would now be unreadable and have no route.
+        await File.WriteAllTextAsync(PathFor(walk.Id), "not json");
+        var result = await _repository.ListAsync();
+
+        Assert.AreEqual(RoutePreview.From(walk.Points), result.Walks.Single().Route);
+        Assert.AreEqual(0, result.UnreadableCount);
+    }
+
+    [TestMethod]
+    public async Task SaveAsync_WithAnIndex_StoresTheRoutePreviewInIt()
+    {
+        await _repository.SaveAsync(WalkBuilder.Create());
+        await _repository.ListAsync();
+        var added = WalkBuilder.Create(points: RouteBuilder.Square(200));
+
+        await _repository.SaveAsync(added);
+
+        var stored = (await ReadIndexAsync()).Walks.Single(entry => entry.Id == added.Id).Route;
+        Assert.IsNotNull(stored);
+        CollectionAssert.AreEqual(RoutePreview.From(added.Points)!.ToCoordinates(), stored);
+    }
+
+    [TestMethod]
+    public async Task SaveAsync_SameWalkAgainWithANewName_KeepsTheRoutePreview()
+    {
+        var walk = WalkBuilder.Create(points: RouteBuilder.Square(200));
+        await _repository.SaveAsync(walk);
+        await _repository.ListAsync();
+
+        await _repository.SaveAsync(walk with { Name = "Lakeside Loop", NamePending = false });
+
+        var entry = (await _repository.ListAsync()).Walks.Single();
+        Assert.AreEqual("Lakeside Loop", entry.Name);
+        Assert.AreEqual(RoutePreview.From(walk.Points), entry.Route);
+    }
+
+    [TestMethod]
+    public async Task ListAsync_WalkWithoutARoute_HasNoRoutePreview()
+    {
+        var walk = WalkBuilder.Create(points: []);
+        await _repository.SaveAsync(walk);
+
+        var fromFiles = await _repository.ListAsync();
+        var fromIndex = await _repository.ListAsync();
+
+        Assert.IsNull(fromFiles.Walks.Single().Route);
+        Assert.IsNull(fromIndex.Walks.Single().Route);
+        Assert.IsNull((await ReadIndexAsync()).Walks.Single().Route);
+        Assert.AreEqual(0, fromIndex.UnreadableCount);
+    }
+
+    [TestMethod]
+    public async Task ListAsync_IndexFromBeforeRoutePreviews_IsRebuiltFromTheWalkFilesWithThem()
+    {
+        var walk = WalkBuilder.Create(points: RouteBuilder.Square(200));
+        await _repository.SaveAsync(walk);
+        await File.WriteAllTextAsync(
+            IndexPath,
+            $"{{\"version\":1,\"walks\":[{{\"id\":\"{walk.Id:D}\",\"startedAt\":\"2025-01-15T08:30:00-05:00\"," +
+            "\"duration\":\"00:12:34\",\"distanceMeters\":100}]}");
+
+        var result = await _repository.ListAsync();
+
+        Assert.AreEqual(RoutePreview.From(walk.Points), result.Walks.Single().Route);
+        var index = await ReadIndexAsync();
+        Assert.AreEqual(WalkIndexRecord.CurrentVersion, index.Version);
+        Assert.IsNotNull(index.Walks.Single().Route);
+    }
+
+    [TestMethod]
+    public async Task ListAsync_IndexEntryWithAnInvalidRoute_ListsTheWalkWithoutOne()
+    {
+        var walk = WalkBuilder.Create(points: RouteBuilder.Square(200));
+        await _repository.SaveAsync(walk);
+        await File.WriteAllTextAsync(
+            IndexPath,
+            $"{{\"version\":{WalkIndexRecord.CurrentVersion},\"walks\":[{{\"id\":\"{walk.Id:D}\"," +
+            "\"startedAt\":\"2025-01-15T08:30:00-05:00\",\"duration\":\"00:12:34\",\"distanceMeters\":100," +
+            "\"route\":[0.5]}]}");
+
+        var result = await _repository.ListAsync();
+
+        var entry = result.Walks.Single();
+        Assert.AreEqual(walk.Id, entry.Id);
+        Assert.IsNull(entry.Route);
+        Assert.AreEqual(0, result.UnreadableCount);
     }
 
     [TestMethod]
