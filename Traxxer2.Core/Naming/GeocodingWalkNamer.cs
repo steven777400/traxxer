@@ -33,7 +33,8 @@ public sealed class GeocodingWalkNamer
             
             // Prefer a placemark with a feature name over one without.
             var placemark =
-                placemarks?.FirstOrDefault(p => !String.IsNullOrEmpty(p.FeatureName)) ??
+                placemarks?.FirstOrDefault(p => !String.IsNullOrEmpty(p.FeatureName) && 
+                    !p.FeatureName.Any(c => char.IsDigit(c))) ?? // some feature names are literally just numbers, like house numbers
                 placemarks?.FirstOrDefault();
 
             if (placemark is null)
