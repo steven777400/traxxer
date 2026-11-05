@@ -78,6 +78,9 @@ public sealed class MapsuiMapService : IMapService
         map.Layers.Add(OpenStreetMap.CreateTileLayer("Traxxer2"));
         map.Layers.Add(_trackLayer);
 
+        // The map stays north-up: a two-finger twist must not rotate it.
+        map.Navigator.RotationLock = true;
+
         _lastView = CaptureView(map);
         map.Navigator.ViewportChanged += OnViewportChanged;
 

@@ -11,7 +11,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Walk detail page showing the recorded route on the map
 - [x] Display current speed during tracking (`SpeedEstimator`: GPS-reported speed, falling back to recent fixes; `--` when standing still or no recent fix)
 - [x] When tracking finishes, switch to the walk detail page automatically, so the user can see the route and stats immediately (`MainViewModel` listens to `IWalkSavedSource.WalkSaved` and calls `ShowWalk`, so walks that are too short to save, or fail to save, are not shown; it does not navigate, so the walk is waiting on the main page if another page is on top)
-- [ ] Disable twist rotate map
+- [x] Disable twist rotate map
 - [ ] Export a walk as GPX using Share API so it can be sent somewhere (`WalkSummary` is designed for this)
 - [ ] Export walk as image with map and summary but no controls (kind of like a screenshot).  This should save into the device's photo library, and also be shareable via the Share API.
 - [ ] Elevation follow-ups: show elevation in meters when the distance unit is kilometers (it is always feet today, see `ElevationFormatter`), and consider correcting Android's ellipsoid height to mean sea level
