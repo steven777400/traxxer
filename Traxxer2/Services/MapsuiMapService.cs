@@ -129,8 +129,10 @@ public sealed class MapsuiMapService : IMapService
             return;
 
         _myLocationLayer.IsMoving = _heading is not null;
+        // MyLocationLayer subtracts the rotation it is given, but Mapsui turns the map clockwise by its viewport
+        // rotation, so pass the negated rotation to keep the arrow on the device heading on a rotated map.
         if (_heading is { } heading)
-            _myLocationLayer.UpdateMyDirection(heading, _map.Navigator.Viewport.Rotation, false);
+            _myLocationLayer.UpdateMyDirection(heading, -_map.Navigator.Viewport.Rotation, false);
     }
 
     public void CenterOn(Location location)
@@ -206,6 +208,38 @@ public sealed class MapsuiMapService : IMapService
     {
         _trackLayer.Features = [];
         _trackLayer.DataHasChanged();
+    }
+
+    // Mapsui turns the map clockwise by its viewport rotation, so the bearing that should end up at the top is the
+    // negative of the rotation.
+    public void SetRotation(double bearingDegrees) => RotateTo(((-bearingDegrees % 360) + 360) % 360);
+
+    public void ResetRotation() => RotateTo(0);
+
+    /// <summary>
+    /// Rotates the map about its center, so a locked location stays centered. The "my location" arrow is redrawn
+    /// against the new viewport rotation so it keeps pointing at the device heading. Twist gestures stay locked: the
+    /// lock is only lifted for this call.
+    /// </summary>
+    void RotateTo(double rotation)
+    {
+        if (_map is null || Math.Abs(_map.Navigator.Viewport.Rotation - rotation) < ChangeTolerance)
+            return;
+
+        MoveProgrammatically(navigator =>
+        {
+            navigator.RotationLock = false;
+            try
+            {
+                navigator.RotateTo(rotation, duration: 0);
+            }
+            finally
+            {
+                navigator.RotationLock = true;
+            }
+        });
+
+        ApplyHeading();
     }
 
     /// <summary>

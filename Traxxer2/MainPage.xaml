@@ -16,6 +16,41 @@
                            HorizontalOptions="Fill"
                            VerticalOptions="Fill" />
 
+        <!-- Track-up: the map shows only inside this compass ring, which turns with the direction of travel. -->
+        <controls:CompassRingView Grid.Row="0"
+                                  HorizontalOptions="Fill"
+                                  VerticalOptions="Fill"
+                                  InputTransparent="True"
+                                  Bearing="{Binding TrackBearing}"
+                                  IsVisible="{Binding IsCompassOverlayVisible}" />
+
+        <ImageButton Grid.Row="0"
+                     Source="north_up"
+                     HorizontalOptions="End"
+                     VerticalOptions="End"
+                     Margin="16,16,16,76"
+                     WidthRequest="48"
+                     HeightRequest="48"
+                     Padding="12"
+                     CornerRadius="24"
+                     BackgroundColor="White"
+                     IsVisible="{Binding IsTracking}"
+                     Command="{Binding ToggleOrientationCommand}"
+                     SemanticProperties.Description="Switch to track-up compass view">
+            <ImageButton.Shadow>
+                <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
+            </ImageButton.Shadow>
+            <ImageButton.Triggers>
+                <DataTrigger TargetType="ImageButton"
+                             Binding="{Binding IsTrackUp}"
+                             Value="True">
+                    <Setter Property="Source" Value="track_up" />
+                    <Setter Property="BackgroundColor" Value="#E3F2FD" />
+                    <Setter Property="SemanticProperties.Description" Value="Switch to north-up map" />
+                </DataTrigger>
+            </ImageButton.Triggers>
+        </ImageButton>
+
         <ImageButton Grid.Row="0"
                      Source="my_location"
                      HorizontalOptions="End"

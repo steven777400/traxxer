@@ -21,6 +21,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 {
     const DistanceUnit DisplayUnit = TrackingStatusFormatter.DisplayUnit;
     static readonly TimeSpan StatsRefreshInterval = TimeSpan.FromSeconds(1);
+    const double MinRotationDegrees = 1;
 
     readonly ITrackingService _tracking;
     readonly IPermissionService _permissions;
@@ -33,6 +34,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     readonly IWalkExportService? _export;
     bool _isCompassRunning;
     WalkSummary? _shownWalk;
+    readonly TrackBearingEstimator _bearing = new();
 
     Location? _currentLocation;
     bool _isInitializing;
@@ -48,7 +50,21 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [NotifyPropertyChangedFor(nameof(IsTracking))]
     [NotifyPropertyChangedFor(nameof(CanShowWalk))]
     [NotifyPropertyChangedFor(nameof(IsStatsVisible))]
+    [NotifyPropertyChangedFor(nameof(IsCompassOverlayVisible))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleOrientationCommand))]
     TrackingState _state;
+
+    /// <summary>
+    /// True when the map is shown track-up: rotated so the GPS direction of travel points up, inside the compass ring.
+    /// Only ever set while tracking; every walk starts north-up.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCompassOverlayVisible))]
+    bool _isTrackUp;
+
+    /// <summary>The direction of travel from GPS, degrees clockwise from north; 0 until one is known.</summary>
+    [ObservableProperty]
+    double _trackBearing;
 
     [ObservableProperty]
     string _elapsedText = DurationFormatter.Format(TimeSpan.Zero);
@@ -148,6 +164,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
     /// <summary>True when the walk in progress has enough altitude readings to draw its elevation graph.</summary>
     public bool HasElevationData => Elevation.HasData;
+
+    /// <summary>True while the circular compass display wraps the map.</summary>
+    public bool IsCompassOverlayVisible => IsTrackUp && IsTracking;
 
     public bool IsViewingWalk => WalkDetail is not null;
 
@@ -364,10 +383,39 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         }
     }
 
+    /// <summary>Switches between north-up and track-up. Entering track-up also follows the user's location.</summary>
+    [RelayCommand(CanExecute = nameof(IsTracking))]
+    void ToggleOrientation()
+    {
+        if (IsTrackUp)
+        {
+            IsTrackUp = false;
+            _map.ResetRotation();
+            return;
+        }
+
+        IsTrackUp = true;
+        IsLocationLocked = true;
+        if (_currentLocation is { } location)
+            _map.CenterOn(location);
+        _map.SetRotation(TrackBearing);
+    }
+
     void OnStateChanged(object? sender, EventArgs e)
     {
         State = _tracking.State;
         IsLocationLocked = State == TrackingState.Tracking;
+
+        if (State != TrackingState.Tracking)
+        {
+            _bearing.Reset();
+            TrackBearing = 0;
+            if (IsTrackUp)
+            {
+                IsTrackUp = false;
+                _map.ResetRotation();
+            }
+        }
 
         // A walk starting always takes over the page, whatever was on show.
         if (State != TrackingState.Idle && WalkDetail is not null)
@@ -439,6 +487,17 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     {
         _currentLocation = location;
         _map.ShowMyLocation(location);
+
+        if (_bearing.Add(location) && _bearing.Bearing is { } bearing)
+        {
+            var delta = Math.Abs(((bearing - TrackBearing) % 360 + 540) % 360 - 180);
+            if (delta >= MinRotationDegrees)
+            {
+                TrackBearing = bearing;
+                if (IsTrackUp)
+                    _map.SetRotation(bearing);
+            }
+        }
 
         if (IsLocationLocked)
             _map.CenterOn(location);

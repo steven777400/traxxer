@@ -1644,4 +1644,86 @@ public class MainViewModelTests
         RaiseHeading(compass, 10);
         _map.DidNotReceiveWithAnyArgs().ShowHeading(default);
     }
+
+    // ---------------------------------------------------------------- Track-up
+
+    static Location Moving(double latitude, double longitude, double course) =>
+        new(latitude, longitude) { Speed = 1.5, Course = course, Accuracy = 5 };
+
+    [TestMethod]
+    public void TrackUp_CannotToggleWhenIdle()
+    {
+        Assert.IsFalse(_vm.ToggleOrientationCommand.CanExecute(null));
+        Assert.IsFalse(_vm.IsCompassOverlayVisible);
+    }
+
+    [TestMethod]
+    public void TrackUp_Toggle_LocksLocationAndRotatesToBearing()
+    {
+        BeginWalk();
+        _tracking.RaisePositionUpdated(Moving(40.001, -75, 90));
+        UserPansTheMap();
+        _map.ClearReceivedCalls();
+
+        _vm.ToggleOrientationCommand.Execute(null);
+
+        Assert.IsTrue(_vm.IsTrackUp);
+        Assert.IsTrue(_vm.IsCompassOverlayVisible);
+        Assert.IsTrue(_vm.IsLocationLocked);
+        _map.Received(1).SetRotation(90);
+    }
+
+    [TestMethod]
+    public void TrackUp_PositionUpdates_RotateMapOnlyInTrackUp()
+    {
+        BeginWalk();
+        _tracking.RaisePositionUpdated(Moving(40.001, -75, 45));
+        _map.DidNotReceiveWithAnyArgs().SetRotation(default);
+        Assert.AreEqual(45, _vm.TrackBearing, 0.001);
+
+        _vm.ToggleOrientationCommand.Execute(null);
+        _map.ClearReceivedCalls();
+        _tracking.RaisePositionUpdated(Moving(40.002, -75, 45));
+        _tracking.RaisePositionUpdated(Moving(40.003, -75, 135));
+
+        _map.Received(1).SetRotation(Arg.Any<double>());
+        Assert.AreEqual(90, _vm.TrackBearing, 0.001);
+    }
+
+    [TestMethod]
+    public void TrackUp_ToggleOff_ResetsRotation()
+    {
+        BeginWalk();
+        _vm.ToggleOrientationCommand.Execute(null);
+
+        _vm.ToggleOrientationCommand.Execute(null);
+
+        Assert.IsFalse(_vm.IsTrackUp);
+        _map.Received(1).ResetRotation();
+    }
+
+    [TestMethod]
+    public void TrackUp_UserPan_KeepsTrackUpButUnlocks()
+    {
+        BeginWalk();
+        _vm.ToggleOrientationCommand.Execute(null);
+
+        UserPansTheMap();
+
+        Assert.IsTrue(_vm.IsTrackUp);
+        Assert.IsFalse(_vm.IsLocationLocked);
+    }
+
+    [TestMethod]
+    public void TrackUp_StoppingWalk_ReturnsToNorthUp()
+    {
+        BeginWalk();
+        _vm.ToggleOrientationCommand.Execute(null);
+
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        Assert.IsFalse(_vm.IsTrackUp);
+        Assert.IsFalse(_vm.IsCompassOverlayVisible);
+        _map.Received(1).ResetRotation();
+    }
 }

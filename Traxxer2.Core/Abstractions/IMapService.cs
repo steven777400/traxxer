@@ -48,4 +48,13 @@ public interface IMapService
     void SetTrack(IReadOnlyList<Location> points);
 
     void ClearTrack();
+
+    /// <summary>
+    /// Rotates the map so <paramref name="bearingDegrees"/> (clockwise from north) points up the screen, for track-up
+    /// display. The "my location" arrow keeps pointing at its own heading.
+    /// </summary>
+    void SetRotation(double bearingDegrees);
+
+    /// <summary>Returns the map to north-up.</summary>
+    void ResetRotation();
 }
