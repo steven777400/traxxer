@@ -25,4 +25,24 @@ public static class WalkHistoryFormatter
                $"{DurationFormatter.Format(walk.Duration)}, " +
                $"{DistanceFormatter.Format(walk.DistanceMeters, TrackingStatusFormatter.DisplayUnit, provider)}";
     }
+
+    /// <summary>A year section heading, e.g. "2025".</summary>
+    public static string FormatYear(int year, IFormatProvider? provider = null) => year.ToString(provider);
+
+    /// <summary>A month section heading, e.g. "March".</summary>
+    public static string FormatMonth(int year, int month, IFormatProvider? provider = null) =>
+        new DateTime(year, month, 1).ToString("MMMM", provider);
+
+    /// <summary>A day section heading, e.g. "Sat, Mar 1".</summary>
+    public static string FormatDay(int year, int month, int day, IFormatProvider? provider = null) =>
+        new DateTime(year, month, day).ToString("ddd, MMM d", provider);
+
+    /// <summary>A section's summary, e.g. "3 walks · 5.20 mi".</summary>
+    public static string FormatGroupSummary(int walkCount, double totalMeters, IFormatProvider? provider = null) =>
+        $"{walkCount.ToString(provider)} {(walkCount == 1 ? "walk" : "walks")} · " +
+        DistanceFormatter.Format(totalMeters, TrackingStatusFormatter.DisplayUnit, provider);
+
+    /// <summary>How far a place is from the map center, e.g. "0.40 mi away", or "Here" when the map center is on it.</summary>
+    public static string FormatDistanceAway(double meters, IFormatProvider? provider = null) =>
+        meters <= 0 ? "Here" : $"{DistanceFormatter.Format(meters, TrackingStatusFormatter.DisplayUnit, provider)} away";
 }

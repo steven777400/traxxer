@@ -21,7 +21,8 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Bike vs walk mode (different distance filters, different calorie burn formula)
 - [ ] Compass mode display with circle compass, map rotation, and speedometer
 - [ ] display list of previous walks with date, duration, distance, and calories burned
-- [ ] merge similar previous walks - defined not strictly by route but by location area - into one record group
+- [x] merge similar previous walks - defined not strictly by route but by location area - into one record group
+- [x] History list: group by Date (collapsible year/month/day; newest year and month start expanded) or by Location (walks sharing a name or overlapping areas, nearest the map center first) (`WalkDateGrouper`, `WalkLocationGrouper`, `WalkArea`, `HistoryViewModel.Items`). Each walk's start point and bounding box are cached in `index.json`, now version 3.
 - [ ] when standing still, mark a point on the map indicated a stop there, persist this with the walk
 - [ ] Saved walks near me option, to show a list of walks that are near the current location
 - [ ] When GPS signal is lost, such as going through a tunnel, when its reacquired, assume the entire distance traveled during that time was in a straight line between the last known location and the new location, and add that distance to the total distance traveled.

@@ -14,6 +14,12 @@ public interface IMapService
     /// </summary>
     event EventHandler? UserMovedMap;
 
+    /// <summary>
+    /// The center of the visible map, which need not be the user's location; null when no map is attached or it has
+    /// not been laid out yet.
+    /// </summary>
+    Location? Center { get; }
+
     /// <summary>Moves the "my location" marker.</summary>
     void ShowMyLocation(Location location);
 

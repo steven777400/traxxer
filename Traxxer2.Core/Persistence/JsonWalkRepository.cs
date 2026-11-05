@@ -158,11 +158,14 @@ public sealed class JsonWalkRepository : IWalkRepository
             if (record is null || record.Version > WalkRecord.CurrentVersion)
                 return null;
 
+            var points = record.Points?.Select(point => point.ToLocation()).ToArray();
+
             return new WalkListEntry(id, record.StartedAt, record.Duration, record.DistanceMeters)
             {
                 Name = record.Name,
                 NamePending = record.NamePending,
-                Route = record.Points is null ? null : RoutePreview.From(record.Points.Select(point => point.ToLocation()).ToArray()),
+                Route = points is null ? null : RoutePreview.From(points),
+                Area = points is null ? null : WalkArea.From(points),
             };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

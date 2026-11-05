@@ -10,8 +10,11 @@ namespace Traxxer2.Core.Persistence;
 /// </summary>
 public sealed record WalkIndexRecord(int Version, IReadOnlyList<WalkIndexEntryRecord> Walks)
 {
-    /// <summary>Version 2 added each walk's <see cref="WalkIndexEntryRecord.Route"/>; a version 1 index is rebuilt from the walk files.</summary>
-    public const int CurrentVersion = 2;
+    /// <summary>
+    /// Version 2 added each walk's <see cref="WalkIndexEntryRecord.Route"/> and version 3 its
+    /// <see cref="WalkIndexEntryRecord.Area"/>; an older index is rebuilt from the walk files.
+    /// </summary>
+    public const int CurrentVersion = 3;
 
     public static WalkIndexRecord From(IEnumerable<WalkListEntry> walks)
     {
@@ -40,6 +43,12 @@ public sealed record WalkIndexEntryRecord(
     /// </summary>
     public float[]? Route { get; init; }
 
+    /// <summary>
+    /// Where the walk happened as a flat list (see <see cref="WalkArea.ToCoordinates"/>); absent when the walk has no
+    /// usable points.
+    /// </summary>
+    public double[]? Area { get; init; }
+
     public static WalkIndexEntryRecord From(WalkListEntry walk)
     {
         ArgumentNullException.ThrowIfNull(walk);
@@ -49,6 +58,7 @@ public sealed record WalkIndexEntryRecord(
             Name = walk.Name,
             NamePending = walk.NamePending,
             Route = walk.Route?.ToCoordinates(),
+            Area = walk.Area?.ToCoordinates(),
         };
     }
 
@@ -58,5 +68,6 @@ public sealed record WalkIndexEntryRecord(
             Name = Name,
             NamePending = NamePending,
             Route = RoutePreview.FromCoordinates(Route),
+            Area = WalkArea.FromCoordinates(Area),
         };
 }

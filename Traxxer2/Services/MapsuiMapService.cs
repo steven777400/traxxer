@@ -39,6 +39,23 @@ public sealed class MapsuiMapService : IMapService
 
     public event EventHandler? UserMovedMap;
 
+    public Location? Center
+    {
+        get
+        {
+            if (_map is null)
+                return null;
+
+            // Before the map has a size its viewport is still at 0,0, which would be a real but meaningless place.
+            var viewport = _map.Navigator.Viewport;
+            if (viewport.Width <= 0 || viewport.Height <= 0)
+                return null;
+
+            var (longitude, latitude) = SphericalMercator.ToLonLat(viewport.CenterX, viewport.CenterY);
+            return double.IsFinite(latitude) && double.IsFinite(longitude) ? new Location(latitude, longitude) : null;
+        }
+    }
+
     /// <summary>
     /// Adds the base tiles and track layer to <paramref name="map"/> and starts driving it. When a different map
     /// replaces an earlier one (the page was recreated while a walk kept running), the last known position is shown

@@ -19,6 +19,7 @@ public class MenuViewModelTests
     readonly IWalkRepository _repository = Substitute.For<IWalkRepository>();
     readonly IDialogService _dialogs = Substitute.For<IDialogService>();
     readonly IWalkDetailPresenter _presenter = Substitute.For<IWalkDetailPresenter>();
+    readonly IMapService _map = Substitute.For<IMapService>();
     readonly HistoryViewModel _history;
     readonly MenuViewModel _vm;
 
@@ -28,7 +29,7 @@ public class MenuViewModelTests
         _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(new WalkListResult(Array.Empty<WalkListEntry>(), 0));
         _presenter.CanShowWalk.Returns(true);
 
-        _history = new HistoryViewModel(_repository, new FakeWalkSavedSource(), _dialogs, _presenter);
+        _history = new HistoryViewModel(_repository, new FakeWalkSavedSource(), _dialogs, _presenter, map: _map);
         _vm = new MenuViewModel(_navigation, [About, Settings], _history);
     }
 
@@ -73,6 +74,25 @@ public class MenuViewModelTests
 
     [TestMethod]
     public void Constructor_DoesNotLoadTheHistory() => VerifyListCalls(0);
+
+    [TestMethod]
+    public void Opening_NotesTheMapCenter()
+    {
+        _vm.OpenCommand.Execute(null);
+
+        _ = _map.Received(1).Center;
+    }
+
+    [TestMethod]
+    public void Closing_DoesNotReadTheMapCenter()
+    {
+        _vm.OpenCommand.Execute(null);
+        _map.ClearReceivedCalls();
+
+        _vm.CloseCommand.Execute(null);
+
+        _ = _map.DidNotReceive().Center;
+    }
 
     // ---------------------------------------------------------------- Open / close
 

@@ -54,4 +54,26 @@ public class WalkHistoryFormatterTests
     [TestMethod]
     public void Describe_NullWalk_Throws() =>
         Assert.Throws<ArgumentNullException>(() => WalkHistoryFormatter.Describe(null!));
+
+    [TestMethod]
+    public void SectionHeadings_AreFormatted()
+    {
+        Assert.AreEqual("2025", WalkHistoryFormatter.FormatYear(2025, Invariant));
+        Assert.AreEqual("March", WalkHistoryFormatter.FormatMonth(2025, 3, Invariant));
+        Assert.AreEqual("Sat, Mar 1", WalkHistoryFormatter.FormatDay(2025, 3, 1, Invariant));
+    }
+
+    [TestMethod]
+    public void FormatGroupSummary_CountsWalksAndDistance()
+    {
+        Assert.AreEqual("1 walk · 1.00 mi", WalkHistoryFormatter.FormatGroupSummary(1, 1609.344, Invariant));
+        Assert.AreEqual("3 walks · 2.00 mi", WalkHistoryFormatter.FormatGroupSummary(3, 3218.688, Invariant));
+    }
+
+    [TestMethod]
+    public void FormatDistanceAway_ZeroIsHere()
+    {
+        Assert.AreEqual("Here", WalkHistoryFormatter.FormatDistanceAway(0, Invariant));
+        Assert.AreEqual("1.00 mi away", WalkHistoryFormatter.FormatDistanceAway(1609.344, Invariant));
+    }
 }

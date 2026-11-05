@@ -40,11 +40,15 @@ public sealed partial class MenuViewModel : ObservableObject
     public HistoryViewModel History { get; }
 
     // The history loads the first time the drawer opens (and retries after a failed load); LoadAsync reports its own
-    // failures, so it is safe to start without awaiting.
+    // failures, so it is safe to start without awaiting. The map center is noted first, so places are listed nearest the
+    // part of the map the user was looking at.
     partial void OnIsOpenChanged(bool value)
     {
-        if (value)
-            _ = History.LoadAsync();
+        if (!value)
+            return;
+
+        History.RefreshMapCenter();
+        _ = History.LoadAsync();
     }
 
     [RelayCommand]

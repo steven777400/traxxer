@@ -39,6 +39,15 @@ public sealed record WalkHistoryRow(
     /// <summary>True when there is a <see cref="Route"/> to draw.</summary>
     public bool HasRoute => Route is not null;
 
+    /// <summary>True while <see cref="Name"/> is only a placeholder waiting for a name based on nearby places.</summary>
+    public bool NamePending { get; init; }
+
+    /// <summary>Where the walk happened, or null when unknown; used to group and sort walks by location.</summary>
+    public WalkArea? Area { get; init; }
+
+    /// <summary>How far the walk went, in meters; used to total sections.</summary>
+    public double DistanceMeters { get; init; }
+
     /// <summary>Formats <paramref name="walk"/> using the current culture unless <paramref name="provider"/> is given.</summary>
     public static WalkHistoryRow From(WalkListEntry walk, IFormatProvider? provider = null)
     {
@@ -56,6 +65,9 @@ public sealed record WalkHistoryRow(
         {
             Name = walk.Name,
             Route = walk.Route,
+            NamePending = walk.NamePending,
+            Area = walk.Area,
+            DistanceMeters = walk.DistanceMeters,
         };
     }
 }

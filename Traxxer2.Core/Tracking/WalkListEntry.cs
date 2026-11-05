@@ -19,6 +19,9 @@ public sealed record WalkListEntry(
     /// <summary>A small picture of the route, or null when the walk has no route worth drawing.</summary>
     public RoutePreview? Route { get; init; }
 
+    /// <summary>Where the walk happened, or null when it has no usable points.</summary>
+    public WalkArea? Area { get; init; }
+
     public static WalkListEntry From(WalkSummary walk)
     {
         ArgumentNullException.ThrowIfNull(walk);
@@ -28,6 +31,7 @@ public sealed record WalkListEntry(
             Name = walk.Name,
             NamePending = walk.NamePending,
             Route = RoutePreview.From(walk.Points),
+            Area = WalkArea.From(walk.Points),
         };
     }
 }

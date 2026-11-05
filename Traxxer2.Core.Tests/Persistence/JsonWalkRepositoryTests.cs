@@ -240,7 +240,11 @@ public class JsonWalkRepositoryTests
 
         var entry = result.Walks.Single();
         Assert.AreEqual(
-            new WalkListEntry(walk.Id, walk.StartedAt, walk.Duration, 1234.5) { Route = RoutePreview.From(walk.Points) },
+            new WalkListEntry(walk.Id, walk.StartedAt, walk.Duration, 1234.5)
+            {
+                Route = RoutePreview.From(walk.Points),
+                Area = WalkArea.From(walk.Points),
+            },
             entry);
         Assert.IsNotNull(entry.Route);
         Assert.AreEqual(walk.StartedAt.Offset, entry.StartedAt.Offset);
@@ -422,6 +426,38 @@ public class JsonWalkRepositoryTests
         var index = await ReadIndexAsync();
         Assert.AreEqual(WalkIndexRecord.CurrentVersion, index.Version);
         Assert.IsNotNull(index.Walks.Single().Route);
+    }
+
+    [TestMethod]
+    public async Task ListAsync_FromTheIndex_IncludesTheArea()
+    {
+        var walk = WalkBuilder.Create(points: RouteBuilder.Square(200));
+        await _repository.SaveAsync(walk);
+        await _repository.ListAsync();
+
+        await File.WriteAllTextAsync(PathFor(walk.Id), "not json");
+        var result = await _repository.ListAsync();
+
+        Assert.IsNotNull(result.Walks.Single().Area);
+        Assert.AreEqual(WalkArea.From(walk.Points), result.Walks.Single().Area);
+    }
+
+    [TestMethod]
+    public async Task ListAsync_IndexFromBeforeAreas_IsRebuiltFromTheWalkFilesWithThem()
+    {
+        var walk = WalkBuilder.Create(points: RouteBuilder.Square(200));
+        await _repository.SaveAsync(walk);
+        await File.WriteAllTextAsync(
+            IndexPath,
+            $"{{\"version\":2,\"walks\":[{{\"id\":\"{walk.Id:D}\",\"startedAt\":\"2025-01-15T08:30:00-05:00\"," +
+            "\"duration\":\"00:12:34\",\"distanceMeters\":100}]}");
+
+        var result = await _repository.ListAsync();
+
+        Assert.AreEqual(WalkArea.From(walk.Points), result.Walks.Single().Area);
+        var index = await ReadIndexAsync();
+        Assert.AreEqual(3, index.Version);
+        Assert.IsNotNull(index.Walks.Single().Area);
     }
 
     [TestMethod]

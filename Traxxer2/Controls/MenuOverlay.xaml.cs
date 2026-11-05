@@ -86,6 +86,12 @@ namespace Traxxer2.Controls
                 _viewModel?.History.OpenWalkCommand.Execute(row);
         }
 
+        void OnGroupTapped(object? sender, TappedEventArgs e)
+        {
+            if (e.Parameter is HistoryGroupHeader header)
+                _viewModel?.History.ToggleGroupCommand.Execute(header);
+        }
+
         async Task SetOpenAsync(bool isOpen, bool animate)
         {
             drawer.CancelAnimations();
