@@ -13,4 +13,14 @@ public sealed class MauiDialogService : IDialogService
 
         await page.DisplayAlertAsync(title, message, cancel);
     }
+
+    public async Task<string?> ShowActionSheetAsync(string title, string cancel, params string[] options)
+    {
+        var page = Application.Current?.Windows.FirstOrDefault()?.Page;
+        if (page is null)
+            return null;
+
+        var choice = await page.DisplayActionSheetAsync(title, cancel, null, options);
+        return choice == cancel ? null : choice;
+    }
 }

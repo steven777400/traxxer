@@ -12,8 +12,8 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Display current speed during tracking (`SpeedEstimator`: GPS-reported speed, falling back to recent fixes; `--` when standing still or no recent fix)
 - [x] When tracking finishes, switch to the walk detail page automatically, so the user can see the route and stats immediately (`MainViewModel` listens to `IWalkSavedSource.WalkSaved` and calls `ShowWalk`, so walks that are too short to save, or fail to save, are not shown; it does not navigate, so the walk is waiting on the main page if another page is on top)
 - [x] Disable twist rotate map
-- [ ] Export a walk as GPX using Share API so it can be sent somewhere (`WalkSummary` is designed for this)
-- [ ] Export walk as image with map and summary but no controls (kind of like a screenshot).  This should save into the device's photo library, and also be shareable via the Share API.
+- [x] Export a walk as GPX using Share API so it can be sent somewhere: the Share button beside the close X on a saved walk offers "Share GPX file" (GPX 1.1 with elevation and time per point, `GpxWriter`, `WalkExportService`)
+- [x] Export walk as image with map and summary but no controls: drawn off screen from OpenStreetMap tiles plus title, date, elevation graph and stats (`WalkImageRenderer`); the Save image button stores it in Pictures/Traxxer2 (`AndroidPhotoLibrary`), and Share offers "Share image".
 - [ ] Elevation follow-ups: show elevation in meters when the distance unit is kilometers (it is always feet today, see `ElevationFormatter`), and consider correcting Android's ellipsoid height to mean sea level
 - [ ] Delete / rename saved walks, including corrupt files (renaming must set `NameIsAutomatic = false` and `NamePending = false`, so `WalkNamingService` never overwrites the user's name)
 - [ ] Recover an in-progress walk if the app process is killed (currently `MainViewModel.OnUnloaded` just stops tracking)

@@ -42,14 +42,39 @@
             </ImageButton.Triggers>
         </ImageButton>
 
-        <!-- Exits the saved walk shown from History; mirrors the menu button at the upper left. -->
-        <Grid Grid.Row="0"
-              HorizontalOptions="End"
-              VerticalOptions="Start"
-              SafeAreaEdges="Container"
-              IsVisible="{Binding IsViewingWalk}">
+        <!-- Export and exit for the saved walk shown from History; mirrors the menu button at the upper left. -->
+        <HorizontalStackLayout Grid.Row="0"
+                               HorizontalOptions="End"
+                               VerticalOptions="Start"
+                               Margin="16"
+                               Spacing="8"
+                               SafeAreaEdges="Container"
+                               IsVisible="{Binding IsViewingWalk}">
+            <ImageButton Source="save_image"
+                         WidthRequest="48"
+                         HeightRequest="48"
+                         Padding="12"
+                         CornerRadius="24"
+                         BackgroundColor="White"
+                         Command="{Binding SaveImageCommand}"
+                         SemanticProperties.Description="Save walk image to photos">
+                <ImageButton.Shadow>
+                    <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
+                </ImageButton.Shadow>
+            </ImageButton>
+            <ImageButton Source="share"
+                         WidthRequest="48"
+                         HeightRequest="48"
+                         Padding="12"
+                         CornerRadius="24"
+                         BackgroundColor="White"
+                         Command="{Binding ShareCommand}"
+                         SemanticProperties.Description="Share walk">
+                <ImageButton.Shadow>
+                    <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
+                </ImageButton.Shadow>
+            </ImageButton>
             <ImageButton Source="close"
-                         Margin="16"
                          WidthRequest="48"
                          HeightRequest="48"
                          Padding="12"
@@ -61,7 +86,7 @@
                     <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
                 </ImageButton.Shadow>
             </ImageButton>
-        </Grid>
+        </HorizontalStackLayout>
 
         <VerticalStackLayout Grid.Row="1"
                              Padding="20,12,20,20"

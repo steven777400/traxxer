@@ -30,7 +30,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     readonly IWalkSavedSource _walkSaved;
     readonly IWalkNamedSource? _walkNamed;
     readonly ICompassService? _compass;
+    readonly IWalkExportService? _export;
     bool _isCompassRunning;
+    WalkSummary? _shownWalk;
 
     Location? _currentLocation;
     bool _isInitializing;
@@ -89,7 +91,17 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsViewingWalk))]
     [NotifyPropertyChangedFor(nameof(IsLivePanelVisible))]
+    [NotifyPropertyChangedFor(nameof(CanExport))]
+    [NotifyCanExecuteChangedFor(nameof(SaveImageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ShareCommand))]
     WalkDetailSummary? _walkDetail;
+
+    /// <summary>True while the walk on show is being saved or shared; the export buttons are disabled meanwhile.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanExport))]
+    [NotifyCanExecuteChangedFor(nameof(SaveImageCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ShareCommand))]
+    bool _isExporting;
 
     public MainViewModel(
         ITrackingService tracking,
@@ -99,8 +111,10 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         IUiTicker ticker,
         IWalkSavedSource walkSaved,
         IWalkNamedSource? walkNamed = null,
-        ICompassService? compass = null)
+        ICompassService? compass = null,
+        IWalkExportService? export = null)
     {
+        _export = export;
         _tracking = tracking;
         _permissions = permissions;
         _dialogs = dialogs;
@@ -138,6 +152,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     public bool IsViewingWalk => WalkDetail is not null;
 
     public bool IsLivePanelVisible => WalkDetail is null;
+
+    /// <summary>True when the walk on show can be saved or shared now.</summary>
+    public bool CanExport => _export is not null && WalkDetail is not null && !IsExporting;
 
     public bool CanShowWalk => State == TrackingState.Idle;
 
@@ -199,9 +216,52 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         if (!CanShowWalk)
             return;
 
+        _shownWalk = walk;
         WalkDetail = WalkDetailSummary.From(walk);
         _map.SetTrack(walk.Points);
         _map.ZoomToFit(walk.Points);
+    }
+
+    const string ShareImageOption = "Share image";
+    const string ShareGpxOption = "Share GPX file";
+
+    /// <summary>Saves an image of the walk on show (map, title, elevation and stats) to the photo library.</summary>
+    [RelayCommand(CanExecute = nameof(CanExport))]
+    Task SaveImageAsync() => ExportAsync(async (export, walk, detail) =>
+    {
+        await export.SaveImageAsync(walk, detail);
+        await _dialogs.ShowAlertAsync("Image saved", "The walk was saved to your photos.");
+    });
+
+    /// <summary>Asks whether to share the walk on show as an image or as a GPX file, then opens the share sheet.</summary>
+    [RelayCommand(CanExecute = nameof(CanExport))]
+    Task ShareAsync() => ExportAsync(async (export, walk, detail) =>
+    {
+        var choice = await _dialogs.ShowActionSheetAsync("Share walk", "Cancel", ShareImageOption, ShareGpxOption);
+        if (choice == ShareImageOption)
+            await export.ShareImageAsync(walk, detail);
+        else if (choice == ShareGpxOption)
+            await export.ShareGpxAsync(walk);
+    });
+
+    async Task ExportAsync(Func<IWalkExportService, WalkSummary, WalkDetailSummary, Task> action)
+    {
+        if (_export is null || _shownWalk is not { } walk || WalkDetail is not { } detail || IsExporting)
+            return;
+
+        IsExporting = true;
+        try
+        {
+            await action(_export, walk with { Name = detail.Name }, detail);
+        }
+        catch (Exception ex)
+        {
+            await _dialogs.ShowAlertAsync("Export failed", $"The walk could not be exported. {ex.Message}");
+        }
+        finally
+        {
+            IsExporting = false;
+        }
     }
 
     /// <summary>Leaves the saved walk: brings back the live panel and the live track, and returns the map to the user.</summary>
@@ -212,6 +272,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             return;
 
         WalkDetail = null;
+        _shownWalk = null;
         RefreshTrack();
 
         if (_currentLocation is { } location)

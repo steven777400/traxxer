@@ -1,0 +1,77 @@
+using System.Globalization;
+using System.Text;
+using System.Xml;
+using Traxxer2.Core.Tracking;
+
+namespace Traxxer2.Core.Export;
+
+/// <summary>Writes a saved walk as a GPX 1.1 document, with elevation and time on each track point when known.</summary>
+public static class GpxWriter
+{
+    const string GpxNamespace = "http://www.topografix.com/GPX/1/1";
+    const string Creator = "Traxxer2";
+
+    public static string Write(WalkSummary walk)
+    {
+        ArgumentNullException.ThrowIfNull(walk);
+
+        var builder = new StringBuilder();
+        var settings = new XmlWriterSettings
+        {
+            Indent = true,
+            Encoding = new UTF8Encoding(false),
+            OmitXmlDeclaration = false,
+        };
+
+        using (var writer = XmlWriter.Create(new Utf8StringWriter(builder), settings))
+        {
+            writer.WriteStartDocument();
+            writer.WriteStartElement("gpx", GpxNamespace);
+            writer.WriteAttributeString("version", "1.1");
+            writer.WriteAttributeString("creator", Creator);
+
+            var name = string.IsNullOrWhiteSpace(walk.Name) ? null : walk.Name;
+
+            writer.WriteStartElement("metadata", GpxNamespace);
+            if (name is not null)
+                writer.WriteElementString("name", GpxNamespace, name);
+            writer.WriteElementString("time", GpxNamespace, FormatTime(walk.StartedAt));
+            writer.WriteEndElement();
+
+            writer.WriteStartElement("trk", GpxNamespace);
+            if (name is not null)
+                writer.WriteElementString("name", GpxNamespace, name);
+            writer.WriteStartElement("trkseg", GpxNamespace);
+
+            foreach (var point in walk.Points)
+            {
+                writer.WriteStartElement("trkpt", GpxNamespace);
+                writer.WriteAttributeString("lat", point.Latitude.ToString("0.0#######", CultureInfo.InvariantCulture));
+                writer.WriteAttributeString("lon", point.Longitude.ToString("0.0#######", CultureInfo.InvariantCulture));
+
+                if (point.Altitude is { } altitude && double.IsFinite(altitude))
+                    writer.WriteElementString("ele", GpxNamespace, altitude.ToString("0.0#", CultureInfo.InvariantCulture));
+
+                if (point.Timestamp != default)
+                    writer.WriteElementString("time", GpxNamespace, FormatTime(point.Timestamp));
+
+                writer.WriteEndElement();
+            }
+
+            writer.WriteEndElement();
+            writer.WriteEndElement();
+            writer.WriteEndElement();
+            writer.WriteEndDocument();
+        }
+
+        return builder.ToString();
+    }
+
+    static string FormatTime(DateTimeOffset time) =>
+        time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+    sealed class Utf8StringWriter(StringBuilder builder) : StringWriter(builder, CultureInfo.InvariantCulture)
+    {
+        public override Encoding Encoding => new UTF8Encoding(false);
+    }
+}

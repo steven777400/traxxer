@@ -87,6 +87,11 @@ namespace Traxxer2
             services.AddSingleton<IMapService>(sp => sp.GetRequiredService<MapsuiMapService>());
             services.AddSingleton<ICompassService, MauiCompassService>();
 
+            // Saving and sharing saved walks (GPX file, or an image of the map and summary).
+            services.AddSingleton<IWalkImageRenderer, WalkImageRenderer>();
+            services.AddSingleton<IPhotoLibrary, AndroidPhotoLibrary>();
+            services.AddSingleton<IWalkExportService, WalkExportService>();
+
             services.AddTransient<MainPage>();
             services.AddTransient<ComingSoonPage>();
         }
