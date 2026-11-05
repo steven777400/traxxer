@@ -87,7 +87,6 @@ namespace Traxxer2
             services.AddSingleton<IMapService>(sp => sp.GetRequiredService<MapsuiMapService>());
 
             services.AddTransient<MainPage>();
-            services.AddTransient<HistoryPage>();
             services.AddTransient<ComingSoonPage>();
         }
     }

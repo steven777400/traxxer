@@ -7,7 +7,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 
 - [x] Persist finished walks (one JSON file per walk, retry once then notify/alert on failure)
 - [x] Add elevation data to the walk and display (from GPS): a smoothed elevation-vs-distance graph with min/max (and current, while tracking) in feet, between the map and the stats row for both the live walk and saved walks (`ElevationProfile`, `ElevationGraphView`). Altitude is shown as the device reports it; on Android that can be height above the WGS84 ellipsoid rather than sea level, so absolute values may be offset while the ups and downs are right.
-- [x] Walk history page (list past walks with date, duration, distance)
+- [x] Walk history list (past walks with date, duration, distance), shown directly in the hamburger drawer rather than on a separate page (`MenuViewModel.History`); tapping a walk closes the drawer and shows it on the map
 - [x] Walk detail page showing the recorded route on the map
 - [x] Display current speed during tracking (`SpeedEstimator`: GPS-reported speed, falling back to recent fixes; `--` when standing still or no recent fix)
 - [x] When tracking finishes, switch to the walk detail page automatically, so the user can see the route and stats immediately (`MainViewModel` listens to `IWalkSavedSource.WalkSaved` and calls `ShowWalk`, so walks that are too short to save, or fail to save, are not shown; it does not navigate, so the walk is waiting on the main page if another page is on top)
@@ -51,7 +51,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 
 ## UI / UX
 
-- [x] Hamburger menu (upper-left overlay drawer). To add a menu entry, append it to `AppMenuCatalog` and register its route (placeholder entries open the "Coming soon" page)
+- [x] Hamburger menu (upper-left overlay drawer): icon-only Settings and About buttons beside the app title, with the saved-walk history list directly below (no separate History entry or page; the list loads the first time the drawer opens). To add a header action, append it to `AppMenuCatalog` and register its route (placeholder entries open the "Coming soon" page)
 - [ ] Make the recenter button background and entire app theme-aware (colors/contrast/dark mode)
 - [ ] Add a confirmation before stopping a walk, or an undo option
 - [ ] Add a pause / resume option

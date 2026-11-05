@@ -4,31 +4,30 @@ using CommunityToolkit.Mvvm.Input;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Messaging;
 using Traxxer2.Core.Naming;
-using Traxxer2.Core.Navigation;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tracking;
 
 namespace Traxxer2.Core.ViewModels;
 
 /// <summary>
-/// View model for the history page: the saved walks, newest first. The list is loaded once (and again after a failed
+/// View model for the history list shown in the menu drawer: the saved walks, newest first. The list is loaded once (and again after a failed
 /// load) and from then on kept current by listening for newly saved walks, so a walk that cannot be read is reported
-/// once per app run. Failures to read walks are reported through <see cref="IDialogService"/>. Opening a walk goes back
-/// to the main page and shows it there through <see cref="IWalkDetailPresenter"/>. Must be used from the UI thread.
+/// once per app run. Failures to read walks are reported through <see cref="IDialogService"/>. Opening a walk shows it on
+/// the main page through <see cref="IWalkDetailPresenter"/> and then raises <see cref="WalkOpened"/>, so the host can
+/// dismiss the list. Must be used from the UI thread.
 /// </summary>
 public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 {
     readonly IWalkRepository _repository;
     readonly IWalkSavedSource _walkSaved;
     readonly IDialogService _dialogs;
-    readonly INavigationService _navigation;
     readonly IWalkDetailPresenter _presenter;
     readonly IWalkNamedSource? _walkNamed;
 
     // Walks saved while a load is running. The load's result may predate them, so they are merged in when it ends.
     readonly List<WalkListEntry> _savedDuringLoad = [];
 
-    bool _isNavigating;
+    bool _isOpening;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
@@ -41,20 +40,17 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         IWalkRepository repository,
         IWalkSavedSource walkSaved,
         IDialogService dialogs,
-        INavigationService navigation,
         IWalkDetailPresenter presenter,
         IWalkNamedSource? walkNamed = null)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentNullException.ThrowIfNull(walkSaved);
         ArgumentNullException.ThrowIfNull(dialogs);
-        ArgumentNullException.ThrowIfNull(navigation);
         ArgumentNullException.ThrowIfNull(presenter);
 
         _repository = repository;
         _walkSaved = walkSaved;
         _dialogs = dialogs;
-        _navigation = navigation;
         _presenter = presenter;
 
         Walks.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
@@ -66,14 +62,17 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
             _walkNamed.WalkNamed += OnWalkSaved;
     }
 
+    /// <summary>Raised after a walk from the list has been shown on the main page.</summary>
+    public event EventHandler? WalkOpened;
+
     /// <summary>The saved walks, newest first.</summary>
     public ObservableCollection<WalkHistoryRow> Walks { get; } = [];
 
-    /// <summary>True once the walks have loaded and there are none, so the page can invite the user to record one.</summary>
+    /// <summary>True once the walks have loaded and there are none, so the list can invite the user to record one.</summary>
     public bool IsEmpty => IsLoaded && Walks.Count == 0;
 
     /// <summary>
-    /// Loads the saved walks. Safe to call repeatedly (e.g. every time the page appears): it does nothing once a load
+    /// Loads the saved walks. Safe to call repeatedly (e.g. every time the drawer opens): it does nothing once a load
     /// has succeeded or while one is running, and retries if the previous attempt failed.
     /// </summary>
     public async Task LoadAsync()
@@ -110,7 +109,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
             await TryShowAlertAsync(message);
     }
 
-    // LoadAsync runs from an async void page event, so a failing dialog must not escape and crash the app.
+    // LoadAsync is started without being awaited (when the drawer opens), so a failing dialog must not escape and crash the app.
     async Task TryShowAlertAsync(UserMessage message)
     {
         try
@@ -124,19 +123,19 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Shows a walk on the main page. Ignored while a navigation is already in progress, so a double tap cannot open the
-    /// walk twice. The user is told instead (and stays here) when a walk is being recorded or the saved walk cannot be
-    /// read.
+    /// Shows a walk on the main page and raises <see cref="WalkOpened"/>. Ignored while another walk is already being
+    /// opened, so a double tap cannot open the walk twice. The user is told instead (and the list stays open) when a walk
+    /// is being recorded or the saved walk cannot be read.
     /// </summary>
     [RelayCommand]
     async Task OpenWalkAsync(WalkHistoryRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
 
-        if (_isNavigating)
+        if (_isOpening)
             return;
 
-        _isNavigating = true;
+        _isOpening = true;
         try
         {
             if (!_presenter.CanShowWalk)
@@ -152,13 +151,12 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            // Leave first, so the main page is back on screen (and its map sized) when the walk is shown on it.
-            await _navigation.NavigateToAsync(AppRoutes.Back);
             _presenter.ShowWalk(walk);
+            WalkOpened?.Invoke(this, EventArgs.Empty);
         }
         finally
         {
-            _isNavigating = false;
+            _isOpening = false;
         }
     }
 

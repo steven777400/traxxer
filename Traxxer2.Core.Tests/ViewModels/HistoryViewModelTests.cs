@@ -2,7 +2,6 @@ using NSubstitute;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Formatting;
 using Traxxer2.Core.Messaging;
-using Traxxer2.Core.Navigation;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tests.Fakes;
 using Traxxer2.Core.Tests.TestData;
@@ -21,17 +20,17 @@ public class HistoryViewModelTests
     readonly IWalkRepository _repository = Substitute.For<IWalkRepository>();
     readonly FakeWalkSavedSource _saved = new();
     readonly IDialogService _dialogs = Substitute.For<IDialogService>();
-    readonly INavigationService _navigation = Substitute.For<INavigationService>();
     readonly IWalkDetailPresenter _presenter = Substitute.For<IWalkDetailPresenter>();
     readonly HistoryViewModel _vm;
+    int _walkOpenedCount;
 
     public HistoryViewModelTests()
     {
         ArrangeWalks();
-        _navigation.NavigateToAsync(Arg.Any<string>()).Returns(Task.CompletedTask);
         _presenter.CanShowWalk.Returns(true);
 
-        _vm = new HistoryViewModel(_repository, _saved, _dialogs, _navigation, _presenter);
+        _vm = new HistoryViewModel(_repository, _saved, _dialogs, _presenter);
+        _vm.WalkOpened += (_, _) => _walkOpenedCount++;
     }
 
     static WalkSummary WalkAt(DateTimeOffset startedAt, Guid? id = null) =>
@@ -81,23 +80,19 @@ public class HistoryViewModelTests
 
     [TestMethod]
     public void Constructor_NullRepository_Throws() =>
-        Assert.Throws<ArgumentNullException>(() => new HistoryViewModel(null!, _saved, _dialogs, _navigation, _presenter));
+        Assert.Throws<ArgumentNullException>(() => new HistoryViewModel(null!, _saved, _dialogs, _presenter));
 
     [TestMethod]
     public void Constructor_NullSavedSource_Throws() =>
-        Assert.Throws<ArgumentNullException>(() => new HistoryViewModel(_repository, null!, _dialogs, _navigation, _presenter));
+        Assert.Throws<ArgumentNullException>(() => new HistoryViewModel(_repository, null!, _dialogs, _presenter));
 
     [TestMethod]
     public void Constructor_NullDialogs_Throws() =>
-        Assert.Throws<ArgumentNullException>(() => new HistoryViewModel(_repository, _saved, null!, _navigation, _presenter));
-
-    [TestMethod]
-    public void Constructor_NullNavigation_Throws() =>
-        Assert.Throws<ArgumentNullException>(() => new HistoryViewModel(_repository, _saved, _dialogs, null!, _presenter));
+        Assert.Throws<ArgumentNullException>(() => new HistoryViewModel(_repository, _saved, null!, _presenter));
 
     [TestMethod]
     public void Constructor_NullPresenter_Throws() =>
-        Assert.Throws<ArgumentNullException>(() => new HistoryViewModel(_repository, _saved, _dialogs, _navigation, null!));
+        Assert.Throws<ArgumentNullException>(() => new HistoryViewModel(_repository, _saved, _dialogs, null!));
 
     // ---------------------------------------------------------------- Loading
 
@@ -470,19 +465,31 @@ public class HistoryViewModelTests
         _repository.GetAsync(walk.Id, Arg.Any<CancellationToken>()).Returns(walk);
 
     [TestMethod]
-    public async Task OpenWalkCommand_LoadsTheWalkGoesBackAndShowsItOnTheMainPage()
+    public async Task OpenWalkCommand_LoadsTheWalkAndShowsItOnTheMainPage()
     {
         var walk = WalkBuilder.Create();
         ArrangeSavedWalk(walk);
 
         await _vm.OpenWalkCommand.ExecuteAsync(RowFor(walk));
 
-        Received.InOrder(() =>
-        {
-            _navigation.NavigateToAsync(AppRoutes.Back);
-            _presenter.ShowWalk(walk);
-        });
+        _presenter.Received(1).ShowWalk(walk);
         VerifyNoAlert();
+    }
+
+    [TestMethod]
+    public async Task OpenWalkCommand_RaisesWalkOpenedAfterShowingTheWalk()
+    {
+        var walk = WalkBuilder.Create();
+        ArrangeSavedWalk(walk);
+        var shown = false;
+        var wasShownWhenRaised = false;
+        _presenter.When(p => p.ShowWalk(walk)).Do(_ => shown = true);
+        _vm.WalkOpened += (_, _) => wasShownWhenRaised = shown;
+
+        await _vm.OpenWalkCommand.ExecuteAsync(RowFor(walk));
+
+        Assert.AreEqual(1, _walkOpenedCount);
+        Assert.IsTrue(wasShownWhenRaised);
     }
 
     [TestMethod]
@@ -507,12 +514,12 @@ public class HistoryViewModelTests
 
         VerifyAlert(HistoryMessages.WalkInProgress);
         _ = _repository.DidNotReceiveWithAnyArgs().GetAsync(default, default);
-        _ = _navigation.DidNotReceiveWithAnyArgs().NavigateToAsync(default!);
         _presenter.DidNotReceiveWithAnyArgs().ShowWalk(default!);
+        Assert.AreEqual(0, _walkOpenedCount);
     }
 
     [TestMethod]
-    public async Task OpenWalkCommand_WalkIsGone_AlertsAndStaysOnHistory()
+    public async Task OpenWalkCommand_WalkIsGone_AlertsAndDoesNotOpenIt()
     {
         var walk = WalkBuilder.Create();
         _repository.GetAsync(walk.Id, Arg.Any<CancellationToken>()).Returns((WalkSummary?)null);
@@ -520,12 +527,12 @@ public class HistoryViewModelTests
         await _vm.OpenWalkCommand.ExecuteAsync(RowFor(walk));
 
         VerifyAlert(HistoryMessages.WalkUnavailable);
-        _ = _navigation.DidNotReceiveWithAnyArgs().NavigateToAsync(default!);
         _presenter.DidNotReceiveWithAnyArgs().ShowWalk(default!);
+        Assert.AreEqual(0, _walkOpenedCount);
     }
 
     [TestMethod]
-    public async Task OpenWalkCommand_LoadingFails_AlertsAndStaysOnHistory()
+    public async Task OpenWalkCommand_LoadingFails_AlertsAndDoesNotOpenIt()
     {
         var walk = WalkBuilder.Create();
         _repository.GetAsync(walk.Id, Arg.Any<CancellationToken>())
@@ -534,8 +541,8 @@ public class HistoryViewModelTests
         await _vm.OpenWalkCommand.ExecuteAsync(RowFor(walk));
 
         VerifyAlert(HistoryMessages.WalkUnavailable);
-        _ = _navigation.DidNotReceiveWithAnyArgs().NavigateToAsync(default!);
         _presenter.DidNotReceiveWithAnyArgs().ShowWalk(default!);
+        Assert.AreEqual(0, _walkOpenedCount);
     }
 
     [TestMethod]
@@ -560,25 +567,24 @@ public class HistoryViewModelTests
         await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => _vm.OpenWalkCommand.ExecuteAsync(null));
 
     [TestMethod]
-    public void OpenWalkCommand_WhileANavigationIsInFlight_IgnoresASecondTap()
+    public void OpenWalkCommand_WhileAWalkIsBeingLoaded_IgnoresASecondTap()
     {
-        var pending = new TaskCompletionSource();
-        _navigation.NavigateToAsync(Arg.Any<string>()).Returns(pending.Task);
+        var pending = new TaskCompletionSource<WalkSummary?>();
         var walk = WalkBuilder.Create();
-        ArrangeSavedWalk(walk);
+        _repository.GetAsync(walk.Id, Arg.Any<CancellationToken>()).Returns(pending.Task);
         var row = RowFor(walk);
 
         _vm.OpenWalkCommand.Execute(row);
         _vm.OpenWalkCommand.Execute(row);
 
-        _ = _navigation.Received(1).NavigateToAsync(Arg.Any<string>());
+        _ = _repository.Received(1).GetAsync(walk.Id, Arg.Any<CancellationToken>());
         _presenter.DidNotReceiveWithAnyArgs().ShowWalk(default!);
 
-        pending.SetResult();
+        pending.SetResult(walk);
     }
 
     [TestMethod]
-    public async Task OpenWalkCommand_AfterANavigationCompletes_AllowsTheNextTap()
+    public async Task OpenWalkCommand_AfterAWalkIsOpened_AllowsTheNextTap()
     {
         var walk = WalkBuilder.Create();
         ArrangeSavedWalk(walk);
@@ -587,26 +593,7 @@ public class HistoryViewModelTests
         await _vm.OpenWalkCommand.ExecuteAsync(row);
         await _vm.OpenWalkCommand.ExecuteAsync(row);
 
-        _ = _navigation.Received(2).NavigateToAsync(AppRoutes.Back);
         _presenter.Received(2).ShowWalk(walk);
-    }
-
-    [TestMethod]
-    public async Task OpenWalkCommand_NavigationFails_DoesNotShowTheWalkAndAllowsTheNextTap()
-    {
-        var walk = WalkBuilder.Create();
-        ArrangeSavedWalk(walk);
-        var row = RowFor(walk);
-        _navigation.NavigateToAsync(Arg.Any<string>()).Returns(
-            Task.FromException(new InvalidOperationException("no shell")),
-            Task.CompletedTask);
-
-        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _vm.OpenWalkCommand.ExecuteAsync(row));
-        _presenter.DidNotReceiveWithAnyArgs().ShowWalk(default!);
-
-        await _vm.OpenWalkCommand.ExecuteAsync(row);
-
-        _ = _navigation.Received(2).NavigateToAsync(Arg.Any<string>());
-        _presenter.Received(1).ShowWalk(walk);
+        Assert.AreEqual(2, _walkOpenedCount);
     }
 }

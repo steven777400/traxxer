@@ -291,6 +291,17 @@ public class ServiceCollectionExtensionsTests
     }
 
     [TestMethod]
+    public void AddTraxxerCore_MenuHostsTheSharedHistoryViewModel()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreSame(provider.GetRequiredService<HistoryViewModel>(), provider.GetRequiredService<MenuViewModel>().History);
+    }
+
+    [TestMethod]
     public void AddTraxxerCore_MenuListsTheDefaultCatalog()
     {
         var services = CreateServicesWithPlatformFakes();

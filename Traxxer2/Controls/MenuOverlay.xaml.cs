@@ -5,12 +5,13 @@ using Traxxer2.Core.ViewModels;
 namespace Traxxer2.Controls
 {
     /// <summary>
-    /// The hamburger button and its slide-in drawer, drawn over the page. Set <see cref="BindableObject.BindingContext"/>
+    /// The hamburger button and its slide-in drawer, drawn over the page. The drawer shows the action entries as icon
+    /// buttons above the saved-walk history list. Set <see cref="BindableObject.BindingContext"/>
     /// to a <see cref="MenuViewModel"/>; the view model decides when the drawer is open and this control animates it.
     /// </summary>
     public partial class MenuOverlay : Grid
     {
-        const double DrawerWidth = 280;
+        const double DrawerWidth = 320;
         const double ScrimOpacity = 0.4;
         const uint AnimationMilliseconds = 250;
 
@@ -73,10 +74,16 @@ namespace Traxxer2.Controls
                 await SetOpenAsync(_viewModel.IsOpen, animate: true);
         }
 
-        void OnItemTapped(object? sender, TappedEventArgs e)
+        void OnItemClicked(object? sender, EventArgs e)
         {
-            if (e.Parameter is AppMenuItem item)
+            if ((sender as BindableObject)?.BindingContext is AppMenuItem item)
                 _viewModel?.SelectCommand.Execute(item);
+        }
+
+        void OnWalkTapped(object? sender, TappedEventArgs e)
+        {
+            if (e.Parameter is WalkHistoryRow row)
+                _viewModel?.History.OpenWalkCommand.Execute(row);
         }
 
         async Task SetOpenAsync(bool isOpen, bool animate)

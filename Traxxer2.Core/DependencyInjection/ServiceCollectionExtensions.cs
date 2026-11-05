@@ -18,7 +18,7 @@ public static class ServiceCollectionExtensions
     /// <see cref="IWalkSavedSource"/>), <see cref="WalkNamingService"/> (also exposed as <see cref="IWalkNamedSource"/>;
     /// it names saved walks after nearby places through <see cref="IWalkNamer"/>), <see cref="MainViewModel"/> (also exposed as <see cref="IWalkDetailPresenter"/>;
     /// it listens to <see cref="IWalkSavedSource"/> to show each walk once it is saved),
-    /// <see cref="HistoryViewModel"/> and
+    /// <see cref="HistoryViewModel"/> (the saved-walk list, shown inside the menu drawer) and
     /// <see cref="MenuViewModel"/> (listing <see cref="AppMenuCatalog.Default"/> unless the host registers its own
     /// <c>IReadOnlyList&lt;AppMenuItem&gt;</c> first).
     /// The host must still register the platform services (<c>ILocationService</c>, <c>IPermissionService</c>,

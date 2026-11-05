@@ -7,11 +7,11 @@ namespace Traxxer2.Core.Tests.Menu;
 public class AppMenuCatalogTests
 {
     [TestMethod]
-    public void Default_ListsHistorySettingsAndAboutInOrder()
+    public void Default_ListsSettingsAndAboutInOrder()
     {
         var titles = AppMenuCatalog.Default.Select(item => item.Title).ToArray();
 
-        CollectionAssert.AreEqual(new[] { "History", "Settings", "About" }, titles);
+        CollectionAssert.AreEqual(new[] { "Settings", "About" }, titles);
     }
 
     [TestMethod]
@@ -35,17 +35,15 @@ public class AppMenuCatalogTests
     }
 
     [TestMethod]
-    public void Default_HistoryOpensTheHistoryPage()
+    public void Default_HasNoHistoryEntry_BecauseTheHistoryListIsShownInTheDrawer()
     {
-        var history = AppMenuCatalog.Default.Single(item => item.Id == "history");
-
-        Assert.AreEqual(AppRoutes.History, history.Route);
+        Assert.IsFalse(AppMenuCatalog.Default.Any(item => item.Id == "history"));
     }
 
     [TestMethod]
     public void Default_EntriesWithoutAPageOpenTheComingSoonPageWithTheirTitle()
     {
-        var placeholders = AppMenuCatalog.Default.Where(item => item.Id != "history").ToArray();
+        var placeholders = AppMenuCatalog.Default.ToArray();
 
         Assert.IsNotEmpty(placeholders);
         foreach (var item in placeholders)

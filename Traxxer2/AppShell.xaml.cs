@@ -9,7 +9,6 @@ namespace Traxxer2
             InitializeComponent();
 
             Routing.RegisterRoute(AppRoutes.ComingSoon, typeof(ComingSoonPage));
-            Routing.RegisterRoute(AppRoutes.History, typeof(HistoryPage));
         }
     }
 }
