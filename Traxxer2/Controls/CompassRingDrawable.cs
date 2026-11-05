@@ -8,7 +8,11 @@ namespace Traxxer2.Controls
     public sealed class CompassRingDrawable : IDrawable
     {
         const float RingWidth = 36;
-        const float Margin = 8;
+        const float Margin = 20;
+        const float CardinalPointLength = 16;
+        const float CardinalPointHalfWidth = 9;
+        const float IntercardinalPointLength = 9;
+        const float IntercardinalPointHalfWidth = 6;
 
         static readonly string[] PointLabels = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
@@ -47,6 +51,26 @@ namespace Traxxer2.Controls
             canvas.StrokeSize = 2;
             canvas.DrawCircle(cx, cy, inner);
             canvas.DrawCircle(cx, cy, outer);
+
+            // Compass rose points sticking out of the ring: large at the cardinals, small in between.
+            for (var i = 0; i < PointLabels.Length; i++)
+            {
+                var isCardinal = i % 2 == 0;
+                var length = isCardinal ? CardinalPointLength : IntercardinalPointLength;
+                var halfWidth = isCardinal ? CardinalPointHalfWidth : IntercardinalPointHalfWidth;
+                var halfAngle = halfWidth / outer * 180 / Math.PI;
+                var (tx, ty) = Polar(cx, cy, outer + length, i * 45);
+                var (lx, ly) = Polar(cx, cy, outer - 1, i * 45 - halfAngle);
+                var (rx, ry) = Polar(cx, cy, outer - 1, i * 45 + halfAngle);
+
+                var point = new PathF();
+                point.MoveTo(tx, ty);
+                point.LineTo(lx, ly);
+                point.LineTo(rx, ry);
+                point.Close();
+                canvas.FillColor = i == 0 ? accent : ink;
+                canvas.FillPath(point);
+            }
 
             // Ticks every 5 degrees, longer every 45.
             for (var degrees = 0; degrees < 360; degrees += 5)
