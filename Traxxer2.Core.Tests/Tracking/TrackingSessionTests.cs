@@ -135,6 +135,55 @@ public class TrackingSessionTests
     }
 
     [TestMethod]
+    [DataRow(0.0)]
+    [DataRow(-5.0)]
+    public void Process_WithTimestampFilter_FixNotNewerThanLastPoint_IsDiscardedCompletely(double secondsLater)
+    {
+        var session = CreateSessionWithTimestampFilter();
+        var start = LocationBuilder.At(accuracy: 5);
+        session.Start(start);
+        var second = start.MetersNorthOf(10, accuracy: 5, secondsLater: 5, speed: 1.4);
+        session.Process(second);
+        var speedBefore = session.CurrentSpeedMetersPerSecond;
+
+        var replayed = second.MetersNorthOf(20, accuracy: 5, secondsLater: secondsLater, speed: 9);
+        var decision = session.Process(replayed);
+
+        Assert.AreEqual(LocationDecision.Reject, decision);
+        Assert.HasCount(2, session.Points);
+        Assert.AreSame(second, session.Points[1]);
+        Assert.AreEqual(10, session.TotalMeters, DistanceTolerance);
+        Assert.AreEqual(speedBefore, session.CurrentSpeedMetersPerSecond);
+    }
+
+    [TestMethod]
+    public void Process_WithTimestampFilter_ReplayedBatchIsDiscardedAndNextNewFixIsAccepted()
+    {
+        var session = CreateSessionWithTimestampFilter();
+        var start = LocationBuilder.At(accuracy: 5);
+        session.Start(start);
+        var latest = start.MetersNorthOf(20, accuracy: 5, secondsLater: 20);
+        session.Process(latest);
+
+        var decisions = new[] { 5, 10, 15, 20 }
+            .Select(seconds => session.Process(start.MetersNorthOf(seconds, accuracy: 5, secondsLater: seconds)))
+            .ToArray();
+        var next = session.Process(latest.MetersNorthOf(10, accuracy: 5, secondsLater: 1));
+
+        CollectionAssert.AreEqual(Enumerable.Repeat(LocationDecision.Reject, 4).ToArray(), decisions);
+        Assert.AreEqual(LocationDecision.AddToTrack, next);
+        Assert.HasCount(3, session.Points);
+        Assert.AreEqual(30, session.TotalMeters, DistanceTolerance);
+    }
+
+    TrackingSession CreateSessionWithTimestampFilter()
+    {
+        var pipeline = new LocationFilterPipeline(
+            [new TimestampOrderFilter(), new AccuracyFilter(_options), new MinMovementFilter(_options)]);
+        return new TrackingSession(pipeline, _time);
+    }
+
+    [TestMethod]
     public void CurrentSpeed_BeforeStart_IsNull()
     {
         Assert.IsNull(_session.CurrentSpeedMetersPerSecond);

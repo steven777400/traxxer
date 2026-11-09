@@ -117,9 +117,10 @@ public class ServiceCollectionExtensionsTests
         using var provider = BuildProvider(services);
 
         var filters = provider.GetServices<ILocationFilter>().ToArray();
-        Assert.HasCount(2, filters);
-        Assert.IsInstanceOfType<AccuracyFilter>(filters[0]);
-        Assert.IsInstanceOfType<MinMovementFilter>(filters[1]);
+        Assert.HasCount(3, filters);
+        Assert.IsInstanceOfType<TimestampOrderFilter>(filters[0]);
+        Assert.IsInstanceOfType<AccuracyFilter>(filters[1]);
+        Assert.IsInstanceOfType<MinMovementFilter>(filters[2]);
     }
 
     [TestMethod]
@@ -179,7 +180,7 @@ public class ServiceCollectionExtensionsTests
 
         using var provider = BuildProvider(services);
 
-        Assert.HasCount(2, provider.GetServices<ILocationFilter>());
+        Assert.HasCount(3, provider.GetServices<ILocationFilter>());
     }
 
     [TestMethod]
@@ -192,9 +193,10 @@ public class ServiceCollectionExtensionsTests
         using var provider = BuildProvider(services);
 
         var filters = provider.GetServices<ILocationFilter>().ToArray();
-        Assert.HasCount(3, filters);
-        Assert.IsInstanceOfType<AccuracyFilter>(filters[0]);
-        Assert.IsInstanceOfType<MinMovementFilter>(filters[1]);
+        Assert.HasCount(4, filters);
+        Assert.IsInstanceOfType<TimestampOrderFilter>(filters[0]);
+        Assert.IsInstanceOfType<AccuracyFilter>(filters[1]);
+        Assert.IsInstanceOfType<MinMovementFilter>(filters[2]);
     }
 
     [TestMethod]

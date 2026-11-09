@@ -40,6 +40,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(options ?? new TrackingOptions());
         services.TryAddSingleton(TimeProvider.System);
 
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ILocationFilter, TimestampOrderFilter>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ILocationFilter, AccuracyFilter>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ILocationFilter, MinMovementFilter>());
         services.TryAddSingleton<LocationFilterPipeline>();
