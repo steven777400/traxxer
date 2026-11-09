@@ -124,4 +124,87 @@ public class GpxWriterTests
 
         CollectionAssert.AreEqual(new[] { "metadata", "wpt", "trk" }, names);
     }
+
+    // 300 m straight north then straight back, a point every 5 m and every 4 s; the far end is point 60, at 230 m
+    // altitude when it is known, while every other point is at 200 m.
+    static Location[] OutAndBack(double? farEndAltitude = 230)
+    {
+        const double MetersPerDegree = 111_194.93;
+        var points = new Location[121];
+        for (var i = 0; i < points.Length; i++)
+        {
+            var north = (i <= 60 ? i : 120 - i) * 5;
+            var altitude = i == 60 ? farEndAltitude : 200;
+            points[i] = Point(45 + north / MetersPerDegree, -93, altitude, Start.AddSeconds(i * 4));
+        }
+
+        return points;
+    }
+
+    [TestMethod]
+    public void Write_WritesEachUTurnAsAWaypointWithItsPlaceAndTime()
+    {
+        var points = OutAndBack();
+
+        var waypoints = XDocument.Parse(GpxWriter.Write(Walk(null, points))).Root!.Elements(Gpx + "wpt").ToList();
+
+        Assert.HasCount(1, waypoints);
+        var uTurn = waypoints[0];
+        Assert.AreEqual(points[60].Latitude.ToString("0.0#######", System.Globalization.CultureInfo.InvariantCulture), uTurn.Attribute("lat")!.Value);
+        Assert.AreEqual("-93.0", uTurn.Attribute("lon")!.Value);
+        Assert.AreEqual("230.0", uTurn.Element(Gpx + "ele")!.Value);
+        Assert.AreEqual("2025-01-15T13:34:00Z", uTurn.Element(Gpx + "time")!.Value);
+        Assert.AreEqual("U-turn", uTurn.Element(Gpx + "name")!.Value);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(uTurn.Element(Gpx + "desc")!.Value));
+    }
+
+    [TestMethod]
+    public void Write_OmitsTheUTurnElevationWhenUnknown()
+    {
+        var walk = Walk(null, OutAndBack(farEndAltitude: null));
+
+        var uTurn = XDocument.Parse(GpxWriter.Write(walk)).Root!.Elements(Gpx + "wpt").Single();
+
+        Assert.IsNull(uTurn.Element(Gpx + "ele"));
+    }
+
+    [TestMethod]
+    public void Write_WithoutUTurns_WritesNoUTurnWaypoints()
+    {
+        var straight = Enumerable.Range(0, 121)
+            .Select(i => Point(45 + i * 5 / 111_194.93, -93, 200, Start.AddSeconds(i * 4)))
+            .ToArray();
+
+        var doc = XDocument.Parse(GpxWriter.Write(Walk(null, straight)));
+
+        Assert.IsFalse(doc.Descendants(Gpx + "wpt").Any());
+    }
+
+    [TestMethod]
+    public void Write_PutsUTurnWaypointsAfterTheStopsAndBeforeTheTrack()
+    {
+        var walk = Walk("Out and back", OutAndBack()) with
+        {
+            Stops = [StopAt(45, -93, null, Start.AddMinutes(1), TimeSpan.FromMinutes(1))],
+        };
+
+        var root = XDocument.Parse(GpxWriter.Write(walk)).Root!;
+
+        CollectionAssert.AreEqual(new[] { "metadata", "wpt", "wpt", "trk" }, root.Elements().Select(e => e.Name.LocalName).ToArray());
+        CollectionAssert.AreEqual(new[] { "Stop", "U-turn" }, root.Elements(Gpx + "wpt").Select(w => w.Element(Gpx + "name")!.Value).ToArray());
+    }
+
+    [TestMethod]
+    public void Write_UTurnAtAStop_IsWrittenOnlyAsTheStop()
+    {
+        var points = OutAndBack();
+        var walk = Walk(null, points) with
+        {
+            Stops = [StopAt(points[60].Latitude, -93, 230, Start.AddMinutes(4), TimeSpan.FromSeconds(90))],
+        };
+
+        var names = XDocument.Parse(GpxWriter.Write(walk)).Root!.Elements(Gpx + "wpt").Select(w => w.Element(Gpx + "name")!.Value).ToArray();
+
+        CollectionAssert.AreEqual(new[] { "Stop" }, names);
+    }
 }

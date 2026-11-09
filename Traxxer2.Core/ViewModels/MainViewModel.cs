@@ -36,6 +36,12 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     WalkSummary? _shownWalk;
     readonly TrackBearingEstimator _bearing = new();
 
+    // The U-turns of the walk under way depend only on its track and stops, which change only when the session's
+    // version does, so they are not worked out again for every redraw.
+    IReadOnlyList<Location> _liveUTurns = [];
+    TrackingSession? _liveUTurnsSession;
+    int _liveUTurnsVersion;
+
     Location? _currentLocation;
     bool _isInitializing;
     bool _notificationWarningShown;
@@ -239,6 +245,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         WalkDetail = WalkDetailSummary.From(walk);
         _map.SetTrack(walk.Points, showFinish: true);
         _map.SetStops(walk.Stops);
+        _map.SetUTurns(UTurnDetector.Find(walk.Points, walk.Stops));
         _map.ZoomToFit(walk.Points);
     }
 
@@ -542,6 +549,20 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             _map.SetTrack(points, showFinish: false);
 
         _map.SetStops(_tracking.Session.Stops);
+        _map.SetUTurns(LiveUTurns());
+    }
+
+    IReadOnlyList<Location> LiveUTurns()
+    {
+        var session = _tracking.Session;
+        if (!ReferenceEquals(session, _liveUTurnsSession) || session.Version != _liveUTurnsVersion)
+        {
+            _liveUTurns = UTurnDetector.Find(session.Points, session.Stops);
+            _liveUTurnsSession = session;
+            _liveUTurnsVersion = session.Version;
+        }
+
+        return _liveUTurns;
     }
 
     void RefreshElevation()

@@ -47,7 +47,7 @@ public sealed class WalkImageRenderer(HttpClient http) : IWalkImageRenderer
             var canvas = surface.Canvas;
             canvas.Clear(SKColors.White);
 
-            DrawMap(canvas, view, tiles, walk.Points, walk.Stops);
+            DrawMap(canvas, view, tiles, walk.Points, walk.Stops, UTurnDetector.Find(walk.Points, walk.Stops));
             DrawBand(canvas, walk, detail, MapHeight);
 
             using var image = surface.Snapshot();
@@ -86,7 +86,13 @@ public sealed class WalkImageRenderer(HttpClient http) : IWalkImageRenderer
         return tiles;
     }
 
-    static void DrawMap(SKCanvas canvas, MapView view, List<Tile> tiles, IReadOnlyList<Location> points, IReadOnlyList<WalkStop> stops)
+    static void DrawMap(
+        SKCanvas canvas,
+        MapView view,
+        List<Tile> tiles,
+        IReadOnlyList<Location> points,
+        IReadOnlyList<WalkStop> stops,
+        IReadOnlyList<Location> uTurns)
     {
         canvas.Save();
         canvas.ClipRect(new SKRect(0, 0, ImageWidth, MapHeight));
@@ -123,27 +129,31 @@ public sealed class WalkImageRenderer(HttpClient http) : IWalkImageRenderer
             canvas.DrawPath(path, routePaint);
         }
 
-        DrawStops(canvas, view, stops);
+        DrawCenteredIcons(canvas, view, FlagIcons.StopResource, stops.Select(stop => stop.Location).ToList());
+        DrawCenteredIcons(canvas, view, FlagIcons.UTurnResource, uTurns);
         DrawFlags(canvas, view, points);
         DrawAttribution(canvas);
         canvas.Restore();
     }
 
-    /// <summary>Draws the pause icon centered on each place where the user stood still, under the flags.</summary>
-    static void DrawStops(SKCanvas canvas, MapView view, IReadOnlyList<WalkStop> stops)
+    /// <summary>
+    /// Draws an icon centered on each location: the pause icon where the user stood still, or the U-turn icon where
+    /// the track turned back on itself. Both go under the flags.
+    /// </summary>
+    static void DrawCenteredIcons(SKCanvas canvas, MapView view, string resource, IReadOnlyList<Location> locations)
     {
-        if (stops.Count == 0)
+        if (locations.Count == 0)
             return;
 
-        using var stream = FlagIcons.Open(FlagIcons.StopResource);
+        using var stream = FlagIcons.Open(resource);
         using var svg = new SKSvg();
         if (svg.Load(stream) is not { } picture)
             return;
 
         var scale = FlagSize / (float)FlagIcons.Size;
-        foreach (var stop in stops)
+        foreach (var location in locations)
         {
-            var center = view.ToPixel(stop.Location);
+            var center = view.ToPixel(location);
             canvas.Save();
             canvas.Translate(center.X - FlagSize / 2, center.Y - FlagSize / 2);
             canvas.Scale(scale);

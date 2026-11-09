@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml;
+using Microsoft.Maui.Devices.Sensors;
 using Traxxer2.Core.Tracking;
 
 namespace Traxxer2.Core.Export;
@@ -40,6 +41,9 @@ public static class GpxWriter
 
             foreach (var stop in walk.Stops)
                 WriteStop(writer, stop);
+
+            foreach (var uTurn in UTurnDetector.Find(walk.Points, walk.Stops))
+                WriteUTurn(writer, uTurn);
 
             writer.WriteStartElement("trk", GpxNamespace);
             if (name is not null)
@@ -84,6 +88,24 @@ public static class GpxWriter
         writer.WriteElementString("name", GpxNamespace, "Stop");
         writer.WriteElementString("desc", GpxNamespace,
             $"Stopped for {Math.Round(stop.Duration.TotalSeconds).ToString("0", CultureInfo.InvariantCulture)} s");
+        writer.WriteEndElement();
+    }
+
+    // Like a stop, a U-turn is a waypoint: the far end of an out-and-back, where the track turned back on its own path.
+    static void WriteUTurn(XmlWriter writer, Location uTurn)
+    {
+        writer.WriteStartElement("wpt", GpxNamespace);
+        writer.WriteAttributeString("lat", uTurn.Latitude.ToString("0.0#######", CultureInfo.InvariantCulture));
+        writer.WriteAttributeString("lon", uTurn.Longitude.ToString("0.0#######", CultureInfo.InvariantCulture));
+
+        if (uTurn.Altitude is { } altitude && double.IsFinite(altitude))
+            writer.WriteElementString("ele", GpxNamespace, altitude.ToString("0.0#", CultureInfo.InvariantCulture));
+
+        if (uTurn.Timestamp != default)
+            writer.WriteElementString("time", GpxNamespace, FormatTime(uTurn.Timestamp));
+
+        writer.WriteElementString("name", GpxNamespace, "U-turn");
+        writer.WriteElementString("desc", GpxNamespace, "Turned back on the same path");
         writer.WriteEndElement();
     }
 

@@ -1,9 +1,9 @@
 namespace Traxxer2.Services;
 
 /// <summary>
-/// The start and finish flag icons and the stop marker, embedded SVGs from Resources/Flags. All are
+/// The start and finish flag icons and the stop and U-turn markers, embedded SVGs from Resources/Flags. All are
 /// <see cref="Size"/> square. The flags have the foot of the pole at (<see cref="PoleX"/>, bottom), which is the point
-/// placed on the walk; the stop marker is a pause symbol centered on its point.
+/// placed on the walk; the stop and U-turn markers are round symbols centered on their point.
 /// </summary>
 public static class FlagIcons
 {
@@ -15,6 +15,9 @@ public static class FlagIcons
 
     /// <summary>The pause icon that marks a place where the user stood still.</summary>
     public const string StopResource = "Traxxer2.Flags.stop_marker.svg";
+
+    /// <summary>The U-turn arrow that marks the far end of an out-and-back, where the user turned back on the same path.</summary>
+    public const string UTurnResource = "Traxxer2.Flags.uturn_marker.svg";
 
     /// <summary>Width and height of the icons, in their own units (device-independent pixels on the map).</summary>
     public const double Size = 32;

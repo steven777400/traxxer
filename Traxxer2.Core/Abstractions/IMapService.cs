@@ -56,7 +56,13 @@ public interface IMapService
     /// </summary>
     void SetStops(IReadOnlyList<WalkStop> stops);
 
-    /// <summary>Removes the route, its flags and the stop markers.</summary>
+    /// <summary>
+    /// Marks each place where the track turned back on itself (the far end of an out-and-back) with a U-turn icon at
+    /// its location, replacing any U-turns shown before.
+    /// </summary>
+    void SetUTurns(IReadOnlyList<Location> uTurns);
+
+    /// <summary>Removes the route, its flags and the stop and U-turn markers.</summary>
     void ClearTrack();
 
     /// <summary>

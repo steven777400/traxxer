@@ -44,6 +44,9 @@ public sealed class MapsuiMapService : IMapService
     readonly MemoryLayer _stopLayer = new("Stops") { Style = null };
     readonly ImageStyle _stopStyle = new() { Image = $"embedded://{FlagIcons.StopResource}" };
 
+    readonly MemoryLayer _uTurnLayer = new("U-turns") { Style = null };
+    readonly ImageStyle _uTurnStyle = new() { Image = $"embedded://{FlagIcons.UTurnResource}" };
+
     readonly MemoryLayer _flagLayer = new("Flags") { Style = null };
     readonly ImageStyle _startFlagStyle = FlagStyle(FlagIcons.StartResource);
     readonly ImageStyle _finishFlagStyle = FlagStyle(FlagIcons.FinishResource);
@@ -104,6 +107,7 @@ public sealed class MapsuiMapService : IMapService
         UpdateBaseLayer();
         map.Layers.Add(_trackLayer);
         map.Layers.Add(_stopLayer);
+        map.Layers.Add(_uTurnLayer);
         map.Layers.Add(_flagLayer);
 
         // The map stays north-up: a two-finger twist must not rotate it.
@@ -286,6 +290,18 @@ public sealed class MapsuiMapService : IMapService
         _stopLayer.DataHasChanged();
     }
 
+    public void SetUTurns(IReadOnlyList<Location> uTurns)
+    {
+        ArgumentNullException.ThrowIfNull(uTurns);
+
+        var features = new List<IFeature>(uTurns.Count);
+        foreach (var uTurn in uTurns)
+            features.Add(new PointFeature(ToMapPoint(uTurn)) { Styles = [_uTurnStyle] });
+
+        _uTurnLayer.Features = features;
+        _uTurnLayer.DataHasChanged();
+    }
+
     public void ClearTrack()
     {
         _trackLayer.Features = [];
@@ -293,6 +309,9 @@ public sealed class MapsuiMapService : IMapService
 
         _stopLayer.Features = [];
         _stopLayer.DataHasChanged();
+
+        _uTurnLayer.Features = [];
+        _uTurnLayer.DataHasChanged();
 
         _startFlagPoint = null;
         _finishFlagPoint = null;

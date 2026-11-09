@@ -717,6 +717,82 @@ public class MainViewModelTests
         _map.Received(1).SetStops(Arg.Is<IReadOnlyList<WalkStop>>(stops => stops.Count == 0));
     }
 
+    [TestMethod]
+    public void TrackUpdated_DrawsTheUTurnsOfTheWalkUnderWay()
+    {
+        WalkOutAndBack();
+
+        _tracking.RaiseTrackUpdated();
+
+        _map.Received(1).SetUTurns(Arg.Is<IReadOnlyList<Location>>(uTurns => IsTheFarEnd(uTurns)));
+    }
+
+    [TestMethod]
+    public void TrackUpdated_WithoutUTurns_ClearsTheUTurnMarkers()
+    {
+        _session.Start(_home);
+        _session.Process(_home.MetersNorthOf(DistanceFormatter.MetersPerMile, accuracy: 5));
+
+        _tracking.RaiseTrackUpdated();
+
+        _map.Received(1).SetUTurns(Arg.Is<IReadOnlyList<Location>>(uTurns => uTurns.Count == 0));
+    }
+
+    [TestMethod]
+    public void TrackUpdated_WhenTheWalkHasNotChanged_ReusesTheUTurns()
+    {
+        WalkOutAndBack();
+        var shown = new List<IReadOnlyList<Location>>();
+        _map.When(map => map.SetUTurns(Arg.Any<IReadOnlyList<Location>>())).Do(call => shown.Add(call.Arg<IReadOnlyList<Location>>()));
+
+        _tracking.RaiseTrackUpdated();
+        _tracking.RaiseTrackUpdated();
+
+        Assert.HasCount(2, shown);
+        Assert.AreSame(shown[0], shown[1]);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_WhenTheWalkHasChanged_WorksTheUTurnsOutAgain()
+    {
+        WalkOutAndBack();
+        var shown = new List<IReadOnlyList<Location>>();
+        _map.When(map => map.SetUTurns(Arg.Any<IReadOnlyList<Location>>())).Do(call => shown.Add(call.Arg<IReadOnlyList<Location>>()));
+
+        _tracking.RaiseTrackUpdated();
+        _session.Process(_home.MetersNorthOf(-4, accuracy: 5, secondsLater: 1000));
+        _tracking.RaiseTrackUpdated();
+
+        Assert.HasCount(2, shown);
+        Assert.AreNotSame(shown[0], shown[1]);
+    }
+
+    // A walk straight north and straight back again, so the far end is a U-turn. Steps of 4 m are short enough that
+    // the track filters do not take the turning point for a GPS glitch.
+    Location[] OutAndBackPoints()
+    {
+        const int stepsOut = 75;
+        var points = new Location[2 * stepsOut + 1];
+        for (var step = 0; step < points.Length; step++)
+        {
+            var north = (step <= stepsOut ? step : 2 * stepsOut - step) * 4;
+            points[step] = _home.MetersNorthOf(north, accuracy: 5, secondsLater: step * 4);
+        }
+
+        return points;
+    }
+
+    void WalkOutAndBack()
+    {
+        var points = OutAndBackPoints();
+        _session.Start(points[0]);
+        foreach (var point in points.Skip(1))
+            _session.Process(point);
+    }
+
+    bool IsTheFarEnd(IReadOnlyList<Location> uTurns) =>
+        uTurns.Count == 1 && uTurns[0].DistanceMetersTo(_home.MetersNorthOf(300)) < 10;
+
     // A person standing still: GPS jitter of up to 4 m either side of home, one fix a second.
     void StandStill(int seconds)
     {
@@ -1130,6 +1206,43 @@ public class MainViewModelTests
         _vm.ShowWalk(walk);
 
         _map.Received(1).SetStops(Arg.Is<IReadOnlyList<WalkStop>>(stops => stops.Count == 0));
+    }
+
+    [TestMethod]
+    public void ShowWalk_ShowsItsUTurnsAfterTheStops()
+    {
+        var walk = WalkBuilder.Create(points: OutAndBackPoints());
+
+        _vm.ShowWalk(walk);
+
+        Received.InOrder(() =>
+        {
+            _map.SetStops(walk.Stops);
+            _map.SetUTurns(Arg.Is<IReadOnlyList<Location>>(uTurns => IsTheFarEnd(uTurns)));
+            _map.ZoomToFit(walk.Points);
+        });
+    }
+
+    [TestMethod]
+    public void ShowWalk_WalkWithoutUTurns_ClearsTheUTurnsOfThePreviousWalk()
+    {
+        var walk = SavedWalk();
+
+        _vm.ShowWalk(walk);
+
+        _map.Received(1).SetUTurns(Arg.Is<IReadOnlyList<Location>>(uTurns => uTurns.Count == 0));
+    }
+
+    [TestMethod]
+    public void ShowWalk_UTurnAtAStop_LeavesItToTheStopMarker()
+    {
+        var farEnd = OutAndBackPoints()[75];
+        var stop = new WalkStop(farEnd, farEnd.Timestamp, TimeSpan.FromSeconds(90));
+        var walk = WalkBuilder.Create(points: OutAndBackPoints(), stops: [stop]);
+
+        _vm.ShowWalk(walk);
+
+        _map.Received(1).SetUTurns(Arg.Is<IReadOnlyList<Location>>(uTurns => uTurns.Count == 0));
     }
 
     [TestMethod]

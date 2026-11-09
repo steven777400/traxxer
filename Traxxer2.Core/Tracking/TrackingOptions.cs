@@ -55,4 +55,16 @@ public sealed record TrackingOptions
 
     /// <summary>How long the user must stay within <see cref="StopRadiusMeters"/> before a stop is marked.</summary>
     public TimeSpan StopMinDuration { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How far (in meters, along the track) the user must walk out before a U-turn, and back after it, for the turning
+    /// point to be marked. Shorter turnarounds and GPS wobble are ignored.
+    /// </summary>
+    public double UTurnMinLegMeters { get; init; } = 100;
+
+    /// <summary>
+    /// How close (in meters) the way back must stay to the way out for the two to count as the same path, so a loop
+    /// or a return along a parallel street is not a U-turn.
+    /// </summary>
+    public double UTurnRetraceToleranceMeters { get; init; } = 15;
 }
