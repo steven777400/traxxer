@@ -1,4 +1,5 @@
 using Microsoft.Maui.Devices.Sensors;
+using Traxxer2.Core.Tracking;
 
 namespace Traxxer2.Core.Abstractions;
 
@@ -50,6 +51,12 @@ public interface IMapService
     /// </summary>
     void SetTrack(IReadOnlyList<Location> points, bool showFinish);
 
+    /// <summary>
+    /// Marks each place where the user stood still with a stop icon at its location, replacing any stops shown before.
+    /// </summary>
+    void SetStops(IReadOnlyList<WalkStop> stops);
+
+    /// <summary>Removes the route, its flags and the stop markers.</summary>
     void ClearTrack();
 
     /// <summary>

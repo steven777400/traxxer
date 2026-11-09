@@ -47,7 +47,7 @@ public sealed class WalkImageRenderer(HttpClient http) : IWalkImageRenderer
             var canvas = surface.Canvas;
             canvas.Clear(SKColors.White);
 
-            DrawMap(canvas, view, tiles, walk.Points);
+            DrawMap(canvas, view, tiles, walk.Points, walk.Stops);
             DrawBand(canvas, walk, detail, MapHeight);
 
             using var image = surface.Snapshot();
@@ -86,7 +86,7 @@ public sealed class WalkImageRenderer(HttpClient http) : IWalkImageRenderer
         return tiles;
     }
 
-    static void DrawMap(SKCanvas canvas, MapView view, List<Tile> tiles, IReadOnlyList<Location> points)
+    static void DrawMap(SKCanvas canvas, MapView view, List<Tile> tiles, IReadOnlyList<Location> points, IReadOnlyList<WalkStop> stops)
     {
         canvas.Save();
         canvas.ClipRect(new SKRect(0, 0, ImageWidth, MapHeight));
@@ -123,9 +123,33 @@ public sealed class WalkImageRenderer(HttpClient http) : IWalkImageRenderer
             canvas.DrawPath(path, routePaint);
         }
 
+        DrawStops(canvas, view, stops);
         DrawFlags(canvas, view, points);
         DrawAttribution(canvas);
         canvas.Restore();
+    }
+
+    /// <summary>Draws the pause icon centered on each place where the user stood still, under the flags.</summary>
+    static void DrawStops(SKCanvas canvas, MapView view, IReadOnlyList<WalkStop> stops)
+    {
+        if (stops.Count == 0)
+            return;
+
+        using var stream = FlagIcons.Open(FlagIcons.StopResource);
+        using var svg = new SKSvg();
+        if (svg.Load(stream) is not { } picture)
+            return;
+
+        var scale = FlagSize / (float)FlagIcons.Size;
+        foreach (var stop in stops)
+        {
+            var center = view.ToPixel(stop.Location);
+            canvas.Save();
+            canvas.Translate(center.X - FlagSize / 2, center.Y - FlagSize / 2);
+            canvas.Scale(scale);
+            canvas.DrawPicture(picture);
+            canvas.Restore();
+        }
     }
 
     /// <summary>

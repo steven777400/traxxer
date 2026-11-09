@@ -20,4 +20,7 @@ public sealed record WalkSummary(
 
     /// <summary>True while <see cref="Name"/> is only a placeholder waiting for a name based on nearby places.</summary>
     public bool NamePending { get; init; }
+
+    /// <summary>The places where the user stood still or loitered; empty for walks saved before stops existed.</summary>
+    public IReadOnlyList<WalkStop> Stops { get; init; } = [];
 }

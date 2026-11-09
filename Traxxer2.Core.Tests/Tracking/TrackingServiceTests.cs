@@ -300,6 +300,29 @@ public class TrackingServiceTests
     }
 
     [TestMethod]
+    public async Task LocationChanged_FixConfirmingAStop_RaisesTrackUpdatedOnceAndThenNoMore()
+    {
+        var start = await StartTrackingAsync();
+        for (var second = 1; second <= 59; second++)
+            _location.RaiseLocation(start.MetersNorthOf(StillWobble(second), accuracy: 5, secondsLater: second));
+        _trackUpdates = 0;
+
+        _location.RaiseLocation(start.MetersNorthOf(StillWobble(60), accuracy: 5, secondsLater: 60));
+
+        Assert.AreEqual(1, _trackUpdates);
+        Assert.HasCount(1, _service.Session.Stops);
+        Assert.HasCount(1, _service.Session.Points);
+
+        _location.RaiseLocation(start.MetersNorthOf(StillWobble(61), accuracy: 5, secondsLater: 61));
+        _location.RaiseLocation(start.MetersNorthOf(StillWobble(62), accuracy: 5, secondsLater: 62));
+
+        Assert.AreEqual(1, _trackUpdates);
+    }
+
+    // A person standing still: GPS jitter of up to 4 m either side of where they are.
+    static double StillWobble(int second) => (second % 4) switch { 1 => 4, 3 => -4, _ => 0 };
+
+    [TestMethod]
     public async Task LocationChanged_PoorAccuracy_IsIgnored()
     {
         var start = await StartTrackingAsync();

@@ -142,13 +142,15 @@ public sealed class TrackingService : ITrackingService
 
     void OnLocationChanged(object? sender, Location location)
     {
+        var versionBefore = Session.Version;
         var decision = Session.Process(location);
         if (decision == LocationDecision.Reject)
             return;
 
         PositionUpdated?.Invoke(this, location);
 
-        if (decision == LocationDecision.AddToTrack)
+        // A stop beginning takes points back off the track without adding any, so the decision alone is not enough.
+        if (decision == LocationDecision.AddToTrack || Session.Version != versionBefore)
             TrackUpdated?.Invoke(this, EventArgs.Empty);
     }
 

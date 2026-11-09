@@ -38,6 +38,9 @@ public static class GpxWriter
             writer.WriteElementString("time", GpxNamespace, FormatTime(walk.StartedAt));
             writer.WriteEndElement();
 
+            foreach (var stop in walk.Stops)
+                WriteStop(writer, stop);
+
             writer.WriteStartElement("trk", GpxNamespace);
             if (name is not null)
                 writer.WriteElementString("name", GpxNamespace, name);
@@ -65,6 +68,23 @@ public static class GpxWriter
         }
 
         return builder.ToString();
+    }
+
+    // A stop is a waypoint, so GPX apps show it as a place on the map rather than as part of the route.
+    static void WriteStop(XmlWriter writer, WalkStop stop)
+    {
+        writer.WriteStartElement("wpt", GpxNamespace);
+        writer.WriteAttributeString("lat", stop.Location.Latitude.ToString("0.0#######", CultureInfo.InvariantCulture));
+        writer.WriteAttributeString("lon", stop.Location.Longitude.ToString("0.0#######", CultureInfo.InvariantCulture));
+
+        if (stop.Location.Altitude is { } altitude && double.IsFinite(altitude))
+            writer.WriteElementString("ele", GpxNamespace, altitude.ToString("0.0#", CultureInfo.InvariantCulture));
+
+        writer.WriteElementString("time", GpxNamespace, FormatTime(stop.StartedAt));
+        writer.WriteElementString("name", GpxNamespace, "Stop");
+        writer.WriteElementString("desc", GpxNamespace,
+            $"Stopped for {Math.Round(stop.Duration.TotalSeconds).ToString("0", CultureInfo.InvariantCulture)} s");
+        writer.WriteEndElement();
     }
 
     static string FormatTime(DateTimeOffset time) =>

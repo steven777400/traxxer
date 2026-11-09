@@ -238,6 +238,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _shownWalk = walk;
         WalkDetail = WalkDetailSummary.From(walk);
         _map.SetTrack(walk.Points, showFinish: true);
+        _map.SetStops(walk.Stops);
         _map.ZoomToFit(walk.Points);
     }
 
@@ -488,7 +489,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _currentLocation = location;
         _map.ShowMyLocation(location);
 
-        if (_bearing.Add(location) && _bearing.Bearing is { } bearing)
+        // Standing still or loitering is no motion, so it must not turn a track-up map.
+        if (!_tracking.Session.IsStopped && _bearing.Add(location) && _bearing.Bearing is { } bearing)
         {
             var delta = Math.Abs(((bearing - TrackBearing) % 360 + 540) % 360 - 180);
             if (delta >= MinRotationDegrees)
@@ -538,6 +540,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             _map.ClearTrack();
         else
             _map.SetTrack(points, showFinish: false);
+
+        _map.SetStops(_tracking.Session.Stops);
     }
 
     void RefreshElevation()

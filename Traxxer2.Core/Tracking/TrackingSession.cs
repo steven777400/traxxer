@@ -4,7 +4,7 @@ using Traxxer2.Core.Tracking.Filters;
 namespace Traxxer2.Core.Tracking;
 
 /// <summary>
-/// Pure state holder for one walk: accepted points, accumulated distance and elapsed time.
+/// Pure state holder for one walk: accepted points, the stops, accumulated distance and elapsed time.
 /// Has no platform dependencies; time comes from the injected <see cref="TimeProvider"/>.
 /// Not thread-safe: callers are expected to use it from a single (UI) thread.
 /// </summary>
@@ -14,11 +14,17 @@ public sealed class TrackingSession
     readonly TimeProvider _timeProvider;
     readonly TrackingOptions _options;
     readonly SpeedEstimator _speed;
+    readonly StopDetector _stopDetector;
     readonly List<Location> _points = [];
+    readonly List<WalkStop> _stops = [];
 
     Location? _lastAccepted;
     long? _runningSince;
     TimeSpan _accumulated;
+
+    // True right after a stop begins: the track point the user stopped at is certainly real, so it is not tested as a
+    // GPS spike when the user sets off again (a stop at the turning point of an out-and-back would look like one).
+    bool _lastPointConfirmed;
 
     // options is optional so existing callers keep working with the defaults.
     public TrackingSession(LocationFilterPipeline filters, TimeProvider timeProvider, TrackingOptions? options = null)
@@ -30,6 +36,7 @@ public sealed class TrackingSession
         _timeProvider = timeProvider;
         _options = options ?? new TrackingOptions();
         _speed = new SpeedEstimator(_options, _timeProvider);
+        _stopDetector = new StopDetector(_options);
     }
 
     public Guid Id { get; private set; }
@@ -44,10 +51,26 @@ public sealed class TrackingSession
     public IReadOnlyList<Location> Points => _points;
 
     /// <summary>
-    /// The current speed in meters per second while the walk is active, or null when it is unknown (standing still,
-    /// no recent fix, or the walk is not active).
+    /// The places where the user stood still or loitered long enough to count as a stop (see <see cref="StopDetector"/>),
+    /// oldest first. While a stop is under way it is the last entry, with its duration so far. Stays readable after
+    /// <see cref="Stop"/>.
     /// </summary>
-    public double? CurrentSpeedMetersPerSecond => IsActive ? _speed.MetersPerSecond : null;
+    public IReadOnlyList<WalkStop> Stops => _stops;
+
+    /// <summary>True while the walk is active and the user is standing still or loitering; their motion then counts for nothing.</summary>
+    public bool IsStopped => IsActive && _stopDetector.IsStopped;
+
+    /// <summary>
+    /// Changes whenever the track or the stops change (a point was added or removed, or a stop began), so callers
+    /// can tell cheaply whether there is anything new to draw.
+    /// </summary>
+    public int Version { get; private set; }
+
+    /// <summary>
+    /// The current speed in meters per second while the walk is active, or null when it is unknown (standing still or
+    /// loitering, no recent fix, or the walk is not active).
+    /// </summary>
+    public double? CurrentSpeedMetersPerSecond => IsActive && !IsStopped ? _speed.MetersPerSecond : null;
 
     public TimeSpan Elapsed =>
         _runningSince is { } since ? _accumulated + _timeProvider.GetElapsedTime(since) : _accumulated;
@@ -64,10 +87,15 @@ public sealed class TrackingSession
         TotalMeters = 0;
         _accumulated = TimeSpan.Zero;
         _points.Clear();
+        _stops.Clear();
+        _stopDetector.Reset();
+        _lastPointConfirmed = false;
+        Version++;
 
         _lastAccepted = startLocation;
         _points.Add(startLocation);
         _speed.Reset(startLocation);
+        _stopDetector.Add(startLocation);
 
         _runningSince = _timeProvider.GetTimestamp();
         IsActive = true;
@@ -77,6 +105,9 @@ public sealed class TrackingSession
     /// Evaluates a new fix against the filters and, if accepted, extends the track and distance.
     /// When the new fix shows that the previous track point was a GPS spike (see <see cref="SpikeDetector"/>),
     /// that point is removed from the track and distance first.
+    /// When the user has stayed in a limited area long enough to count as a stop (see <see cref="StopDetector"/>), the
+    /// track points and distance gathered since arriving are taken back and a <see cref="WalkStop"/> is recorded; for
+    /// as long as the stop lasts, fixes only move the position marker (<see cref="LocationDecision.UpdatePositionOnly"/>).
     /// Returns <see cref="LocationDecision.Reject"/> when the session is not active.
     /// </summary>
     public LocationDecision Process(Location location)
@@ -87,23 +118,59 @@ public sealed class TrackingSession
             return LocationDecision.Reject;
 
         var decision = _filters.Evaluate(location, _lastAccepted);
+        if (decision == LocationDecision.Reject)
+            return decision;
 
         // Fixes that only move the marker (standing still) still tell us how fast the user is going.
-        if (decision != LocationDecision.Reject)
-            _speed.Add(location);
+        _speed.Add(location);
+
+        var wasStopped = _stopDetector.IsStopped;
+        _stopDetector.Add(location);
+
+        if (_stopDetector.Current is { } stop)
+        {
+            if (wasStopped)
+                _stops[^1] = stop;
+            else
+                BeginStop(stop);
+
+            return LocationDecision.UpdatePositionOnly;
+        }
 
         if (decision == LocationDecision.AddToTrack)
         {
-            RemoveLastPointIfSpike(location);
+            if (_lastPointConfirmed)
+                _lastPointConfirmed = false;
+            else
+                RemoveLastPointIfSpike(location);
 
             if (_lastAccepted is not null)
                 TotalMeters += _lastAccepted.DistanceMetersTo(location);
 
             _lastAccepted = location;
             _points.Add(location);
+            Version++;
         }
 
         return decision;
+    }
+
+    // The user has been going nowhere since stop.StartedAt, so whatever that wandering added to the track (GPS drift,
+    // tight circles) is taken back. The point the user arrived at stays; the start point (index 0) always does.
+    void BeginStop(WalkStop stop)
+    {
+        while (_points.Count > 1 && _points[^1].Timestamp > stop.StartedAt)
+        {
+            TotalMeters -= _points[^2].DistanceMetersTo(_points[^1]);
+            _points.RemoveAt(_points.Count - 1);
+        }
+
+        TotalMeters = Math.Max(0, TotalMeters);
+        _lastAccepted = _points[^1];
+        _lastPointConfirmed = true;
+
+        _stops.Add(stop);
+        Version++;
     }
 
     // The start point (index 0) is never removed because a spike needs a point before it.
@@ -132,7 +199,11 @@ public sealed class TrackingSession
         _runningSince = null;
         IsActive = false;
         _speed.Clear();
+        _stopDetector.Reset();
 
-        return new WalkSummary(Id, StartedAt!.Value, _accumulated, TotalMeters, _points.ToArray());
+        return new WalkSummary(Id, StartedAt!.Value, _accumulated, TotalMeters, _points.ToArray())
+        {
+            Stops = _stops.ToArray(),
+        };
     }
 }

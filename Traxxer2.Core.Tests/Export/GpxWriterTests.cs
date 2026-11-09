@@ -74,4 +74,54 @@ public class GpxWriterTests
 
         Assert.IsFalse(doc.Descendants(Gpx + "name").Any());
     }
+
+    static WalkStop StopAt(double lat, double lon, double? altitude, DateTimeOffset time, TimeSpan duration) =>
+        new(Point(lat, lon, altitude, time), time, duration);
+
+    [TestMethod]
+    public void Write_WithoutStops_WritesNoWaypoints()
+    {
+        var doc = XDocument.Parse(GpxWriter.Write(Walk(null, Point(45, -93, null, Start))));
+
+        Assert.IsFalse(doc.Descendants(Gpx + "wpt").Any());
+    }
+
+    [TestMethod]
+    public void Write_WritesEachStopAsAWaypointWithItsTimeAndDuration()
+    {
+        var stopTime = Start.AddMinutes(3);
+        var walk = Walk(null, Point(45, -93, null, Start), Point(45.1, -93.1, null, Start.AddMinutes(9))) with
+        {
+            Stops =
+            [
+                StopAt(45.123456789, -93.5, 251.5, stopTime, TimeSpan.FromSeconds(95.4)),
+                StopAt(45.2, -93.6, null, Start.AddMinutes(6), TimeSpan.FromMinutes(2)),
+            ],
+        };
+
+        var waypoints = XDocument.Parse(GpxWriter.Write(walk)).Root!.Elements(Gpx + "wpt").ToList();
+
+        Assert.HasCount(2, waypoints);
+        Assert.AreEqual("45.12345679", waypoints[0].Attribute("lat")!.Value);
+        Assert.AreEqual("-93.5", waypoints[0].Attribute("lon")!.Value);
+        Assert.AreEqual("251.5", waypoints[0].Element(Gpx + "ele")!.Value);
+        Assert.AreEqual("2025-01-15T13:33:00Z", waypoints[0].Element(Gpx + "time")!.Value);
+        Assert.AreEqual("Stop", waypoints[0].Element(Gpx + "name")!.Value);
+        Assert.AreEqual("Stopped for 95 s", waypoints[0].Element(Gpx + "desc")!.Value);
+        Assert.IsNull(waypoints[1].Element(Gpx + "ele"));
+        Assert.AreEqual("Stopped for 120 s", waypoints[1].Element(Gpx + "desc")!.Value);
+    }
+
+    [TestMethod]
+    public void Write_PutsWaypointsBetweenMetadataAndTrackAsGpxRequires()
+    {
+        var walk = Walk("Loop", Point(45, -93, null, Start)) with
+        {
+            Stops = [StopAt(45, -93, null, Start.AddMinutes(1), TimeSpan.FromMinutes(1))],
+        };
+
+        var names = XDocument.Parse(GpxWriter.Write(walk)).Root!.Elements().Select(e => e.Name.LocalName).ToArray();
+
+        CollectionAssert.AreEqual(new[] { "metadata", "wpt", "trk" }, names);
+    }
 }

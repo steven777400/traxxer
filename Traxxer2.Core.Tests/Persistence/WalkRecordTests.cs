@@ -1,6 +1,7 @@
 using Microsoft.Maui.Devices.Sensors;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tests.TestData;
+using Traxxer2.Core.Tracking;
 
 namespace Traxxer2.Core.Tests.Persistence;
 
@@ -107,5 +108,65 @@ public class WalkRecordTests
         var summary = WalkRecord.From(WalkBuilder.Create(points: [])).ToSummary();
 
         Assert.IsEmpty(summary.Points);
+    }
+
+    static WalkStop StopAt(double latitude, double longitude, double? altitude, int minutesIn, int seconds)
+    {
+        var startedAt = new DateTimeOffset(2025, 1, 15, 8, 30, 0, TimeSpan.FromHours(-5)).AddMinutes(minutesIn);
+        return new WalkStop(
+            LocationBuilder.At(latitude, longitude, timestamp: startedAt, altitude: altitude),
+            startedAt,
+            TimeSpan.FromSeconds(seconds));
+    }
+
+    [TestMethod]
+    public void From_WalkWithoutStops_HasNoStopsToWrite()
+    {
+        var record = WalkRecord.From(WalkBuilder.Create());
+
+        Assert.IsNull(record.Stops);
+    }
+
+    [TestMethod]
+    public void From_CopiesEveryStopInOrder()
+    {
+        var first = StopAt(40.25, -75.5, 98.5, minutesIn: 3, seconds: 90);
+        var second = StopAt(40.5, -75.75, null, minutesIn: 9, seconds: 400);
+
+        var record = WalkRecord.From(WalkBuilder.Create(stops: [first, second]));
+
+        Assert.IsNotNull(record.Stops);
+        Assert.HasCount(2, record.Stops);
+        Assert.AreEqual(new StopRecord(40.25, -75.5, 98.5, first.StartedAt, TimeSpan.FromSeconds(90)), record.Stops[0]);
+        Assert.AreEqual(new StopRecord(40.5, -75.75, null, second.StartedAt, TimeSpan.FromSeconds(400)), record.Stops[1]);
+    }
+
+    [TestMethod]
+    public void ToSummary_RebuildsTheStops()
+    {
+        var first = StopAt(40.25, -75.5, 98.5, minutesIn: 3, seconds: 90);
+        var second = StopAt(40.5, -75.75, null, minutesIn: 9, seconds: 400);
+
+        var summary = WalkRecord.From(WalkBuilder.Create(stops: [first, second])).ToSummary();
+
+        Assert.HasCount(2, summary.Stops);
+        Assert.AreEqual(40.25, summary.Stops[0].Location.Latitude);
+        Assert.AreEqual(-75.5, summary.Stops[0].Location.Longitude);
+        Assert.AreEqual(98.5, summary.Stops[0].Location.Altitude);
+        Assert.AreEqual(first.StartedAt, summary.Stops[0].StartedAt);
+        Assert.AreEqual(first.StartedAt.Offset, summary.Stops[0].StartedAt.Offset);
+        Assert.AreEqual(TimeSpan.FromSeconds(90), summary.Stops[0].Duration);
+
+        Assert.AreEqual(40.5, summary.Stops[1].Location.Latitude);
+        Assert.IsNull(summary.Stops[1].Location.Altitude);
+        Assert.AreEqual(TimeSpan.FromSeconds(400), summary.Stops[1].Duration);
+    }
+
+    [TestMethod]
+    public void ToSummary_RecordWithoutStops_HasNone()
+    {
+        var record = WalkRecord.From(WalkBuilder.Create()) with { Stops = null };
+
+        Assert.IsEmpty(record.ToSummary().Stops);
     }
 }

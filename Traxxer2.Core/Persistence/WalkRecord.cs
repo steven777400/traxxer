@@ -26,6 +26,9 @@ public sealed record WalkRecord(
     /// <summary>True while <see cref="Name"/> is a placeholder; absent (false) in older files.</summary>
     public bool NamePending { get; init; }
 
+    /// <summary>The places where the user stood still; absent in files written before stops were detected, and for walks without any.</summary>
+    public IReadOnlyList<StopRecord>? Stops { get; init; }
+
     public static WalkRecord From(WalkSummary walk)
     {
         ArgumentNullException.ThrowIfNull(walk);
@@ -41,6 +44,7 @@ public sealed record WalkRecord(
             Name = walk.Name,
             NameIsAutomatic = walk.NameIsAutomatic,
             NamePending = walk.NamePending,
+            Stops = walk.Stops.Count > 0 ? walk.Stops.Select(StopRecord.From).ToArray() : null,
         };
     }
 
@@ -51,7 +55,39 @@ public sealed record WalkRecord(
             Name = Name,
             NameIsAutomatic = NameIsAutomatic,
             NamePending = NamePending,
+            Stops = Stops?.Select(stop => stop.ToStop()).ToArray() ?? [],
         };
+}
+
+/// <summary>On-disk representation of one stop: where it was, when it began and how long it lasted.</summary>
+public sealed record StopRecord(
+    double Latitude,
+    double Longitude,
+    double? Altitude,
+    DateTimeOffset StartedAt,
+    TimeSpan Duration)
+{
+    public static StopRecord From(WalkStop stop)
+    {
+        ArgumentNullException.ThrowIfNull(stop);
+
+        return new StopRecord(
+            stop.Location.Latitude,
+            stop.Location.Longitude,
+            stop.Location.Altitude,
+            stop.StartedAt,
+            stop.Duration);
+    }
+
+    public WalkStop ToStop() =>
+        new(
+            new Location(Latitude, Longitude)
+            {
+                Altitude = Altitude,
+                Timestamp = StartedAt,
+            },
+            StartedAt,
+            Duration);
 }
 
 /// <summary>On-disk representation of one recorded location. Optional sensor values are omitted when unknown.</summary>

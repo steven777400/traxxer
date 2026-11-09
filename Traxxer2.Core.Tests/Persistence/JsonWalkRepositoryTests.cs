@@ -104,6 +104,54 @@ public class JsonWalkRepositoryTests
     }
 
     [TestMethod]
+    public async Task SaveAsync_WalkWithStops_WritesThemAndReadsThemBack()
+    {
+        var startedAt = new DateTimeOffset(2025, 1, 15, 8, 33, 0, TimeSpan.FromHours(-5));
+        var stop = new WalkStop(
+            LocationBuilder.At(40.0005, -75.0002, timestamp: startedAt, altitude: 12.5),
+            startedAt,
+            TimeSpan.FromSeconds(95));
+        var walk = WalkBuilder.Create(stops: [stop]);
+
+        await _repository.SaveAsync(walk);
+
+        var json = await File.ReadAllTextAsync(PathFor(walk.Id));
+        Assert.IsTrue(json.Contains("\"stops\"", StringComparison.Ordinal));
+
+        var loaded = await _repository.GetAsync(walk.Id);
+        Assert.IsNotNull(loaded);
+        Assert.HasCount(1, loaded.Stops);
+        Assert.AreEqual(40.0005, loaded.Stops[0].Location.Latitude);
+        Assert.AreEqual(-75.0002, loaded.Stops[0].Location.Longitude);
+        Assert.AreEqual(12.5, loaded.Stops[0].Location.Altitude);
+        Assert.AreEqual(startedAt, loaded.Stops[0].StartedAt);
+        Assert.AreEqual(TimeSpan.FromSeconds(95), loaded.Stops[0].Duration);
+    }
+
+    [TestMethod]
+    public async Task SaveAsync_WalkWithoutStops_WritesNoStopsEntry()
+    {
+        var walk = WalkBuilder.Create();
+
+        await _repository.SaveAsync(walk);
+
+        var json = await File.ReadAllTextAsync(PathFor(walk.Id));
+        Assert.IsFalse(json.Contains("stops", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [TestMethod]
+    public async Task GetAsync_WalkFileFromBeforeStops_LoadsWithNoStops()
+    {
+        var walk = WalkBuilder.Create();
+        await _repository.SaveAsync(walk);
+
+        var loaded = await _repository.GetAsync(walk.Id);
+
+        Assert.IsNotNull(loaded);
+        Assert.IsEmpty(loaded.Stops);
+    }
+
+    [TestMethod]
     public async Task SaveAsync_OmitsSensorValuesThatAreUnknown()
     {
         var walk = WalkBuilder.Create(points: [LocationBuilder.At(40.0, -75.0)]);

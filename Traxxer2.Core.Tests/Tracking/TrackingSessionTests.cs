@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Time.Testing;
+using Microsoft.Maui.Devices.Sensors;
 using Traxxer2.Core.Tests.TestData;
 using Traxxer2.Core.Tracking;
 using Traxxer2.Core.Tracking.Filters;
@@ -451,5 +452,176 @@ public class TrackingSessionTests
         _session.Process(start.MetersNorthOf(4.5, accuracy: 5, secondsLater: 9));
 
         Assert.HasCount(4, _session.Points);
+    }
+
+    // GPS jitter of a person standing still: a fix a second, wandering 4 m either side of where they are, so most
+    // fixes would extend the track if stops were not detected.
+    static double Wobble(int second) => (second % 4) switch { 1 => 4, 3 => -4, _ => 0 };
+
+    Location StandStill(Location origin, int seconds)
+    {
+        var last = origin;
+        for (var second = 1; second <= seconds; second++)
+        {
+            last = origin.MetersNorthOf(Wobble(second), accuracy: 5, secondsLater: second);
+            _session.Process(last);
+        }
+
+        return last;
+    }
+
+    [TestMethod]
+    public void Process_StandingStillForAMinute_TakesBackTheWanderingAndMarksAStop()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+
+        StandStill(start, 65);
+
+        Assert.HasCount(1, _session.Stops);
+        Assert.IsTrue(_session.IsStopped);
+        Assert.AreEqual(0, _session.TotalMeters, DistanceTolerance);
+        Assert.HasCount(1, _session.Points);
+        Assert.AreSame(start, _session.Points[0]);
+
+        var stop = _session.Stops[0];
+        Assert.AreEqual(start.Timestamp, stop.StartedAt);
+        Assert.AreEqual(TimeSpan.FromSeconds(65), stop.Duration);
+        Assert.IsLessThan(2, stop.Location.DistanceMetersTo(start));
+    }
+
+    [TestMethod]
+    public void Process_StandingStillForLessThanAMinute_IsNotAStop()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+
+        StandStill(start, 40);
+
+        Assert.IsEmpty(_session.Stops);
+        Assert.IsFalse(_session.IsStopped);
+        Assert.IsGreaterThan(50, _session.TotalMeters);
+    }
+
+    [TestMethod]
+    public void Process_WhileStopped_OnlyUpdatesThePosition()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        StandStill(start, 59);
+
+        var decision = _session.Process(start.MetersNorthOf(4, accuracy: 5, secondsLater: 60));
+        var next = _session.Process(start.MetersNorthOf(-4, accuracy: 5, secondsLater: 61));
+
+        Assert.AreEqual(LocationDecision.UpdatePositionOnly, decision);
+        Assert.AreEqual(LocationDecision.UpdatePositionOnly, next);
+        Assert.HasCount(1, _session.Points);
+    }
+
+    [TestMethod]
+    public void Process_WhenAStopBegins_VersionChangesEvenThoughNoPointWasAdded()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        StandStill(start, 59);
+        var before = _session.Version;
+
+        _session.Process(start.MetersNorthOf(4, accuracy: 5, secondsLater: 60));
+
+        Assert.AreNotEqual(before, _session.Version);
+    }
+
+    [TestMethod]
+    public void Process_WhileStopped_SpeedIsUnknown()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+
+        StandStill(start, 65);
+
+        Assert.IsTrue(_session.IsStopped);
+        Assert.IsNull(_session.CurrentSpeedMetersPerSecond);
+    }
+
+    [TestMethod]
+    public void Process_WalkingThenStandingStill_KeepsTheWalkAndMarksTheStopWhereItEnded()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        Location arrival = start;
+        for (var i = 1; i <= 10; i++)
+        {
+            arrival = start.MetersNorthOf(4.2 * i, accuracy: 5, secondsLater: 3 * i);
+            _session.Process(arrival);
+        }
+
+        StandStill(arrival, 100);
+
+        Assert.HasCount(1, _session.Stops);
+        Assert.IsGreaterThan(25, _session.TotalMeters);
+        Assert.IsLessThan(42.5, _session.TotalMeters);
+        Assert.IsLessThan(8, _session.Stops[0].Location.DistanceMetersTo(arrival));
+    }
+
+    [TestMethod]
+    public void Process_SettingOffAfterAStop_EndsTheStopAndExtendsTheTrackAgain()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        StandStill(start, 65);
+
+        for (var k = 1; k <= 10; k++)
+            _session.Process(start.MetersNorthOf(4 * k, accuracy: 5, secondsLater: 65 + k));
+
+        Assert.IsFalse(_session.IsStopped);
+        Assert.HasCount(1, _session.Stops);
+        Assert.AreEqual(40, _session.TotalMeters, DistanceTolerance);
+        Assert.AreSame(start, _session.Points[0]);
+        // The stop lasted until the last fix still within its radius (8 m from the center).
+        Assert.AreEqual(TimeSpan.FromSeconds(67), _session.Stops[0].Duration);
+    }
+
+    [TestMethod]
+    public void Process_TwoStopsOnOneWalk_RecordsBoth()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        StandStill(start, 65);
+
+        var second = start.MetersNorthOf(200, accuracy: 5, secondsLater: 100);
+        _session.Process(start.MetersNorthOf(100, accuracy: 5, secondsLater: 85));
+        _session.Process(second);
+        StandStill(second, 65);
+
+        Assert.HasCount(2, _session.Stops);
+        Assert.IsGreaterThan(150, _session.Stops[1].Location.DistanceMetersTo(_session.Stops[0].Location));
+    }
+
+    [TestMethod]
+    public void Stop_ReturnsTheStopsOfTheWalk()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        StandStill(start, 65);
+
+        var summary = _session.Stop();
+
+        Assert.HasCount(1, summary.Stops);
+        Assert.AreEqual(_session.Stops[0], summary.Stops[0]);
+        Assert.IsFalse(_session.IsStopped);
+    }
+
+    [TestMethod]
+    public void Start_AfterAWalkWithStops_ClearsThem()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        StandStill(start, 65);
+        _session.Stop();
+
+        _session.Start(start);
+
+        Assert.IsEmpty(_session.Stops);
+        Assert.IsFalse(_session.IsStopped);
     }
 }

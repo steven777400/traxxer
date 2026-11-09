@@ -7,6 +7,7 @@ using Mapsui.Tiling;
 using Mapsui.Tiling.Layers;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Mapping;
+using Traxxer2.Core.Tracking;
 using Coordinate = NetTopologySuite.Geometries.Coordinate;
 using ImageStyle = Mapsui.Styles.ImageStyle;
 using RelativeOffset = Mapsui.Styles.RelativeOffset;
@@ -39,6 +40,9 @@ public sealed class MapsuiMapService : IMapService
     {
         Style = new VectorStyle { Line = new Pen(MapColor.FromArgb(255, 33, 150, 243), TrackLineWidth) },
     };
+
+    readonly MemoryLayer _stopLayer = new("Stops") { Style = null };
+    readonly ImageStyle _stopStyle = new() { Image = $"embedded://{FlagIcons.StopResource}" };
 
     readonly MemoryLayer _flagLayer = new("Flags") { Style = null };
     readonly ImageStyle _startFlagStyle = FlagStyle(FlagIcons.StartResource);
@@ -99,6 +103,7 @@ public sealed class MapsuiMapService : IMapService
 
         UpdateBaseLayer();
         map.Layers.Add(_trackLayer);
+        map.Layers.Add(_stopLayer);
         map.Layers.Add(_flagLayer);
 
         // The map stays north-up: a two-finger twist must not rotate it.
@@ -269,10 +274,25 @@ public sealed class MapsuiMapService : IMapService
         UpdateFlags(force: true);
     }
 
+    public void SetStops(IReadOnlyList<WalkStop> stops)
+    {
+        ArgumentNullException.ThrowIfNull(stops);
+
+        var features = new List<IFeature>(stops.Count);
+        foreach (var stop in stops)
+            features.Add(new PointFeature(ToMapPoint(stop.Location)) { Styles = [_stopStyle] });
+
+        _stopLayer.Features = features;
+        _stopLayer.DataHasChanged();
+    }
+
     public void ClearTrack()
     {
         _trackLayer.Features = [];
         _trackLayer.DataHasChanged();
+
+        _stopLayer.Features = [];
+        _stopLayer.DataHasChanged();
 
         _startFlagPoint = null;
         _finishFlagPoint = null;

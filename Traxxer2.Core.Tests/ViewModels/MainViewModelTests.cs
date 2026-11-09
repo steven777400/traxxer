@@ -695,6 +695,39 @@ public class MainViewModelTests
     }
 
     [TestMethod]
+    public void TrackUpdated_DrawsTheStopsOfTheWalkUnderWay()
+    {
+        _session.Start(_home);
+        StandStill(65);
+        Assert.HasCount(1, _session.Stops);
+
+        _tracking.RaiseTrackUpdated();
+
+        _map.Received(1).SetStops(_session.Stops);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_WithoutStops_ClearsTheStopMarkers()
+    {
+        _session.Start(_home);
+        _session.Process(_home.MetersNorthOf(DistanceFormatter.MetersPerMile, accuracy: 5));
+
+        _tracking.RaiseTrackUpdated();
+
+        _map.Received(1).SetStops(Arg.Is<IReadOnlyList<WalkStop>>(stops => stops.Count == 0));
+    }
+
+    // A person standing still: GPS jitter of up to 4 m either side of home, one fix a second.
+    void StandStill(int seconds)
+    {
+        for (var second = 1; second <= seconds; second++)
+        {
+            var wobble = (second % 4) switch { 1 => 4, 3 => -4, _ => 0 };
+            _session.Process(_home.MetersNorthOf(wobble, accuracy: 5, secondsLater: second));
+        }
+    }
+
+    [TestMethod]
     public void ListeningFailed_ShowsTrackingStoppedAlert()
     {
         _tracking.RaiseListeningFailed(GeolocationError.PositionUnavailable);
@@ -1071,6 +1104,32 @@ public class MainViewModelTests
             _map.SetTrack(walk.Points, true);
             _map.ZoomToFit(walk.Points);
         });
+    }
+
+    [TestMethod]
+    public void ShowWalk_ShowsItsStopsAfterTheTrack()
+    {
+        var startedAt = WalkBuilder.StartedAt.AddMinutes(2);
+        var stop = new WalkStop(LocationBuilder.At(40.0005, -75.0, timestamp: startedAt), startedAt, TimeSpan.FromSeconds(90));
+        var walk = WalkBuilder.Create(stops: [stop]);
+
+        _vm.ShowWalk(walk);
+
+        Received.InOrder(() =>
+        {
+            _map.SetTrack(walk.Points, true);
+            _map.SetStops(walk.Stops);
+        });
+    }
+
+    [TestMethod]
+    public void ShowWalk_WalkWithoutStops_ClearsTheStopsOfThePreviousWalk()
+    {
+        var walk = SavedWalk();
+
+        _vm.ShowWalk(walk);
+
+        _map.Received(1).SetStops(Arg.Is<IReadOnlyList<WalkStop>>(stops => stops.Count == 0));
     }
 
     [TestMethod]
@@ -1688,6 +1747,21 @@ public class MainViewModelTests
 
         _map.Received(1).SetRotation(Arg.Any<double>());
         Assert.AreEqual(90, _vm.TrackBearing, 0.001);
+    }
+
+    [TestMethod]
+    public void TrackUp_WhileStandingStill_DoesNotRotateTheMap()
+    {
+        BeginWalk();
+        _vm.ToggleOrientationCommand.Execute(null);
+        StandStill(65);
+        Assert.IsTrue(_session.IsStopped);
+        _map.ClearReceivedCalls();
+
+        _tracking.RaisePositionUpdated(Moving(40.001, -75, 135));
+
+        _map.DidNotReceiveWithAnyArgs().SetRotation(default);
+        Assert.AreEqual(0, _vm.TrackBearing, 0.001);
     }
 
     [TestMethod]

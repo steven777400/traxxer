@@ -46,4 +46,13 @@ public sealed record TrackingOptions
 
     /// <summary>Speeds below this (in meters per second) count as standing still and are not shown.</summary>
     public double StationarySpeedMetersPerSecond { get; init; } = 0.3;
+
+    /// <summary>
+    /// Fixes that all stay within this distance (in meters) of their common center count as standing still or
+    /// loitering in a limited area, so tight circles up to twice this wide are a stop too.
+    /// </summary>
+    public double StopRadiusMeters { get; init; } = 10;
+
+    /// <summary>How long the user must stay within <see cref="StopRadiusMeters"/> before a stop is marked.</summary>
+    public TimeSpan StopMinDuration { get; init; } = TimeSpan.FromSeconds(60);
 }
