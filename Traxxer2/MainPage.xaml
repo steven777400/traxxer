@@ -25,15 +25,15 @@
                                   IsVisible="{Binding IsCompassOverlayVisible}" />
 
         <ImageButton Grid.Row="0"
-                     Source="north_up"
-                     HorizontalOptions="End"
-                     VerticalOptions="End"
-                     Margin="16,16,16,76"
-                     WidthRequest="48"
-                     HeightRequest="48"
-                     Padding="12"
-                     CornerRadius="24"
-                     BackgroundColor="White"
+                     Source="{AppThemeBinding Light=north_up, Dark=north_up_dark}"
+                      HorizontalOptions="End"
+                      VerticalOptions="End"
+                      Margin="16,16,16,76"
+                      WidthRequest="48"
+                      HeightRequest="48"
+                      Padding="12"
+                      CornerRadius="24"
+                      BackgroundColor="{AppThemeBinding Light=White, Dark=#303030}"
                      IsVisible="{Binding IsTracking}"
                      Command="{Binding ToggleOrientationCommand}"
                      SemanticProperties.Description="Switch to track-up compass view">
@@ -44,23 +44,23 @@
                 <DataTrigger TargetType="ImageButton"
                              Binding="{Binding IsTrackUp}"
                              Value="True">
-                    <Setter Property="Source" Value="track_up" />
-                    <Setter Property="BackgroundColor" Value="#E3F2FD" />
+                    <Setter Property="Source" Value="{AppThemeBinding Light=track_up, Dark=track_up_dark}" />
+                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E3F2FD, Dark=#1E3A5F}" />
                     <Setter Property="SemanticProperties.Description" Value="Switch to north-up map" />
                 </DataTrigger>
             </ImageButton.Triggers>
         </ImageButton>
 
         <ImageButton Grid.Row="0"
-                     Source="my_location"
-                     HorizontalOptions="End"
-                     VerticalOptions="End"
-                     Margin="16"
-                     WidthRequest="48"
-                     HeightRequest="48"
-                     Padding="12"
-                     CornerRadius="24"
-                     BackgroundColor="White"
+                     Source="{AppThemeBinding Light=my_location, Dark=my_location_dark}"
+                      HorizontalOptions="End"
+                      VerticalOptions="End"
+                      Margin="16"
+                      WidthRequest="48"
+                      HeightRequest="48"
+                      Padding="12"
+                      CornerRadius="24"
+                      BackgroundColor="{AppThemeBinding Light=White, Dark=#303030}"
                      Command="{Binding RecenterCommand}"
                      SemanticProperties.Description="Center map on my location">
             <ImageButton.Shadow>
@@ -70,8 +70,8 @@
                 <DataTrigger TargetType="ImageButton"
                              Binding="{Binding IsLocationLocked}"
                              Value="True">
-                    <Setter Property="Source" Value="my_location_active" />
-                    <Setter Property="BackgroundColor" Value="#E3F2FD" />
+                    <Setter Property="Source" Value="{AppThemeBinding Light=my_location_active, Dark=my_location_active_dark}" />
+                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#E3F2FD, Dark=#1E3A5F}" />
                     <Setter Property="SemanticProperties.Description" Value="Stop following my location" />
                 </DataTrigger>
             </ImageButton.Triggers>
@@ -85,36 +85,36 @@
                                Spacing="8"
                                SafeAreaEdges="Container"
                                IsVisible="{Binding IsViewingWalk}">
-            <ImageButton Source="save_image"
+            <ImageButton Source="{AppThemeBinding Light=save_image, Dark=save_image_dark}"
                          WidthRequest="48"
                          HeightRequest="48"
                          Padding="12"
                          CornerRadius="24"
-                         BackgroundColor="White"
+                         BackgroundColor="{AppThemeBinding Light=White, Dark=#303030}"
                          Command="{Binding SaveImageCommand}"
                          SemanticProperties.Description="Save walk image to photos">
                 <ImageButton.Shadow>
                     <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
                 </ImageButton.Shadow>
             </ImageButton>
-            <ImageButton Source="share"
+            <ImageButton Source="{AppThemeBinding Light=share, Dark=share_dark}"
                          WidthRequest="48"
                          HeightRequest="48"
                          Padding="12"
                          CornerRadius="24"
-                         BackgroundColor="White"
+                         BackgroundColor="{AppThemeBinding Light=White, Dark=#303030}"
                          Command="{Binding ShareCommand}"
                          SemanticProperties.Description="Share walk">
                 <ImageButton.Shadow>
                     <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
                 </ImageButton.Shadow>
             </ImageButton>
-            <ImageButton Source="close"
+            <ImageButton Source="{AppThemeBinding Light=close, Dark=close_dark}"
                          WidthRequest="48"
                          HeightRequest="48"
                          Padding="12"
                          CornerRadius="24"
-                         BackgroundColor="White"
+                         BackgroundColor="{AppThemeBinding Light=White, Dark=#303030}"
                          Command="{Binding CloseWalkCommand}"
                          SemanticProperties.Description="Close walk detail">
                 <ImageButton.Shadow>

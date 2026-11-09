@@ -14,13 +14,13 @@
     <Grid HorizontalOptions="Start"
           VerticalOptions="Start"
           SafeAreaEdges="Container">
-        <ImageButton Source="menu"
+        <ImageButton Source="{AppThemeBinding Light=menu, Dark=menu_dark}"
                      Margin="16"
                      WidthRequest="48"
                      HeightRequest="48"
                      Padding="12"
                      CornerRadius="24"
-                     BackgroundColor="White"
+                     BackgroundColor="{AppThemeBinding Light=White, Dark=#303030}"
                      Command="{Binding OpenCommand}"
                      SemanticProperties.Description="Open menu">
             <ImageButton.Shadow>
