@@ -4,6 +4,7 @@ using Mapsui.Layers;
 using Mapsui.Nts;
 using Mapsui.Projections;
 using Mapsui.Tiling;
+using Mapsui.Tiling.Layers;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Mapping;
 using Coordinate = NetTopologySuite.Geometries.Coordinate;
@@ -29,6 +30,10 @@ public sealed class MapsuiMapService : IMapService
     const double TrackLineWidth = 6;
     const double MinPanPixels = 0.1;
     const double ChangeTolerance = 1e-9;
+    const string TileUserAgent = "Traxxer2";
+
+    // What inverted OpenStreetMap land looks like, shown where dark tiles have not loaded yet.
+    static readonly MapColor DarkMapBackground = MapColor.FromArgb(255, 30, 27, 21);
 
     readonly MemoryLayer _trackLayer = new("Track")
     {
@@ -41,6 +46,9 @@ public sealed class MapsuiMapService : IMapService
     readonly ImageStyle _hangingFinishFlagStyle = FlagStyle(FlagIcons.HangingFinishResource, hanging: true);
 
     MapsuiMap? _map;
+    ILayer? _baseLayer;
+    bool _baseLayerIsDark;
+    MapColor _lightMapBackground;
     MyLocationLayer? _myLocationLayer;
     MPoint? _startFlagPoint;
     MPoint? _finishFlagPoint;
@@ -86,8 +94,10 @@ public sealed class MapsuiMapService : IMapService
 
         _map = map;
         _myLocationLayer = null;
+        _baseLayer = null;
+        _lightMapBackground = map.BackColor;
 
-        map.Layers.Add(OpenStreetMap.CreateTileLayer("Traxxer2"));
+        UpdateBaseLayer();
         map.Layers.Add(_trackLayer);
         map.Layers.Add(_flagLayer);
 
@@ -97,11 +107,49 @@ public sealed class MapsuiMapService : IMapService
         _lastView = CaptureView(map);
         map.Navigator.ViewportChanged += OnViewportChanged;
 
+        if (Application.Current is { } app)
+        {
+            app.RequestedThemeChanged -= OnRequestedThemeChanged;
+            app.RequestedThemeChanged += OnRequestedThemeChanged;
+        }
+
         if (_lastLocation is { } location)
         {
             ShowMyLocation(location);
             CenterAndZoomTo(location);
         }
+    }
+
+    void OnRequestedThemeChanged(object? sender, AppThemeChangedEventArgs e) => UpdateBaseLayer();
+
+    /// <summary>
+    /// Makes the base tiles match the app theme: the standard OpenStreetMap tiles, or the same tiles recolored dark.
+    /// The base layer is always the bottom layer, and is replaced only when the theme actually changes.
+    /// </summary>
+    void UpdateBaseLayer()
+    {
+        if (_map is null)
+            return;
+
+        var dark = Application.Current?.RequestedTheme == AppTheme.Dark;
+        if (_baseLayer is not null && dark == _baseLayerIsDark)
+            return;
+
+        var replacing = _baseLayer is not null;
+        if (_baseLayer is { } previous)
+            _map.Layers.Remove(previous);
+
+        _baseLayer = dark
+            ? new TileLayer(new DarkTileSource(TileUserAgent)) { Name = "OpenStreetMap (dark)" }
+            : OpenStreetMap.CreateTileLayer(TileUserAgent);
+        _baseLayerIsDark = dark;
+
+        _map.Layers.Insert(0, _baseLayer);
+        _map.BackColor = dark ? DarkMapBackground : _lightMapBackground;
+
+        // On the first call the map has no size yet and loads its tiles once it does; later the new tiles are fetched now.
+        if (replacing)
+            _map.RefreshData();
     }
 
     public void ShowMyLocation(Location location)

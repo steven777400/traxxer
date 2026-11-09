@@ -59,6 +59,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 
 - [x] Hamburger menu (upper-left overlay drawer): icon-only Settings and About buttons beside the app title, with the saved-walk history list directly below (no separate History entry or page; the list loads the first time the drawer opens). To add a header action, append it to `AppMenuCatalog` and register its route (placeholder entries open the "Coming soon" page)
 - [ ] Make the recenter button background and entire app theme-aware (colors/contrast/dark mode)
+- [x] Dark map in dark mode: when the app theme is dark, `MapsuiMapService` swaps the OpenStreetMap base layer for `DarkTileSource`, which inverts each tile's brightness and keeps its hues (SkiaSharp color matrix, same as CSS `invert(100%) hue-rotate(180deg)`), and swaps back when the theme changes. The exported walk image stays light.
 - [ ] Add a confirmation before stopping a walk, or an undo option
 - [ ] Add a pause / resume option
 - [ ] Review accessibility (semantic descriptions, font scaling, contrast)
