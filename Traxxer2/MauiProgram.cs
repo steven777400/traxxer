@@ -93,6 +93,7 @@ namespace Traxxer2
             services.AddSingleton<IWalkExportService, WalkExportService>();
 
             services.AddTransient<MainPage>();
+            services.AddTransient<CalendarPage>();
             services.AddTransient<ComingSoonPage>();
         }
     }

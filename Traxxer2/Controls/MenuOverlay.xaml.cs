@@ -16,6 +16,7 @@ namespace Traxxer2.Controls
         const uint AnimationMilliseconds = 250;
 
         MenuViewModel? _viewModel;
+        HistoryGroupHeader? _pendingScroll;
         bool _isLoaded;
 
         public MenuOverlay()
@@ -94,15 +95,25 @@ namespace Traxxer2.Controls
                 _viewModel?.History.ToggleGroupCommand.Execute(header);
         }
 
-        void OnCalendarDayTapped(object? sender, TappedEventArgs e)
+        // A day opened on the calendar page asks for its heading while the drawer is still hidden (the list cannot scroll
+        // then), so remember it and scroll once the drawer is showing.
+        void OnScrollToRequested(object? sender, HistoryGroupHeader header)
         {
-            if (e.Parameter is CalendarDayCell day)
-                _viewModel?.History.OpenDayCommand.Execute(day);
+            _pendingScroll = header;
+
+            if (drawer.IsVisible)
+                ScrollToPending();
         }
 
         // The list has just been made visible and refilled, so wait for it to lay out before scrolling.
-        void OnScrollToRequested(object? sender, HistoryGroupHeader header) =>
+        void ScrollToPending()
+        {
+            if (_pendingScroll is not { } header)
+                return;
+
+            _pendingScroll = null;
             Dispatcher.Dispatch(() => historyList.ScrollTo(header, position: ScrollToPosition.Start, animate: false));
+        }
 
         async Task SetOpenAsync(bool isOpen, bool animate)
         {
@@ -113,6 +124,7 @@ namespace Traxxer2.Controls
             {
                 scrim.IsVisible = true;
                 drawer.IsVisible = true;
+                ScrollToPending();
 
                 if (!animate)
                 {

@@ -7,11 +7,19 @@ namespace Traxxer2.Core.Tests.Menu;
 public class AppMenuCatalogTests
 {
     [TestMethod]
-    public void Default_ListsSettingsAndAboutInOrder()
+    public void Default_ListsCalendarSettingsAndAboutInOrder()
     {
         var titles = AppMenuCatalog.Default.Select(item => item.Title).ToArray();
 
-        CollectionAssert.AreEqual(new[] { "Settings", "About" }, titles);
+        CollectionAssert.AreEqual(new[] { "Calendar", "Settings", "About" }, titles);
+    }
+
+    [TestMethod]
+    public void Default_CalendarOpensTheCalendarPage()
+    {
+        var calendar = AppMenuCatalog.Default.Single(item => item.Id == "calendar");
+
+        Assert.AreEqual(AppRoutes.Calendar, calendar.Route);
     }
 
     [TestMethod]
@@ -43,7 +51,7 @@ public class AppMenuCatalogTests
     [TestMethod]
     public void Default_EntriesWithoutAPageOpenTheComingSoonPageWithTheirTitle()
     {
-        var placeholders = AppMenuCatalog.Default.ToArray();
+        var placeholders = AppMenuCatalog.Default.Where(item => item.Id != "calendar").ToArray();
 
         Assert.IsNotEmpty(placeholders);
         foreach (var item in placeholders)

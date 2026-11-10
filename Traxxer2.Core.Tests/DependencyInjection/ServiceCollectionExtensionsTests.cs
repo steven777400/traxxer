@@ -293,6 +293,19 @@ public class ServiceCollectionExtensionsTests
     }
 
     [TestMethod]
+    public void AddTraxxerCore_ResolvesTheCalendarPageViewModelAsASingletonSharingTheHistory()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        var page = provider.GetRequiredService<CalendarPageViewModel>();
+        Assert.AreSame(page, provider.GetRequiredService<CalendarPageViewModel>());
+        Assert.AreSame(provider.GetRequiredService<HistoryViewModel>(), page.History);
+    }
+
+    [TestMethod]
     public void AddTraxxerCore_MenuHostsTheSharedHistoryViewModel()
     {
         var services = CreateServicesWithPlatformFakes();

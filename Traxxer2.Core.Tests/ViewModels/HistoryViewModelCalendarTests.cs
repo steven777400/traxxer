@@ -37,16 +37,13 @@ public class HistoryViewModelCalendarTests
         _vm.Calendar.Days.Single(cell => cell.Date == new DateOnly(year, month, day));
 
     [TestMethod]
-    public async Task SetGrouping_Calendar_ShowsCurrentMonthAndHidesList()
+    public async Task ShowCurrentMonth_ShowsTodaysMonthWithWalkTotals()
     {
         ArrangeWalks(Walk(2025, 3, 5));
         await _vm.LoadAsync();
 
-        _vm.SetGroupingCommand.Execute(HistoryGrouping.Calendar);
+        _vm.Calendar.ShowCurrentMonth();
 
-        Assert.IsTrue(_vm.IsCalendarGrouping);
-        Assert.IsFalse(_vm.IsListGrouping);
-        Assert.IsEmpty(_vm.Items);
         Assert.AreEqual(2025, _vm.Calendar.SelectedYear);
         Assert.AreEqual(3, _vm.Calendar.Month);
         Assert.AreEqual(1000, Cell(2025, 3, 5).TotalMeters);
@@ -56,7 +53,6 @@ public class HistoryViewModelCalendarTests
     [TestMethod]
     public void PreviousAndNext_CrossYearBoundaries()
     {
-        _vm.SetGroupingCommand.Execute(HistoryGrouping.Calendar);
         _vm.Calendar.ShowMonth(2025, 1);
 
         _vm.Calendar.PreviousMonthCommand.Execute(null);
@@ -72,7 +68,7 @@ public class HistoryViewModelCalendarTests
     {
         ArrangeWalks(Walk(2023, 7, 4, 2000));
         await _vm.LoadAsync();
-        _vm.SetGroupingCommand.Execute(HistoryGrouping.Calendar);
+        _vm.Calendar.ShowCurrentMonth();
 
         CollectionAssert.AreEqual(new[] { 2025, 2023 }, _vm.Calendar.Years.ToArray());
 
@@ -85,7 +81,7 @@ public class HistoryViewModelCalendarTests
     [TestMethod]
     public void ClearedPickerSelection_KeepsShownMonth()
     {
-        _vm.SetGroupingCommand.Execute(HistoryGrouping.Calendar);
+        _vm.Calendar.ShowCurrentMonth();
 
         _vm.Calendar.SelectedMonthIndex = -1;
         _vm.Calendar.SelectedYear = 0;
@@ -100,7 +96,6 @@ public class HistoryViewModelCalendarTests
         var newest = Walk(2025, 3, 5);
         ArrangeWalks(Walk(2024, 6, 12), target, newest);
         await _vm.LoadAsync();
-        _vm.SetGroupingCommand.Execute(HistoryGrouping.Calendar);
         _vm.Calendar.ShowMonth(2024, 6);
 
         HistoryGroupHeader? scrolledTo = null;
@@ -123,18 +118,23 @@ public class HistoryViewModelCalendarTests
     public async Task OpenDay_WithoutWalks_DoesNothing()
     {
         await _vm.LoadAsync();
-        _vm.SetGroupingCommand.Execute(HistoryGrouping.Calendar);
+        _vm.SetGroupingCommand.Execute(HistoryGrouping.Location);
+        _vm.Calendar.ShowCurrentMonth();
+
+        var scrolled = false;
+        _vm.ScrollToRequested += (_, _) => scrolled = true;
 
         _vm.OpenDayCommand.Execute(Cell(2025, 3, 1));
 
-        Assert.IsTrue(_vm.IsCalendarGrouping);
+        Assert.IsTrue(_vm.IsLocationGrouping);
+        Assert.IsFalse(scrolled);
     }
 
     [TestMethod]
     public async Task SavedWalk_UpdatesCalendarTotals()
     {
         await _vm.LoadAsync();
-        _vm.SetGroupingCommand.Execute(HistoryGrouping.Calendar);
+        _vm.Calendar.ShowCurrentMonth();
 
         _saved.Raise(Walk(2025, 3, 18, 1500));
 

@@ -54,8 +54,6 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDateGrouping))]
     [NotifyPropertyChangedFor(nameof(IsLocationGrouping))]
-    [NotifyPropertyChangedFor(nameof(IsCalendarGrouping))]
-    [NotifyPropertyChangedFor(nameof(IsListGrouping))]
     HistoryGrouping _grouping = HistoryGrouping.Date;
 
     public HistoryViewModel(
@@ -94,7 +92,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     /// <summary>Raised after a day was opened from the calendar, with its heading in <see cref="Items"/>, so the host can scroll to it.</summary>
     public event EventHandler<HistoryGroupHeader>? ScrollToRequested;
 
-    /// <summary>The monthly calendar shown for <see cref="HistoryGrouping.Calendar"/>.</summary>
+    /// <summary>The monthly calendar shown on the calendar page; it is kept current as the walks change.</summary>
     public CalendarViewModel Calendar { get; }
 
     /// <summary>The saved walks, newest first.</summary>
@@ -109,11 +107,6 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     public bool IsDateGrouping => Grouping == HistoryGrouping.Date;
 
     public bool IsLocationGrouping => Grouping == HistoryGrouping.Location;
-
-    public bool IsCalendarGrouping => Grouping == HistoryGrouping.Calendar;
-
-    /// <summary>True when the walks are shown as a list (by date or location) rather than as a calendar.</summary>
-    public bool IsListGrouping => Grouping != HistoryGrouping.Calendar;
 
     /// <summary>True once the walks have loaded and there are none, so the list can invite the user to record one.</summary>
     public bool IsEmpty => IsLoaded && Walks.Count == 0;
@@ -192,8 +185,6 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 
         if (grouping == HistoryGrouping.Location)
             _reference = _map?.Center;
-        else if (grouping == HistoryGrouping.Calendar)
-            Calendar.ShowCurrentMonth();
 
         RebuildItems();
     }
@@ -365,15 +356,13 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         foreach (var item in items)
             Items.Add(item);
 
-        if (Grouping == HistoryGrouping.Calendar)
-            Calendar.Refresh();
+        Calendar.Refresh();
     }
 
     /// <summary>The visible items for the current grouping: every heading whose parents are expanded, and the walks of expanded sections.</summary>
     List<HistoryListItem> BuildItems() => Grouping switch
     {
         HistoryGrouping.Location => BuildLocationItems(),
-        HistoryGrouping.Calendar => [],
         _ => BuildDateItems(),
     };
 

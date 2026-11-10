@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Traxxer2.Core.ViewModels;assembly=Traxxer2.Core"
+             xmlns:controls="clr-namespace:Traxxer2.Controls"
+             x:Class="Traxxer2.CalendarPage"
+             x:DataType="vm:CalendarPageViewModel"
+             Title="Calendar"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}">
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*"
+          RowSpacing="4"
+          Padding="12,0,12,12"
+          SafeAreaEdges="Container">
+
+        <!-- Title with the shared close button, in the same place as the saved-walk view's. -->
+        <Grid Grid.Row="0"
+              ColumnDefinitions="*,Auto"
+              ColumnSpacing="8"
+              Padding="8,16,4,8">
+            <Label Grid.Column="0"
+                   Text="Calendar"
+                   FontSize="22"
+                   FontAttributes="Bold"
+                   VerticalOptions="Center"
+                   SemanticProperties.HeadingLevel="Level1" />
+
+            <controls:CloseButton Grid.Column="1"
+                                  Command="{Binding CloseCommand}"
+                                  Description="Close calendar" />
+        </Grid>
+
+        <!-- Monthly calendar with the distance walked each day; tapping a day shows it in the menu's date list. -->
+        <Grid Grid.Row="1"
+              ColumnDefinitions="Auto,*,Auto,Auto"
+              ColumnSpacing="4">
+            <Button Grid.Column="0"
+                    Text="&#x25C0;"
+                    WidthRequest="44"
+                    HeightRequest="44"
+                    Padding="0"
+                    BackgroundColor="Transparent"
+                    TextColor="{AppThemeBinding Light=Black, Dark=White}"
+                    Command="{Binding Calendar.PreviousMonthCommand}"
+                    SemanticProperties.Description="Previous month" />
+            <Picker Grid.Column="1"
+                    ItemsSource="{Binding Calendar.MonthNames}"
+                    SelectedIndex="{Binding Calendar.SelectedMonthIndex, Mode=TwoWay}"
+                    SemanticProperties.Description="Month" />
+            <Picker Grid.Column="2"
+                    MinimumWidthRequest="72"
+                    ItemsSource="{Binding Calendar.Years}"
+                    SelectedItem="{Binding Calendar.SelectedYear, Mode=TwoWay}"
+                    SemanticProperties.Description="Year" />
+            <Button Grid.Column="3"
+                    Text="&#x25B6;"
+                    WidthRequest="44"
+                    HeightRequest="44"
+                    Padding="0"
+                    BackgroundColor="Transparent"
+                    TextColor="{AppThemeBinding Light=Black, Dark=White}"
+                    Command="{Binding Calendar.NextMonthCommand}"
+                    SemanticProperties.Description="Next month" />
+        </Grid>
+
+        <CollectionView Grid.Row="2"
+                        ItemsSource="{Binding Calendar.WeekdayHeaders}"
+                        SelectionMode="None"
+                        HeightRequest="24">
+            <CollectionView.ItemsLayout>
+                <GridItemsLayout Orientation="Vertical" Span="7" />
+            </CollectionView.ItemsLayout>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                    <Label Text="{Binding .}"
+                           FontSize="12"
+                           TextColor="Gray"
+                           HorizontalTextAlignment="Center" />
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <CollectionView Grid.Row="3"
+                        ItemsSource="{Binding Calendar.Days}"
+                        SelectionMode="None">
+            <CollectionView.ItemsLayout>
+                <GridItemsLayout Orientation="Vertical" Span="7" />
+            </CollectionView.ItemsLayout>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:CalendarDayCell">
+                    <Border Margin="1"
+                            Padding="0,4"
+                            HeightRequest="52"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 6"
+                            BackgroundColor="Transparent"
+                            SemanticProperties.Description="{Binding Description}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer CommandParameter="{Binding .}"
+                                                  Tapped="OnCalendarDayTapped" />
+                        </Border.GestureRecognizers>
+                        <Border.Triggers>
+                            <DataTrigger TargetType="Border" Binding="{Binding ShadeLevel}" Value="1">
+                                <Setter Property="BackgroundColor" Value="#3300A86B" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Border" Binding="{Binding ShadeLevel}" Value="2">
+                                <Setter Property="BackgroundColor" Value="#6600A86B" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Border" Binding="{Binding ShadeLevel}" Value="3">
+                                <Setter Property="BackgroundColor" Value="#9900A86B" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Border" Binding="{Binding ShadeLevel}" Value="4">
+                                <Setter Property="BackgroundColor" Value="#CC00A86B" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsToday}" Value="True">
+                                <Setter Property="StrokeThickness" Value="2" />
+                                <Setter Property="Stroke" Value="{AppThemeBinding Light=#0078D4, Dark=#4CC2FF}" />
+                            </DataTrigger>
+                            <DataTrigger TargetType="Border" Binding="{Binding IsInMonth}" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </DataTrigger>
+                        </Border.Triggers>
+                        <VerticalStackLayout Spacing="2">
+                            <Label Text="{Binding DayNumber}"
+                                   FontSize="14"
+                                   HorizontalTextAlignment="Center" />
+                            <Label Text="{Binding DistanceText}"
+                                   FontSize="9"
+                                   LineBreakMode="NoWrap"
+                                   HorizontalTextAlignment="Center" />
+                        </VerticalStackLayout>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <ActivityIndicator Grid.Row="3"
+                           IsRunning="{Binding History.IsLoading}"
+                           IsVisible="{Binding History.IsLoading}"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           SemanticProperties.Description="Loading walks" />
+
+    </Grid>
+
+</ContentPage>

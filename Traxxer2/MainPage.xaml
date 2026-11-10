@@ -109,18 +109,8 @@
                     <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
                 </ImageButton.Shadow>
             </ImageButton>
-            <ImageButton Source="{AppThemeBinding Light=close, Dark=close_dark}"
-                         WidthRequest="48"
-                         HeightRequest="48"
-                         Padding="12"
-                         CornerRadius="24"
-                         BackgroundColor="{AppThemeBinding Light=White, Dark=#303030}"
-                         Command="{Binding CloseWalkCommand}"
-                         SemanticProperties.Description="Close walk detail">
-                <ImageButton.Shadow>
-                    <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
-                </ImageButton.Shadow>
-            </ImageButton>
+            <controls:CloseButton Command="{Binding CloseWalkCommand}"
+                                  Description="Close walk detail" />
         </HorizontalStackLayout>
 
         <VerticalStackLayout Grid.Row="1"
