@@ -29,6 +29,8 @@ public sealed class MapsuiMapService : IMapService
     const double FitMarginFraction = 0.15;
     const double MinFitExtentMeters = 50;
     const double TrackLineWidth = 6;
+    const double ReturnRouteLineWidth = 6;
+    const double ReturnRouteOutlineWidth = 10;
     const double MinPanPixels = 0.1;
     const double ChangeTolerance = 1e-9;
     const string TileUserAgent = "Traxxer2";
@@ -40,6 +42,12 @@ public sealed class MapsuiMapService : IMapService
     {
         Style = new VectorStyle { Line = new Pen(MapColor.FromArgb(255, 33, 150, 243), TrackLineWidth) },
     };
+
+    readonly MemoryLayer _returnRouteLayer = new("Return route") { Style = null };
+
+    // A white outline under an amber line, so the way back stands out from the blue track on light and dark maps.
+    readonly VectorStyle _returnRouteOutlineStyle = new() { Line = new Pen(MapColor.FromArgb(255, 255, 255, 255), ReturnRouteOutlineWidth) };
+    readonly VectorStyle _returnRouteStyle = new() { Line = new Pen(MapColor.FromArgb(255, 255, 152, 0), ReturnRouteLineWidth) };
 
     readonly MemoryLayer _stopLayer = new("Stops") { Style = null };
     readonly ImageStyle _stopStyle = new() { Image = $"embedded://{FlagIcons.StopResource}" };
@@ -106,6 +114,7 @@ public sealed class MapsuiMapService : IMapService
 
         UpdateBaseLayer();
         map.Layers.Add(_trackLayer);
+        map.Layers.Add(_returnRouteLayer);
         map.Layers.Add(_stopLayer);
         map.Layers.Add(_uTurnLayer);
         map.Layers.Add(_flagLayer);
@@ -300,6 +309,36 @@ public sealed class MapsuiMapService : IMapService
 
         _uTurnLayer.Features = features;
         _uTurnLayer.DataHasChanged();
+    }
+
+    public void SetReturnRoute(IReadOnlyList<Location> route)
+    {
+        ArgumentNullException.ThrowIfNull(route);
+
+        if (route.Count < 2)
+        {
+            ClearReturnRoute();
+            return;
+        }
+
+        var coordinates = new Coordinate[route.Count];
+        for (var i = 0; i < coordinates.Length; i++)
+        {
+            var point = ToMapPoint(route[i]);
+            coordinates[i] = new Coordinate(point.X, point.Y);
+        }
+
+        _returnRouteLayer.Features =
+        [
+            new GeometryFeature(new LineString(coordinates)) { Styles = [_returnRouteOutlineStyle, _returnRouteStyle] },
+        ];
+        _returnRouteLayer.DataHasChanged();
+    }
+
+    public void ClearReturnRoute()
+    {
+        _returnRouteLayer.Features = [];
+        _returnRouteLayer.DataHasChanged();
     }
 
     public void ClearTrack()

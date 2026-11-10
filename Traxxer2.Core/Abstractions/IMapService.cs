@@ -62,6 +62,15 @@ public interface IMapService
     /// </summary>
     void SetUTurns(IReadOnlyList<Location> uTurns);
 
+    /// <summary>
+    /// Highlights the way back to the start of the walk, drawn over the walked route, replacing any route shown
+    /// before. Fewer than two points clears it.
+    /// </summary>
+    void SetReturnRoute(IReadOnlyList<Location> route);
+
+    /// <summary>Removes the highlighted way back to the start.</summary>
+    void ClearReturnRoute();
+
     /// <summary>Removes the route, its flags and the stop and U-turn markers.</summary>
     void ClearTrack();
 

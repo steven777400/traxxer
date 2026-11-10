@@ -25,10 +25,7 @@ namespace Traxxer2.Core.Tracking;
 /// </remarks>
 public static class UTurnDetector
 {
-    // Length of one degree of latitude on a sphere of radius 6371 km, as Location.CalculateDistance uses.
-    const double MetersPerDegree = 111_194.93;
-
-    /// <summary>Candidates this far apart along the track (as a multiple of the tolerance) are different turns.</summary>
+    /// <summary>Candidates
     const double SameTurnToleranceFactor = 2;
 
     /// <summary>
@@ -56,7 +53,7 @@ public static class UTurnDetector
         var epsilon = tolerance / 3;
         var step = Math.Max(epsilon, 1);
 
-        var plane = Project(points);
+        var plane = new LocalPlane(points).Project(points);
         var kept = Simplify(plane, epsilon);
         if (kept.Count < 3)
             return [];
@@ -123,31 +120,11 @@ public static class UTurnDetector
         return false;
     }
 
-    /// <summary>The track in meters east and north of its first point.</summary>
-    static Point[] Project(IReadOnlyList<Location> points)
-    {
-        var origin = points[0];
-        var meanLatitude = points.Average(point => point.Latitude);
-        var metersPerDegreeLongitude = MetersPerDegree * Math.Cos(meanLatitude * Math.PI / 180);
-
-        var plane = new Point[points.Count];
-        for (var i = 0; i < plane.Length; i++)
-        {
-            plane[i] = new Point(
-                NormalizeLongitude(points[i].Longitude - origin.Longitude) * metersPerDegreeLongitude,
-                (points[i].Latitude - origin.Latitude) * MetersPerDegree);
-        }
-
-        return plane;
-    }
-
-    static double NormalizeLongitude(double degrees) => ((degrees + 540) % 360 + 360) % 360 - 180;
-
     /// <summary>
-    /// Douglas-Peucker: the indexes of the points that remain when every dropped point is within
+    /// Douglas-Peucker
     /// <paramref name="epsilon"/> of the line that replaces it. The first and last point always remain.
     /// </summary>
-    static List<int> Simplify(Point[] points, double epsilon)
+    static List<int> Simplify(PlanePoint[] points, double epsilon)
     {
         var keep = new bool[points.Length];
         keep[0] = true;
@@ -164,7 +141,7 @@ public static class UTurnDetector
             var farthestDistance = 0.0;
             for (var i = first + 1; i < last; i++)
             {
-                var distance = DistanceToSegment(points[i], points[first], points[last]);
+                var distance = PlanePoint.DistanceToSegment(points[i], points[first], points[last]);
                 if (distance > farthestDistance)
                 {
                     farthest = i;
@@ -191,7 +168,7 @@ public static class UTurnDetector
     }
 
     /// <summary>The largest distance from any point along <paramref name="from"/> to the line <paramref name="onto"/>.</summary>
-    static double Deviation(List<Point> from, List<Point> onto, double step)
+    static double Deviation(List<PlanePoint> from, List<PlanePoint> onto, double step)
     {
         var worst = 0.0;
         foreach (var sample in Sample(from, step))
@@ -201,7 +178,7 @@ public static class UTurnDetector
     }
 
     /// <summary>Every vertex of the line, with points between them so no two are more than <paramref name="step"/> apart.</summary>
-    static IEnumerable<Point> Sample(List<Point> line, double step)
+    static IEnumerable<PlanePoint> Sample(List<PlanePoint> line, double step)
     {
         for (var i = 0; i < line.Count - 1; i++)
         {
@@ -209,55 +186,30 @@ public static class UTurnDetector
             var to = line[i + 1];
             var parts = Math.Max(1, (int)Math.Ceiling(from.DistanceTo(to) / step));
             for (var part = 0; part < parts; part++)
-                yield return Lerp(from, to, (double)part / parts);
+                yield return PlanePoint.Lerp(from, to, (double)part / parts);
         }
 
         yield return line[^1];
     }
 
-    static double DistanceToPolyline(Point point, List<Point> line)
+    static double DistanceToPolyline(PlanePoint point, List<PlanePoint> line)
     {
         if (line.Count == 1)
             return point.DistanceTo(line[0]);
 
         var nearest = double.PositiveInfinity;
         for (var i = 0; i < line.Count - 1; i++)
-            nearest = Math.Min(nearest, DistanceToSegment(point, line[i], line[i + 1]));
+            nearest = Math.Min(nearest, PlanePoint.DistanceToSegment(point, line[i], line[i + 1]));
 
         return nearest;
     }
 
-    static double DistanceToSegment(Point point, Point a, Point b)
-    {
-        var dx = b.X - a.X;
-        var dy = b.Y - a.Y;
-        var lengthSquared = dx * dx + dy * dy;
-        if (lengthSquared == 0)
-            return point.DistanceTo(a);
-
-        var t = Math.Clamp(((point.X - a.X) * dx + (point.Y - a.Y) * dy) / lengthSquared, 0, 1);
-        return point.DistanceTo(new Point(a.X + t * dx, a.Y + t * dy));
-    }
-
-    static Point Lerp(Point from, Point to, double t) =>
-        new(from.X + (to.X - from.X) * t, from.Y + (to.Y - from.Y) * t);
-
     readonly record struct Candidate(int Vertex, double Deviation);
-
-    readonly record struct Point(double X, double Y)
-    {
-        public double DistanceTo(Point other)
-        {
-            var dx = X - other.X;
-            var dy = Y - other.Y;
-            return Math.Sqrt(dx * dx + dy * dy);
-        }
-    }
 
     /// <summary>A line through the vertices, with the distance along it to each one.</summary>
     sealed class TrackLine
     {
-        public TrackLine(Point[] vertices)
+        public TrackLine(PlanePoint[] vertices)
         {
             Vertices = vertices;
             Along = new double[vertices.Length];
@@ -265,14 +217,14 @@ public static class UTurnDetector
                 Along[i] = Along[i - 1] + vertices[i - 1].DistanceTo(vertices[i]);
         }
 
-        public Point[] Vertices { get; }
+        public PlanePoint[] Vertices { get; }
 
         public double[] Along { get; }
 
         public double Length => Along[^1];
 
         /// <summary>The point that is <paramref name="distance"/> along the line, clamped to its ends.</summary>
-        public Point PointAt(double distance)
+        public PlanePoint PointAt(double distance)
         {
             if (distance <= 0)
                 return Vertices[0];
@@ -287,13 +239,13 @@ public static class UTurnDetector
             // No vertex is exactly there, so it lies between the one before the insertion point and the one at it.
             var next = ~index;
             var previous = next - 1;
-            return Lerp(Vertices[previous], Vertices[next], (distance - Along[previous]) / (Along[next] - Along[previous]));
+            return PlanePoint.Lerp(Vertices[previous], Vertices[next], (distance - Along[previous]) / (Along[next] - Along[previous]));
         }
 
         /// <summary>The part of the line from <paramref name="from"/> to <paramref name="to"/> along it, as vertices.</summary>
-        public List<Point> Slice(double from, double to)
+        public List<PlanePoint> Slice(double from, double to)
         {
-            var slice = new List<Point> { PointAt(from) };
+            var slice = new List<PlanePoint> { PointAt(from) };
             for (var i = 0; i < Vertices.Length; i++)
             {
                 if (Along[i] > from && Along[i] < to)

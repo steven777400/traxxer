@@ -2011,4 +2011,359 @@ public class MainViewModelTests
         Assert.IsFalse(_vm.IsCompassOverlayVisible);
         _map.Received(1).ResetRotation();
     }
+
+    // ---------------------------------------------------------------- Return to start
+
+    const int StepMeters = 4;
+
+    /// <summary>
+    /// Begins a walk and takes it <paramref name="steps"/> steps north at 1 m/s, the way <see cref="OutAndBackPoints"/>
+    /// does; the user is then at the last fix, which the view model has been told about. The fake clock is not moved.
+    /// </summary>
+    Location WalkNorth(int steps)
+    {
+        BeginWalk();
+
+        var latest = _home;
+        for (var step = 1; step <= steps; step++)
+        {
+            latest = _home.MetersNorthOf(step * StepMeters, accuracy: 5, secondsLater: step * StepMeters);
+            _session.Process(latest);
+        }
+
+        _tracking.RaisePositionUpdated(latest);
+        _map.ClearReceivedCalls();
+        return latest;
+    }
+
+    /// <summary>Remembers every route the view model gives the map, newest last.</summary>
+    List<IReadOnlyList<Location>> CaptureReturnRoutes()
+    {
+        var routes = new List<IReadOnlyList<Location>>();
+        _map.When(map => map.SetReturnRoute(Arg.Any<IReadOnlyList<Location>>()))
+            .Do(call => routes.Add(call.Arg<IReadOnlyList<Location>>()));
+        return routes;
+    }
+
+    [TestMethod]
+    public void ReturnToStart_CannotToggleWhenIdle()
+    {
+        Assert.IsFalse(_vm.ToggleReturnToStartCommand.CanExecute(null));
+        Assert.IsFalse(_vm.IsReturnToStartOn);
+        Assert.IsFalse(_vm.IsReturnInfoVisible);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_CanToggleWhileTracking()
+    {
+        BeginWalk();
+
+        Assert.IsTrue(_vm.ToggleReturnToStartCommand.CanExecute(null));
+        Assert.IsFalse(_vm.IsReturnToStartOn);
+        Assert.AreEqual("--", _vm.ReturnDistanceText);
+        Assert.AreEqual("--", _vm.ReturnTimeText);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_Toggle_ShowsTheWayBackOnTheMapAndInTheStats()
+    {
+        WalkNorth(75);
+        var routes = CaptureReturnRoutes();
+
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        Assert.IsTrue(_vm.IsReturnToStartOn);
+        Assert.IsTrue(_vm.IsReturnInfoVisible);
+        Assert.HasCount(1, routes);
+        Assert.AreSame(_session.Points[^1], routes[0][0]);
+        Assert.AreSame(_session.Points[0], routes[0][^1]);
+        Assert.AreEqual(DistanceFormatter.Format(300), _vm.ReturnDistanceText);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_Toggle_WithTheWalkedPaceUnknown_EstimatesTheTimeAtThreeMilesAnHour()
+    {
+        WalkNorth(75);
+
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        // No time has passed on the clock, so there is no average to use: 300 m at 1.341 m/s is a little under 4 min.
+        Assert.AreEqual("4 min", _vm.ReturnTimeText);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_Toggle_AfterEnoughMovingTime_EstimatesFromTheAverageSpeed()
+    {
+        WalkNorth(75);
+        _time.Advance(TimeSpan.FromSeconds(300));
+
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        // 300 m in 300 s is 1 m/s, so 300 m back takes 5 min.
+        Assert.AreEqual("5 min", _vm.ReturnTimeText);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_Tick_RefreshesTheTimeEstimateWithoutWorkingTheRouteOutAgain()
+    {
+        WalkNorth(75);
+        var routes = CaptureReturnRoutes();
+        _vm.ToggleReturnToStartCommand.Execute(null);
+        Assert.AreEqual("4 min", _vm.ReturnTimeText);
+
+        _time.Advance(TimeSpan.FromSeconds(300));
+        _ticker.RaiseTick();
+
+        Assert.AreEqual("5 min", _vm.ReturnTimeText);
+        Assert.HasCount(1, routes);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_Toggle_ZoomsOnceToFitTheWayBackAndTheUser()
+    {
+        var latest = WalkNorth(75);
+        IReadOnlyList<Location>? zoomedTo = null;
+        var zooms = 0;
+        _map.When(map => map.ZoomToFit(Arg.Any<IReadOnlyList<Location>>())).Do(call =>
+        {
+            zoomedTo = call.Arg<IReadOnlyList<Location>>();
+            zooms++;
+        });
+        var routes = CaptureReturnRoutes();
+
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        Assert.AreEqual(1, zooms);
+        Assert.IsNotNull(zoomedTo);
+        Assert.AreEqual(routes[0].Count + 1, zoomedTo.Count);
+        Assert.AreSame(_session.Points[0], zoomedTo[routes[0].Count - 1]);
+        Assert.AreSame(latest, zoomedTo[^1]);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_Toggle_StopsTheMapFollowingTheUser()
+    {
+        WalkNorth(75);
+        Assert.IsTrue(_vm.IsLocationLocked);
+
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        Assert.IsFalse(_vm.IsLocationLocked);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_Toggle_SwitchesATrackUpMapToNorthUpBeforeZooming()
+    {
+        WalkNorth(75);
+        _vm.ToggleOrientationCommand.Execute(null);
+        Assert.IsTrue(_vm.IsTrackUp);
+        _map.ClearReceivedCalls();
+        var calls = new List<string>();
+        _map.When(map => map.ResetRotation()).Do(_ => calls.Add("north-up"));
+        _map.When(map => map.ZoomToFit(Arg.Any<IReadOnlyList<Location>>())).Do(_ => calls.Add("zoom"));
+
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        Assert.IsFalse(_vm.IsTrackUp);
+        Assert.IsFalse(_vm.IsCompassOverlayVisible);
+        CollectionAssert.AreEqual(new[] { "north-up", "zoom" }, calls);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_Toggle_WhenAlreadyNorthUp_DoesNotResetTheRotation()
+    {
+        WalkNorth(75);
+
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        _map.DidNotReceive().ResetRotation();
+    }
+
+    [TestMethod]
+    public void ReturnToStart_PositionUpdates_DoNotZoomOrFollowAgain()
+    {
+        WalkNorth(75);
+        _vm.ToggleReturnToStartCommand.Execute(null);
+        _map.ClearReceivedCalls();
+
+        _tracking.RaisePositionUpdated(_home.MetersNorthOf(304, accuracy: 5, secondsLater: 304));
+        _tracking.RaiseTrackUpdated();
+
+        _map.DidNotReceiveWithAnyArgs().ZoomToFit(default!);
+        _map.DidNotReceiveWithAnyArgs().CenterOn(default!);
+        Assert.IsFalse(_vm.IsLocationLocked);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_TrackUpdate_WorksTheWayBackOutAgain()
+    {
+        WalkNorth(75);
+        var routes = CaptureReturnRoutes();
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        _session.Process(_home.MetersNorthOf(304, accuracy: 5, secondsLater: 304));
+        _tracking.RaiseTrackUpdated();
+
+        Assert.HasCount(2, routes);
+        Assert.AreSame(_session.Points[^1], routes[1][0]);
+        Assert.AreEqual(DistanceFormatter.Format(304), _vm.ReturnDistanceText);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_WhenTheTrackHasNotChanged_DoesNotWorkTheWayBackOutAgain()
+    {
+        WalkNorth(75);
+        var routes = CaptureReturnRoutes();
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        _tracking.RaiseTrackUpdated();
+        _tracking.RaiseTrackUpdated();
+        _ticker.RaiseTick();
+
+        Assert.HasCount(1, routes);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_WalkThatEndedWhereItBegan_ShowsNoDistanceAndLessThanAMinute()
+    {
+        WalkOutAndBack();
+        _tracking.RaiseStateChanged(TrackingState.Tracking);
+
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        Assert.IsTrue(_vm.IsReturnToStartOn);
+        Assert.AreEqual(DistanceFormatter.Format(0), _vm.ReturnDistanceText);
+        Assert.AreEqual("< 1 min", _vm.ReturnTimeText);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_BeforeThereIsATrack_ShowsPlaceholders()
+    {
+        BeginWalk();
+
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        Assert.IsTrue(_vm.IsReturnToStartOn);
+        Assert.IsTrue(_vm.IsReturnInfoVisible);
+        Assert.AreEqual("--", _vm.ReturnDistanceText);
+        Assert.AreEqual("--", _vm.ReturnTimeText);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_WhenTheTrackGrowsFromASinglePoint_ShowsTheWayBackOnceThereIsOne()
+    {
+        BeginWalk();
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        _session.Process(_home.MetersNorthOf(StepMeters, accuracy: 5, secondsLater: StepMeters));
+        _tracking.RaiseTrackUpdated();
+
+        Assert.AreEqual(DistanceFormatter.Format(StepMeters), _vm.ReturnDistanceText);
+        Assert.AreNotEqual("--", _vm.ReturnTimeText);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_ToggleOff_RemovesTheWayBackAndHidesTheStats()
+    {
+        WalkNorth(75);
+        _vm.ToggleReturnToStartCommand.Execute(null);
+        _map.ClearReceivedCalls();
+
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        Assert.IsFalse(_vm.IsReturnToStartOn);
+        Assert.IsFalse(_vm.IsReturnInfoVisible);
+        Assert.AreEqual("--", _vm.ReturnDistanceText);
+        Assert.AreEqual("--", _vm.ReturnTimeText);
+        _map.Received(1).ClearReturnRoute();
+        _map.DidNotReceiveWithAnyArgs().ZoomToFit(default!);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_AfterToggleOff_NoLongerFollowsTheTrack()
+    {
+        WalkNorth(75);
+        _vm.ToggleReturnToStartCommand.Execute(null);
+        _vm.ToggleReturnToStartCommand.Execute(null);
+        _map.ClearReceivedCalls();
+
+        _session.Process(_home.MetersNorthOf(304, accuracy: 5, secondsLater: 304));
+        _tracking.RaiseTrackUpdated();
+        _ticker.RaiseTick();
+
+        _map.DidNotReceiveWithAnyArgs().SetReturnRoute(default!);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_ToggleOffAndOn_WorksTheWayBackOutAgainAndZoomsAgain()
+    {
+        WalkNorth(75);
+        var routes = CaptureReturnRoutes();
+        _vm.ToggleReturnToStartCommand.Execute(null);
+        _vm.ToggleReturnToStartCommand.Execute(null);
+        _map.ClearReceivedCalls();
+
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        Assert.IsTrue(_vm.IsReturnToStartOn);
+        Assert.HasCount(2, routes);
+        _map.Received(1).ZoomToFit(Arg.Any<IReadOnlyList<Location>>());
+    }
+
+    [TestMethod]
+    public void ReturnToStart_StaysOnWhileTheWalkGoesOn()
+    {
+        WalkNorth(75);
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        _tracking.RaiseTrackUpdated();
+        _ticker.RaiseTick();
+        UserPansTheMap();
+
+        Assert.IsTrue(_vm.IsReturnToStartOn);
+        Assert.IsTrue(_vm.IsReturnInfoVisible);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_StoppingTheWalk_TurnsItOffAndRemovesTheWayBack()
+    {
+        WalkNorth(75);
+        _vm.ToggleReturnToStartCommand.Execute(null);
+        _map.ClearReceivedCalls();
+
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        Assert.IsFalse(_vm.IsReturnToStartOn);
+        Assert.IsFalse(_vm.IsReturnInfoVisible);
+        Assert.AreEqual("--", _vm.ReturnDistanceText);
+        Assert.AreEqual("--", _vm.ReturnTimeText);
+        _map.Received(1).ClearReturnRoute();
+        Assert.IsFalse(_vm.ToggleReturnToStartCommand.CanExecute(null));
+    }
+
+    [TestMethod]
+    public void ReturnToStart_AfterAWalkEnds_IsOffForTheNextWalk()
+    {
+        WalkNorth(75);
+        _vm.ToggleReturnToStartCommand.Execute(null);
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+        _session.Stop();
+
+        BeginWalk();
+
+        Assert.IsFalse(_vm.IsReturnToStartOn);
+        Assert.IsFalse(_vm.IsReturnInfoVisible);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_WhileLocating_IsNotShown()
+    {
+        WalkNorth(75);
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        _tracking.RaiseStateChanged(TrackingState.Locating);
+
+        Assert.IsFalse(_vm.IsReturnToStartOn);
+        Assert.IsFalse(_vm.IsReturnInfoVisible);
+    }
 }

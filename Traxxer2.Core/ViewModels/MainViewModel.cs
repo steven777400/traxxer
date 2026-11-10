@@ -22,6 +22,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     const DistanceUnit DisplayUnit = TrackingStatusFormatter.DisplayUnit;
     static readonly TimeSpan StatsRefreshInterval = TimeSpan.FromSeconds(1);
     const double MinRotationDegrees = 1;
+    const string NoReturnText = "--";
 
     readonly ITrackingService _tracking;
     readonly IPermissionService _permissions;
@@ -42,6 +43,12 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     TrackingSession? _liveUTurnsSession;
     int _liveUTurnsVersion;
 
+    // The way back to the start, like the U-turns, depends only on the track, so it is not worked out again until the
+    // session's version changes. The time estimate does depend on the clock, so it is refreshed separately.
+    ReturnRoute _returnRoute = ReturnRoute.Empty;
+    TrackingSession? _returnRouteSession;
+    int _returnRouteVersion;
+
     Location? _currentLocation;
     bool _isInitializing;
     bool _notificationWarningShown;
@@ -57,7 +64,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [NotifyPropertyChangedFor(nameof(CanShowWalk))]
     [NotifyPropertyChangedFor(nameof(IsStatsVisible))]
     [NotifyPropertyChangedFor(nameof(IsCompassOverlayVisible))]
+    [NotifyPropertyChangedFor(nameof(IsReturnInfoVisible))]
     [NotifyCanExecuteChangedFor(nameof(ToggleOrientationCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleReturnToStartCommand))]
     TrackingState _state;
 
     /// <summary>
@@ -112,6 +121,22 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     /// </summary>
     [ObservableProperty]
     bool _isLocationLocked;
+
+    /// <summary>
+    /// True while the way back to the start is shown on the map and in the stats. Only ever set while tracking; stays on
+    /// until the user turns it off or tracking ends.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsReturnInfoVisible))]
+    bool _isReturnToStartOn;
+
+    /// <summary>The length of the way back to the start along the walked track, e.g. "0.4 mi", or "--" when there is none yet.</summary>
+    [ObservableProperty]
+    string _returnDistanceText = NoReturnText;
+
+    /// <summary>The estimated time to walk back to the start, e.g. "17 min", or "--" when there is no route yet.</summary>
+    [ObservableProperty]
+    string _returnTimeText = NoReturnText;
 
     /// <summary>The saved walk being shown instead of the live panel, or null when the live panel is showing.</summary>
     [ObservableProperty]
@@ -177,6 +202,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
     /// <summary>True while the circular compass display wraps the map.</summary>
     public bool IsCompassOverlayVisible => IsTrackUp && IsTracking;
+
+    /// <summary>True while the extra stats row with the distance and time back to the start is shown.</summary>
+    public bool IsReturnInfoVisible => IsReturnToStartOn && IsTracking;
 
     public bool IsViewingWalk => WalkDetail is not null;
 
@@ -413,6 +441,88 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _map.SetRotation(TrackBearing);
     }
 
+    /// <summary>
+    /// Turns the way back to the start on or off. Turning it on switches a track-up map to north-up first, works out
+    /// the way back, stops the map following the user and zooms once to fit the way back and the user; the map is
+    /// not zoomed again afterwards.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(IsTracking))]
+    void ToggleReturnToStart()
+    {
+        if (IsReturnToStartOn)
+        {
+            ClearReturnToStart();
+            return;
+        }
+
+        IsReturnToStartOn = true;
+
+        if (IsTrackUp)
+        {
+            IsTrackUp = false;
+            _map.ResetRotation();
+        }
+
+        RefreshReturnRoute();
+        IsLocationLocked = false;
+
+        var view = new List<Location>(_returnRoute.Points);
+        if (_currentLocation is { } location)
+            view.Add(location);
+
+        _map.ZoomToFit(view);
+    }
+
+    /// <summary>Turns the way back to the start off: removes it from the map and the stats, and forgets it.</summary>
+    void ClearReturnToStart()
+    {
+        if (!IsReturnToStartOn)
+            return;
+
+        IsReturnToStartOn = false;
+        _returnRoute = ReturnRoute.Empty;
+        _returnRouteSession = null;
+        ReturnDistanceText = NoReturnText;
+        ReturnTimeText = NoReturnText;
+        _map.ClearReturnRoute();
+    }
+
+    /// <summary>Works out the way back again when the track has changed, draws it, and refreshes its estimates.</summary>
+    void RefreshReturnRoute()
+    {
+        if (!IsReturnToStartOn)
+            return;
+
+        var session = _tracking.Session;
+        if (!ReferenceEquals(session, _returnRouteSession) || session.Version != _returnRouteVersion)
+        {
+            _returnRoute = ReturnRouteFinder.Find(session.Points);
+            _returnRouteSession = session;
+            _returnRouteVersion = session.Version;
+            _map.SetReturnRoute(_returnRoute.Points);
+        }
+
+        RefreshReturnEstimate();
+    }
+
+    void RefreshReturnEstimate()
+    {
+        if (!IsReturnToStartOn)
+            return;
+
+        if (_returnRoute.Points.Count == 0)
+        {
+            ReturnDistanceText = NoReturnText;
+            ReturnTimeText = NoReturnText;
+            return;
+        }
+
+        var session = _tracking.Session;
+        var time = ReturnTimeEstimator.Estimate(_returnRoute.Meters, session.TotalMeters, session.Elapsed, session.Stops);
+        ReturnDistanceText = DistanceFormatter.Format(_returnRoute.Meters, DisplayUnit);
+        ReturnTimeText = DurationFormatter.FormatApproximate(time);
+    }
+
     void OnStateChanged(object? sender, EventArgs e)
     {
         State = _tracking.State;
@@ -427,6 +537,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
                 IsTrackUp = false;
                 _map.ResetRotation();
             }
+
+            ClearReturnToStart();
         }
 
         // A walk starting always takes over the page, whatever was on show.
@@ -603,6 +715,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         ElapsedText = DurationFormatter.Format(session.Elapsed);
         DistanceText = DistanceFormatter.Format(session.TotalMeters, DisplayUnit);
         RefreshSpeed();
+        RefreshReturnRoute();
     }
 
     void RefreshSpeed()

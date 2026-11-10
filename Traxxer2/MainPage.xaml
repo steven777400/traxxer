@@ -35,6 +35,33 @@
                                    IsVisible="{Binding IsCompassOverlayVisible}" />
 
         <ImageButton Grid.Row="0"
+                     Source="{AppThemeBinding Light=return_start, Dark=return_start_dark}"
+                      HorizontalOptions="End"
+                      VerticalOptions="End"
+                      Margin="16,16,16,136"
+                      WidthRequest="48"
+                      HeightRequest="48"
+                      Padding="12"
+                      CornerRadius="24"
+                      BackgroundColor="{AppThemeBinding Light=White, Dark=#303030}"
+                      IsVisible="{Binding IsTracking}"
+                      Command="{Binding ToggleReturnToStartCommand}"
+                      SemanticProperties.Description="Show the way back to the start">
+            <ImageButton.Shadow>
+                <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
+            </ImageButton.Shadow>
+            <ImageButton.Triggers>
+                <DataTrigger TargetType="ImageButton"
+                             Binding="{Binding IsReturnToStartOn}"
+                             Value="True">
+                    <Setter Property="Source" Value="{AppThemeBinding Light=return_start_active, Dark=return_start_active_dark}" />
+                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#FFF3E0, Dark=#4E342E}" />
+                    <Setter Property="SemanticProperties.Description" Value="Hide the way back to the start" />
+                </DataTrigger>
+            </ImageButton.Triggers>
+        </ImageButton>
+
+        <ImageButton Grid.Row="0"
                      Source="{AppThemeBinding Light=north_up, Dark=north_up_dark}"
                       HorizontalOptions="End"
                       VerticalOptions="End"
@@ -169,6 +196,33 @@
                            FontSize="22"
                            FontAttributes="Bold"
                            HorizontalTextAlignment="Center" />
+                </VerticalStackLayout>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,*"
+                  IsVisible="{Binding IsReturnInfoVisible}">
+                <VerticalStackLayout Grid.Column="0" HorizontalOptions="Center">
+                    <Label Text="To start"
+                           FontSize="14"
+                           HorizontalTextAlignment="Center"
+                           TextColor="Gray" />
+                    <Label Text="{Binding ReturnDistanceText}"
+                           FontSize="22"
+                           FontAttributes="Bold"
+                           HorizontalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light=#E65100, Dark=#FFB74D}" />
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Grid.Column="1" HorizontalOptions="Center">
+                    <Label Text="Est. time back"
+                           FontSize="14"
+                           HorizontalTextAlignment="Center"
+                           TextColor="Gray" />
+                    <Label Text="{Binding ReturnTimeText}"
+                           FontSize="22"
+                           FontAttributes="Bold"
+                           HorizontalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light=#E65100, Dark=#FFB74D}" />
                 </VerticalStackLayout>
             </Grid>
 

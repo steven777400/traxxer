@@ -67,4 +67,22 @@ public sealed record TrackingOptions
     /// or a return along a parallel street is not a U-turn.
     /// </summary>
     public double UTurnRetraceToleranceMeters { get; init; } = 15;
+
+    /// <summary>
+    /// The pace (in meters per second, 3 mph by default) used to estimate the time back to the start while there is
+    /// too little moving time to work out the walk's own average.
+    /// </summary>
+    public double ReturnFallbackSpeedMetersPerSecond { get; init; } = 1.341;
+
+    /// <summary>
+    /// How long the user must have been moving before the average speed of the walk, rather than
+    /// <see cref="ReturnFallbackSpeedMetersPerSecond"/>, is used to estimate the time back to the start.
+    /// </summary>
+    public TimeSpan ReturnMinMovingTime { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Size (in meters) of the grid cells used to find the places where the track crosses itself when working out the
+    /// way back to the start. Only affects speed, not the result.
+    /// </summary>
+    public double ReturnRouteGridCellMeters { get; init; } = 25;
 }
