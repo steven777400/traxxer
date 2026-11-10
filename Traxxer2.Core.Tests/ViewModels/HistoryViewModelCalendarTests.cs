@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
 using Traxxer2.Core.Abstractions;
+using Traxxer2.Core.Formatting;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tests.Fakes;
 using Traxxer2.Core.Tests.TestData;
@@ -139,5 +140,85 @@ public class HistoryViewModelCalendarTests
         _saved.Raise(Walk(2025, 3, 18, 1500));
 
         Assert.AreEqual(1500, Cell(2025, 3, 18).TotalMeters);
+    }
+
+    static string Distance(double meters) =>
+        DistanceFormatter.Format(meters, TrackingStatusFormatter.DisplayUnit);
+
+    [TestMethod]
+    public async Task Summary_CurrentMonth_AveragesOverDaysSoFarIncludingToday()
+    {
+        ArrangeWalks(Walk(2025, 3, 5, 1000), Walk(2025, 3, 20, 3000));
+        await _vm.LoadAsync();
+
+        _vm.Calendar.ShowCurrentMonth();
+
+        // Today is the 20th, so the 4000 m total is spread over 20 days.
+        Assert.IsTrue(_vm.Calendar.HasSummary);
+        Assert.AreEqual(Distance(4000), _vm.Calendar.TotalDistanceText);
+        Assert.AreEqual(Distance(200), _vm.Calendar.AverageDistanceText);
+    }
+
+    [TestMethod]
+    public async Task Summary_PastMonth_AveragesOverWholeMonth()
+    {
+        ArrangeWalks(Walk(2025, 2, 10, 2800), Walk(2025, 3, 5, 5000));
+        await _vm.LoadAsync();
+
+        _vm.Calendar.ShowMonth(2025, 2);
+
+        Assert.IsTrue(_vm.Calendar.HasSummary);
+        Assert.AreEqual(Distance(2800), _vm.Calendar.TotalDistanceText);
+        Assert.AreEqual(Distance(100), _vm.Calendar.AverageDistanceText);
+    }
+
+    [TestMethod]
+    public async Task Summary_LeapFebruary_AveragesOver29Days()
+    {
+        ArrangeWalks(Walk(2024, 2, 10, 2900));
+        await _vm.LoadAsync();
+
+        _vm.Calendar.ShowMonth(2024, 2);
+
+        Assert.AreEqual(Distance(100), _vm.Calendar.AverageDistanceText);
+    }
+
+    [TestMethod]
+    public async Task Summary_MonthWithoutWalks_ShowsZero()
+    {
+        await _vm.LoadAsync();
+
+        _vm.Calendar.ShowCurrentMonth();
+
+        Assert.IsTrue(_vm.Calendar.HasSummary);
+        Assert.AreEqual(Distance(0), _vm.Calendar.TotalDistanceText);
+        Assert.AreEqual(Distance(0), _vm.Calendar.AverageDistanceText);
+    }
+
+    [TestMethod]
+    public async Task Summary_FutureMonth_IsHidden_AndReturnsWhenShowingCurrentMonth()
+    {
+        await _vm.LoadAsync();
+
+        _vm.Calendar.ShowMonth(2025, 4);
+        Assert.IsFalse(_vm.Calendar.HasSummary);
+
+        _vm.Calendar.ShowMonth(2026, 1);
+        Assert.IsFalse(_vm.Calendar.HasSummary);
+
+        _vm.Calendar.ShowCurrentMonth();
+        Assert.IsTrue(_vm.Calendar.HasSummary);
+    }
+
+    [TestMethod]
+    public async Task SavedWalk_UpdatesSummary()
+    {
+        await _vm.LoadAsync();
+        _vm.Calendar.ShowCurrentMonth();
+
+        _saved.Raise(Walk(2025, 3, 18, 4000));
+
+        Assert.AreEqual(Distance(4000), _vm.Calendar.TotalDistanceText);
+        Assert.AreEqual(Distance(200), _vm.Calendar.AverageDistanceText);
     }
 }

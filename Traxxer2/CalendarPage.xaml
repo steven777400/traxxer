@@ -9,7 +9,7 @@
              Shell.NavBarIsVisible="False"
              BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}">
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*"
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto"
           RowSpacing="4"
           Padding="12,0,12,12"
           SafeAreaEdges="Container">
@@ -141,6 +141,34 @@
                            HorizontalOptions="Center"
                            VerticalOptions="Center"
                            SemanticProperties.Description="Loading walks" />
+
+        <!-- Total distance for the shown month and the average per day over the days that have happened so far, as a
+             two-column table centered right below the calendar; the right-aligned values line up. -->
+        <Grid Grid.Row="4"
+              ColumnDefinitions="Auto,Auto"
+              RowDefinitions="Auto,Auto"
+              ColumnSpacing="16"
+              RowSpacing="2"
+              Margin="0,8,0,0"
+              HorizontalOptions="Center"
+              IsVisible="{Binding Calendar.HasSummary}">
+            <Label Grid.Row="0" Grid.Column="0"
+                   Text="Month total"
+                   FontSize="16" />
+            <Label Grid.Row="0" Grid.Column="1"
+                   Text="{Binding Calendar.TotalDistanceText}"
+                   FontSize="16"
+                   FontAttributes="Bold"
+                   HorizontalTextAlignment="End" />
+            <Label Grid.Row="1" Grid.Column="0"
+                   Text="Average per day"
+                   FontSize="16" />
+            <Label Grid.Row="1" Grid.Column="1"
+                   Text="{Binding Calendar.AverageDistanceText}"
+                   FontSize="16"
+                   FontAttributes="Bold"
+                   HorizontalTextAlignment="End" />
+        </Grid>
 
     </Grid>
 

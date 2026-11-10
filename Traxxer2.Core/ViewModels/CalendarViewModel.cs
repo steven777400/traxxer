@@ -74,6 +74,20 @@ public sealed partial class CalendarViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(MonthTitle))]
     int _selectedMonthIndex;
 
+    /// <summary>False for a month that has not started yet, where there is no summary to show.</summary>
+    [ObservableProperty]
+    bool _hasSummary;
+
+    /// <summary>The shown month's total distance, e.g. "12.34 mi".</summary>
+    [ObservableProperty]
+    string _totalDistanceText = string.Empty;
+
+    /// <summary>
+    /// The shown month's average distance per day, over the days that have happened so far, e.g. "0.62 mi".
+    /// </summary>
+    [ObservableProperty]
+    string _averageDistanceText = string.Empty;
+
     public CalendarViewModel(Func<IReadOnlyCollection<WalkHistoryRow>> walks, TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(walks);
@@ -208,8 +222,19 @@ public sealed partial class CalendarViewModel : ObservableObject
             OnPropertyChanged(nameof(SelectedYear));
         }
 
+        var calendarDays = WalkCalendarBuilder.Build(walks, SelectedYear, Month, FirstDayOfWeek);
+
         Days.Clear();
-        foreach (var day in WalkCalendarBuilder.Build(walks, SelectedYear, Month, FirstDayOfWeek))
+        foreach (var day in calendarDays)
             Days.Add(new CalendarDayCell(day, day.Date == today));
+
+        UpdateSummary(WalkCalendarSummary.Create(calendarDays, SelectedYear, Month, today));
+    }
+
+    void UpdateSummary(WalkCalendarSummary summary)
+    {
+        HasSummary = summary.HasElapsedDays;
+        TotalDistanceText = DistanceFormatter.Format(summary.TotalMeters, TrackingStatusFormatter.DisplayUnit);
+        AverageDistanceText = DistanceFormatter.Format(summary.AverageMetersPerDay, TrackingStatusFormatter.DisplayUnit);
     }
 }
