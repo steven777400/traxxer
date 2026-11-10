@@ -21,6 +21,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Expose `TrackingOptions` (accuracy / minimum movement) in a settings page
 - [ ] Calorie burn estimation (see CalorieEstimation.md for details), including show on history list and calendar view, and export in GPX metadata
 - [ ] Bike vs walk mode (different distance filters, different calorie burn formula)
+- [ ] Configurable goal for total calories per day, and color the calendar days based on this goal (e.g., red if below, green if above)
 - [x] Track-up compass mode while tracking: a button above the recenter button switches between north-up and track-up. Track-up rotates the map so the GPS direction of travel (`TrackBearingEstimator`, which keeps the last bearing when slow or barely moving) is up, follows the user, and shows the map only inside a circular compass ring with N/NE/E/... labels (`CompassRingView`). The location arrow still follows the device compass. Every walk starts north-up.
 - [ ] Speedometer in compass mode
 - [x] display list of previous walks with date, duration, distance
@@ -44,6 +45,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] When tracking, the current location indicator should be in the shape of an arrow pointing in the direction the user is facing based on the device compass, rather than a simple blue dot.  If the device does not have a compass, then use the blue dot. (`ICompassService` / `MauiCompassService` read the compass only while tracking; `MainViewModel` calls `IMapService.ShowHeading` / `ClearHeading`, which switch Mapsui's `MyLocationLayer` between its direction arrow and the dot. The dot shows until the first heading arrives, and always without a compass.)
 - [x] When not tracking, don't show the bottom bar with the speed distance etc
 - [x] In the history list, show a small route thumbnail (64x64, route line only) on each row, and re-lay out the row so the walk name and date get the full width: the name and date sit on their own lines, with the distance and duration stacked on the left of a bottom row and the thumbnail on the right (`RoutePreview`, `RoutePreviewView`, `WalkHistoryRow`). The simplified route (at most 40 points) is cached in `index.json`, whose version is now 2, so older indexes are rebuilt from the walk files, which backfills existing walks. Walks without a usable route (fewer than two points, or under 10 m) show no thumbnail.
+- [ ] When tapped on any map flag, show the elapsed time and distance to that point, and also a button or link to open that point in the system map app.
 
 ## Platform support
 
@@ -62,6 +64,8 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Dark map in dark mode: when the app theme is dark, `MapsuiMapService` swaps the OpenStreetMap base layer for `DarkTileSource`, which inverts each tile's brightness and keeps its hues (SkiaSharp color matrix, same as CSS `invert(100%) hue-rotate(180deg)`), and swaps back when the theme changes. The exported walk image stays light.
 - [ ] Add a confirmation before stopping a walk, or an undo option
 - [ ] Add a pause / resume option
+- [ ] Calendar view truncate to one decimal place?
+- [ ] Remove the debug text from the map
 - [ ] Review accessibility (semantic descriptions, font scaling, contrast)
 - [ ] Replace template app icon, splash screen and brand color (`#512BD4`)
 
