@@ -14,49 +14,77 @@ public sealed class DarkTileSource : HttpTileSource
 {
     const string UrlFormatter = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
-    // Row-major 4x5 color matrix (R, G, B, A, offset per output channel, offsets normalized to 0..1): brightness
-    // inverted around the hue axis, then scaled by 0.9 around mid-gray.
-    static readonly float[] DarkMatrix =
+    // out = Lift + Gain * (1 - hueRotated(in))
+    // Lift = 0.05 / Gain = 0.90 reproduces the previous look. Raise Lift for brighter tiles
+    // and keep Lift + Gain <= 1 so highlights (labels, roads) don't clip.
+/*
+ * Lift	Gain	Land result
+0.05	0.90	about 29/255 (original)
+0.10	0.90	about 43/255
+0.14	0.86	about 52/255 (proposed)
+0.20	0.80	about 65/255
+*/
+const float Lift = 0.2f;
+const float Gain = 0.9f;
+
+static readonly float[] DarkMatrix = CreateDarkMatrix(Lift, Gain);
+
+static float[] CreateDarkMatrix(float lift, float gain)
+{
+    // CSS hue-rotate(180deg), row-major 3x3 (each row sums to 1).
+    ReadOnlySpan<float> hue =
     [
-        0.5166f, -1.2870f, -0.1296f, 0, 0.95f,
-        -0.3834f, -0.3870f, -0.1296f, 0, 0.95f,
-        -0.3834f, -1.2870f, 0.7704f, 0, 0.95f,
-        0, 0, 0, 1, 0,
+         -0.574f, 1.430f,  0.144f,
+          0.426f, 0.430f,  0.144f,
+          0.426f, 1.430f, -0.856f,
     ];
 
-    public DarkTileSource(string userAgent)
-        : base(
-            new GlobalSphericalMercator(),
-            UrlFormatter,
-            name: "OpenStreetMap (dark)",
-            attribution: new Attribution("© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"),
-            configureHttpRequestMessage: request => request.Headers.TryAddWithoutValidation("User-Agent", userAgent))
+    var matrix = new float[20];
+    for (var row = 0; row < 3; row++)
     {
+        for (var col = 0; col < 3; col++)
+            matrix[row * 5 + col] = -gain * hue[row * 3 + col];
+
+        matrix[row * 5 + 4] = lift + gain; // offset = lift + gain, since out = (lift + gain) - gain * hue * in
     }
 
-    public override async Task<byte[]?> GetTileAsync(HttpClient httpClient, TileInfo tileInfo, CancellationToken? cancellationToken = null)
+    matrix[18] = 1; // alpha passthrough
+    return matrix;
+}
+
+public DarkTileSource(string userAgent)
+    : base(
+        new GlobalSphericalMercator(),
+        UrlFormatter,
+        name: "OpenStreetMap (dark)",
+        attribution: new Attribution("© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"),
+        configureHttpRequestMessage: request => request.Headers.TryAddWithoutValidation("User-Agent", userAgent))
+{
+}
+
+public override async Task<byte[]?> GetTileAsync(HttpClient httpClient, TileInfo tileInfo, CancellationToken? cancellationToken = null)
+{
+    var tile = await base.GetTileAsync(httpClient, tileInfo, cancellationToken).ConfigureAwait(false);
+    return tile is null ? null : Darken(tile);
+}
+
+/// <summary>Returns <paramref name="tile"/> recolored for dark mode, or unchanged if it cannot be decoded.</summary>
+static byte[] Darken(byte[] tile)
+{
+    using var source = SKBitmap.Decode(tile);
+    if (source is null)
+        return tile;
+
+    using var target = new SKBitmap(source.Width, source.Height);
+    using (var canvas = new SKCanvas(target))
+    using (var filter = SKColorFilter.CreateColorMatrix(DarkMatrix))
+    using (var paint = new SKPaint { ColorFilter = filter })
     {
-        var tile = await base.GetTileAsync(httpClient, tileInfo, cancellationToken).ConfigureAwait(false);
-        return tile is null ? null : Darken(tile);
+        canvas.DrawBitmap(source, 0, 0, paint);
     }
 
-    /// <summary>Returns <paramref name="tile"/> recolored for dark mode, or unchanged if it cannot be decoded.</summary>
-    static byte[] Darken(byte[] tile)
-    {
-        using var source = SKBitmap.Decode(tile);
-        if (source is null)
-            return tile;
-
-        using var target = new SKBitmap(source.Width, source.Height);
-        using (var canvas = new SKCanvas(target))
-        using (var filter = SKColorFilter.CreateColorMatrix(DarkMatrix))
-        using (var paint = new SKPaint { ColorFilter = filter })
-        {
-            canvas.DrawBitmap(source, 0, 0, paint);
-        }
-
-        using var image = SKImage.FromBitmap(target);
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-        return data.ToArray();
-    }
+    using var image = SKImage.FromBitmap(target);
+    using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+    return data.ToArray();
+}
 }

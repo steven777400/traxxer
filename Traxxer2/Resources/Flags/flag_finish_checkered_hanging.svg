@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
   <!-- flag_finish_checkered.svg flipped upside down: the foot of the pole is at the top. -->
   <g transform="translate(0 32) scale(1 -1)">
+    <rect x="3" y="2" width="2.5" height="30" rx="1" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/>
+    <rect x="5.5" y="3" width="22" height="13" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/>
     <rect x="3" y="2" width="2.5" height="30" rx="1" fill="#424242"/>
     <rect x="5.5" y="3" width="22" height="13" fill="#FFFFFF" stroke="#212121" stroke-width="1"/>
     <g fill="#212121">
