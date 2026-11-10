@@ -24,6 +24,16 @@
                                   Bearing="{Binding TrackBearing}"
                                   IsVisible="{Binding IsCompassOverlayVisible}" />
 
+        <!-- Speed in large outlined digits at the centre of the compass. The view is translucent as a whole, so the
+             location marker under it shows through. -->
+        <controls:CompassSpeedView Grid.Row="0"
+                                   HorizontalOptions="Fill"
+                                   VerticalOptions="Fill"
+                                   InputTransparent="True"
+                                   Opacity="0.75"
+                                   SpeedText="{Binding WholeSpeedText}"
+                                   IsVisible="{Binding IsCompassOverlayVisible}" />
+
         <ImageButton Grid.Row="0"
                      Source="{AppThemeBinding Light=north_up, Dark=north_up_dark}"
                       HorizontalOptions="End"

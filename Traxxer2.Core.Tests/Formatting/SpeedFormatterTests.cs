@@ -99,4 +99,61 @@ public class SpeedFormatterTests
     {
         Assert.AreEqual("9.0 km/h", SpeedFormatter.FormatOrPlaceholder(2.5, DistanceUnit.Kilometers, Invariant));
     }
+
+    [TestMethod]
+    public void FormatWholeOrEmpty_Null_IsEmpty()
+    {
+        Assert.AreEqual(string.Empty, SpeedFormatter.FormatWholeOrEmpty(null, provider: Invariant));
+        Assert.AreEqual(string.Empty, SpeedFormatter.FormatWholeOrEmpty(null));
+    }
+
+    [TestMethod]
+    public void FormatWholeOrEmpty_Zero_IsEmpty()
+    {
+        Assert.AreEqual(string.Empty, SpeedFormatter.FormatWholeOrEmpty(0, provider: Invariant));
+    }
+
+    [TestMethod]
+    public void FormatWholeOrEmpty_JustUnderHalfAMile_RoundsToZeroSoIsEmpty()
+    {
+        // 0.22 m/s is 0.49 mph.
+        Assert.AreEqual(string.Empty, SpeedFormatter.FormatWholeOrEmpty(0.22, DistanceUnit.Miles, Invariant));
+    }
+
+    [TestMethod]
+    public void FormatWholeOrEmpty_JustOverHalfAMile_RoundsUpToOne()
+    {
+        // 0.23 m/s is 0.51 mph.
+        Assert.AreEqual("1", SpeedFormatter.FormatWholeOrEmpty(0.23, DistanceUnit.Miles, Invariant));
+    }
+
+    [TestMethod]
+    public void FormatWholeOrEmpty_RoundsToTheNearestWholeNumber()
+    {
+        // 1.25 m/s is 2.796 mph; 1.0 m/s is 2.237 mph.
+        Assert.AreEqual("3", SpeedFormatter.FormatWholeOrEmpty(1.25, DistanceUnit.Miles, Invariant));
+        Assert.AreEqual("2", SpeedFormatter.FormatWholeOrEmpty(1.0, DistanceUnit.Miles, Invariant));
+    }
+
+    [TestMethod]
+    public void FormatWholeOrEmpty_DefaultsToMiles()
+    {
+        // One mile in one hour.
+        Assert.AreEqual("1", SpeedFormatter.FormatWholeOrEmpty(1609.344 / 3600, provider: Invariant));
+    }
+
+    [TestMethod]
+    public void FormatWholeOrEmpty_Kilometers_UsesKmPerHour()
+    {
+        // 2.5 m/s is 9 km/h.
+        Assert.AreEqual("9", SpeedFormatter.FormatWholeOrEmpty(2.5, DistanceUnit.Kilometers, Invariant));
+    }
+
+    [TestMethod]
+    public void FormatWholeOrEmpty_HasNoUnit()
+    {
+        var text = SpeedFormatter.FormatWholeOrEmpty(5, DistanceUnit.Miles, Invariant);
+
+        Assert.IsTrue(text.All(char.IsDigit), text);
+    }
 }

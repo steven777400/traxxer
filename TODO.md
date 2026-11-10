@@ -23,7 +23,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Bike vs walk mode (different distance filters, different calorie burn formula)
 - [ ] Configurable goal for total calories per day, and color the calendar days based on this goal (e.g., red if below, green if above)
 - [x] Track-up compass mode while tracking: a button above the recenter button switches between north-up and track-up. Track-up rotates the map so the GPS direction of travel (`TrackBearingEstimator`, which keeps the last bearing when slow or barely moving) is up, follows the user, and shows the map only inside a circular compass ring with N/NE/E/... labels (`CompassRingView`). The location arrow still follows the device compass. Every walk starts north-up.
-- [ ] Speedometer in compass mode
+- [x] Speedometer in compass mode
 - [x] display list of previous walks with date, duration, distance
 - [x] merge similar previous walks - defined not strictly by route but by location area - into one record group
 - [x] History list: group by Date (collapsible year/month/day; newest year and month start expanded) or by Location (walks sharing a name or overlapping areas, nearest the map center first) (`WalkDateGrouper`, `WalkLocationGrouper`, `WalkArea`, `HistoryViewModel.Items`). Each walk's start point and bounding box are cached in `index.json`, now version 3.

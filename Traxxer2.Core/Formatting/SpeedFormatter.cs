@@ -29,4 +29,20 @@ public static class SpeedFormatter
     /// <summary>Like <see cref="Format"/>, but returns <see cref="NoSpeedText"/> when the speed is unknown (null).</summary>
     public static string FormatOrPlaceholder(double? metersPerSecond, DistanceUnit unit = DistanceUnit.Miles, IFormatProvider? provider = null) =>
         metersPerSecond is { } speed ? Format(speed, unit, provider) : NoSpeedText;
+
+    /// <summary>
+    /// Formats a speed as a whole number without its unit, e.g. "3", rounding to the nearest. Returns an empty string
+    /// when the speed is unknown (null) or rounds to zero, so there is nothing to show. Uses the current culture
+    /// unless <paramref name="provider"/> is given.
+    /// </summary>
+    public static string FormatWholeOrEmpty(double? metersPerSecond, DistanceUnit unit = DistanceUnit.Miles, IFormatProvider? provider = null)
+    {
+        if (metersPerSecond is not { } speed)
+            return string.Empty;
+
+        var rounded = Math.Round(DistanceFormatter.Convert(speed * SecondsPerHour, unit), MidpointRounding.AwayFromZero);
+        return rounded >= 1
+            ? string.Create(provider ?? CultureInfo.CurrentCulture, $"{rounded:0}")
+            : string.Empty;
+    }
 }

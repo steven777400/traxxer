@@ -82,6 +82,10 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [ObservableProperty]
     string _speedText = SpeedFormatter.NoSpeedText;
 
+    /// <summary>The current speed as a whole number without its unit, e.g. "3"; empty when it is unknown or rounds to zero.</summary>
+    [ObservableProperty]
+    string _wholeSpeedText = string.Empty;
+
     /// <summary>The elevation of the walk in progress against distance walked; empty until there are enough altitude readings.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasElevationData))]
@@ -601,8 +605,12 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         RefreshSpeed();
     }
 
-    void RefreshSpeed() =>
-        SpeedText = SpeedFormatter.FormatOrPlaceholder(_tracking.Session.CurrentSpeedMetersPerSecond, DisplayUnit);
+    void RefreshSpeed()
+    {
+        var speed = _tracking.Session.CurrentSpeedMetersPerSecond;
+        SpeedText = SpeedFormatter.FormatOrPlaceholder(speed, DisplayUnit);
+        WholeSpeedText = SpeedFormatter.FormatWholeOrEmpty(speed, DisplayUnit);
+    }
 
     Task ShowAsync(UserMessage message) => _dialogs.ShowAlertAsync(message.Title, message.Body);
 

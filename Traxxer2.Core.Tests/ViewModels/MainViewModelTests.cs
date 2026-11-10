@@ -953,6 +953,104 @@ public class MainViewModelTests
         Assert.AreEqual(SpeedFormatter.NoSpeedText, _vm.SpeedText);
     }
 
+    // ---------------------------------------------------------------- Whole-number speed (compass display)
+
+    [TestMethod]
+    public void PositionUpdated_WhileTracking_ShowsTheWholeSpeed()
+    {
+        BeginWalk();
+
+        // 1.4 m/s is 3.1 mph.
+        ReceiveFix(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+
+        Assert.AreEqual("3", _vm.WholeSpeedText);
+        Assert.AreEqual(SpeedFormatter.FormatWholeOrEmpty(1.4), _vm.WholeSpeedText);
+    }
+
+    [TestMethod]
+    public void PositionUpdated_WithoutReportedSpeed_ShowsTheWholeSpeedWorkedOutFromTheFixes()
+    {
+        BeginWalk();
+
+        // 10 m in 5 s is 2 m/s, which is 4.5 mph.
+        ReceiveFix(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 5));
+
+        Assert.AreEqual("4", _vm.WholeSpeedText);
+    }
+
+    [TestMethod]
+    public void PositionUpdated_RaisesPropertyChangedForWholeSpeedText()
+    {
+        BeginWalk();
+        var changed = new List<string?>();
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        ReceiveFix(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+
+        CollectionAssert.Contains(changed, nameof(MainViewModel.WholeSpeedText));
+    }
+
+    [TestMethod]
+    public void PositionUpdated_WhileStandingStill_HidesTheWholeSpeed()
+    {
+        BeginWalk();
+        ReceiveFix(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+        Assert.AreEqual("3", _vm.WholeSpeedText);
+
+        ReceiveFix(_home.MetersNorthOf(10.5, accuracy: 5, secondsLater: 8, speed: 0));
+
+        Assert.AreEqual(string.Empty, _vm.WholeSpeedText);
+    }
+
+    [TestMethod]
+    public void Tick_WhenNoFixHasArrivedForAWhile_HidesTheWholeSpeed()
+    {
+        BeginWalk();
+        ReceiveFix(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+        Assert.AreEqual("3", _vm.WholeSpeedText);
+
+        _time.Advance(_options.SpeedStaleAfter + TimeSpan.FromSeconds(1));
+        _ticker.RaiseTick();
+
+        Assert.AreEqual(string.Empty, _vm.WholeSpeedText);
+    }
+
+    [TestMethod]
+    public void Tick_WhileFixesKeepArriving_KeepsShowingTheWholeSpeed()
+    {
+        BeginWalk();
+        ReceiveFix(_home.MetersNorthOf(10, accuracy: 5, secondsLater: 7, speed: 1.4));
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        _ticker.RaiseTick();
+
+        Assert.AreEqual("3", _vm.WholeSpeedText);
+    }
+
+    [TestMethod]
+    public void StateChanged_ToIdleAfterAWalk_ClearsTheWholeSpeed()
+    {
+        BeginWalk();
+        ReceiveFix(_home.MetersNorthOf(DistanceFormatter.MetersPerMile, accuracy: 5, secondsLater: 600, speed: 2.7));
+        Assert.AreNotEqual(string.Empty, _vm.WholeSpeedText);
+        _time.Advance(TimeSpan.FromMinutes(10));
+
+        _session.Stop();
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        Assert.AreEqual(string.Empty, _vm.WholeSpeedText);
+    }
+
+    [TestMethod]
+    public void StateChanged_ToTracking_StartsWithNoWholeSpeed()
+    {
+        Assert.AreEqual(string.Empty, _vm.WholeSpeedText);
+
+        BeginWalk();
+
+        Assert.AreEqual(string.Empty, _vm.WholeSpeedText);
+    }
+
     // ---------------------------------------------------------------- Elevation
 
     /// <summary>
