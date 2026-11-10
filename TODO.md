@@ -46,6 +46,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] When not tracking, don't show the bottom bar with the speed distance etc
 - [x] In the history list, show a small route thumbnail (64x64, route line only) on each row, and re-lay out the row so the walk name and date get the full width: the name and date sit on their own lines, with the distance and duration stacked on the left of a bottom row and the thumbnail on the right (`RoutePreview`, `RoutePreviewView`, `WalkHistoryRow`). The simplified route (at most 40 points) is cached in `index.json`, whose version is now 2, so older indexes are rebuilt from the walk files, which backfills existing walks. Walks without a usable route (fewer than two points, or under 10 m) show no thumbnail.
 - [ ] When tapped on any map flag, show the elapsed time and distance to that point, and also a button or link to open that point in the system map app.
+- [ ] Toggle for auto stop track when return to start
 
 ## Platform support
 
