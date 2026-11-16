@@ -35,6 +35,30 @@ public class RouteShapeClassifierTests
     }
 
     [TestMethod]
+    public void EvenlySpaced_TakesTheMiddleOfEachSliceOfTheRoute()
+    {
+        var route = RouteBuilder.Straight(1000);
+
+        var samples = RouteSampler.EvenlySpaced(route, 4);
+
+        Assert.HasCount(4, samples);
+        var expectedMeters = new[] { 125.0, 375.0, 625.0, 875.0 };
+        for (var i = 0; i < samples.Count; i++)
+            Assert.AreEqual(expectedMeters[i], route[0].DistanceMetersTo(samples[i]), 10);
+    }
+
+    [TestMethod]
+    public void EvenlySpaced_RouteWithoutMovement_ReturnsTheFirstPoint()
+    {
+        var route = new[] { RouteBuilder.Start, RouteBuilder.Start };
+
+        var samples = RouteSampler.EvenlySpaced(route, 5);
+
+        Assert.HasCount(1, samples);
+        Assert.AreSame(route[0], samples[0]);
+    }
+
+    [TestMethod]
     public void Resample_SpacesSamplesByDistance()
     {
         var route = RouteBuilder.Straight(1000);

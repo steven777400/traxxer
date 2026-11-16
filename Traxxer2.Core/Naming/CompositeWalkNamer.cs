@@ -19,7 +19,12 @@ public sealed class CompositeWalkNamer : IWalkNamer
 
     /// <summary>A trail is taken as followed when at least this share of the route lies along it.</summary>
     public const double FollowedTrailCoverage = 0.5;
-    
+
+    /// <summary>How many points along a loop or out-and-back are looked up to find its most common place.</summary>
+    public const int RouteSampleCount = 15;
+
+    readonly record struct SampledPlace(PlaceName Place, double MetersFromStart);
+
     readonly GeocodingWalkNamer _geocoding;
 
     // Reverse geocoding results by location rounded to about 100 m, so repeated walks from home cost no lookups.
@@ -59,18 +64,38 @@ public sealed class CompositeWalkNamer : IWalkNamer
 
         var suffix = shape == RouteShape.OutAndBack ? "Out & Back" : "Loop";        
 
-        var farthest = points[RouteSampler.FarthestFromStartIndex(points)];
-        var place = await DescribeAsync(farthest, cancellationToken) ?? await DescribeAsync(points[0], cancellationToken);
-        if (place is null)
-            return null;
+        var sampled = new List<SampledPlace>();
+        foreach (var sample in RouteSampler.EvenlySpaced(points, RouteSampleCount))
+        {
+            var place = await DescribeAsync(sample, cancellationToken);
+            if (place is not null)
+                sampled.Add(new SampledPlace(place, points[0].DistanceMetersTo(sample)));
+        }
 
-        if (place.Street is null)
-            return $"{place.Area} {suffix}";
+        var street = MostCommon(sampled, place => place.Street);
+        if (street is not null)
+        {
+            var streetPlaces = sampled.Where(s => string.Equals(s.Place.Street, street, StringComparison.OrdinalIgnoreCase));
+            return WithArea($"{street} {suffix}", MostCommon(streetPlaces, place => place.Area), street);
+        }
 
-        return WithArea($"{place.Street} {suffix}", place.Area, place.Street);
+        var area = MostCommon(sampled, place => place.Area);
+        return area is null ? null : $"{area} {suffix}";
     }
 
-    
+    /// <summary>
+    /// The most frequent non-null value across the sampled places. A tie goes to the value found farthest from the start,
+    /// which is where the walk actually went rather than where it began and ended.
+    /// </summary>
+    static string? MostCommon(IEnumerable<SampledPlace> places, Func<PlaceName, string?> select) =>
+        places
+            .Select(p => (Name: select(p.Place), p.MetersFromStart))
+            .Where(p => p.Name is not null)
+            .GroupBy(p => p.Name!, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .ThenByDescending(g => g.Max(p => p.MetersFromStart))
+            .Select(g => g.Key)
+            .FirstOrDefault();
 
     static string WithArea(string name, string? area, string subject)
     {
