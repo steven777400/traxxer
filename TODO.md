@@ -15,9 +15,11 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Export a walk as GPX using Share API so it can be sent somewhere: the Share button beside the close X on a saved walk offers "Share GPX file" (GPX 1.1 with elevation and time per point, `GpxWriter`, `WalkExportService`)
 - [x] Export walk as image with map and summary but no controls: drawn off screen from OpenStreetMap tiles plus title, date, elevation graph and stats (`WalkImageRenderer`); the Save image button stores it in Pictures/Traxxer2 (`AndroidPhotoLibrary`), and Share offers "Share image".
 - [ ] Elevation follow-ups: show elevation in meters when the distance unit is kilometers (it is always feet today, see `ElevationFormatter`), and consider correcting Android's ellipsoid height to mean sea level
-- [ ] Delete / rename saved walks, including corrupt files (renaming must set `NameIsAutomatic = false` and `NamePending = false`, so `WalkNamingService` never overwrites the user's name)
+- [ ] Rename saved walks by tapping on the name on the walk in history view (renaming must set `NameIsAutomatic = false` and `NamePending = false`, so `WalkNamingService` never overwrites the user's name)
+- [ ] Delete walk - individually, by day, by location, or all walks
 - [ ] Recover an in-progress walk if the app process is killed (currently `MainViewModel.OnUnloaded` just stops tracking)
 - [ ] Let the user choose the distance unit (`TrackingStatusFormatter.DisplayUnit` is a compile-time constant)
+- [ ] Settings page with groups (e.g., Tracking, Display, Export) and options and a reset-to-defaults button
 - [ ] Expose `TrackingOptions` (accuracy / minimum movement) in a settings page
 - [ ] Calorie burn estimation (see CalorieEstimation.md for details), including show on history list and calendar view, and export in GPX metadata
 - [ ] Bike vs walk mode (different distance filters, different calorie burn formula)
@@ -74,6 +76,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 
 - [ ] Add tests for new features as they are built (history, export, settings)
 - [ ] Create tests based on sample GPX tracks
+- [ ] Initial elevation reading sometimes significantly off, next and future readings correct.
 
 ## Release preparation
 
