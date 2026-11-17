@@ -16,6 +16,9 @@ public class ReturnRouteFinderTests
 
     static readonly DateTimeOffset Start = new(2025, 1, 15, 8, 30, 0, TimeSpan.Zero);
 
+    /// <summary>Joins the track only where it really meets itself, so lengths can be checked exactly.</summary>
+    static readonly TrackingOptions TouchOnly = new() { ReturnRouteJoinMeters = 0 };
+
     /// <summary>A fix the given meters east and north of the test origin, <paramref name="seconds"/> after the start.</summary>
     static Location Fix(double eastMeters, double northMeters, double seconds = 0) =>
         LocationBuilder.At(
@@ -158,11 +161,26 @@ public class ReturnRouteFinderTests
         // The last leg crosses the first one, away from any track point of either.
         var points = Walk((0, 0), (203, 0), (203, 100), (101, 100), (101, -47));
 
-        var route = ReturnRouteFinder.Find(points);
+        var route = ReturnRouteFinder.Find(points, TouchOnly);
 
         // Up to the crossing, then west to the start; the walked way round is hundreds of meters longer.
         Assert.AreEqual(148, route.Meters, LengthTolerance);
         Assert.IsTrue(route.Points.Any(point => MetersBetween(point, 101, 0) < 0.5), "The route should pass through the crossing.");
+        Assert.IsFalse(route.Points.Any(point => MetersBetween(point, 203, 100) < 1), "The route should not go round the loop.");
+        Assert.AreSame(points[^1], route.Points[0]);
+        Assert.AreSame(points[0], route.Points[^1]);
+    }
+
+    [TestMethod]
+    public void WhereTheTrackCrossesItself_NearbyPartsAreTheSameSpot_SoTheRouteMayCutTheCrossing()
+    {
+        var points = Walk((0, 0), (203, 0), (203, 100), (101, 100), (101, -47));
+
+        var route = ReturnRouteFinder.Find(points);
+
+        // No longer than going through the crossing, and no more than the join distance shorter.
+        Assert.IsLessThanOrEqualTo(148 + LengthTolerance, route.Meters);
+        Assert.IsGreaterThan(148 - new TrackingOptions().ReturnRouteJoinMeters, route.Meters);
         Assert.IsFalse(route.Points.Any(point => MetersBetween(point, 203, 100) < 1), "The route should not go round the loop.");
         Assert.AreSame(points[^1], route.Points[0]);
         Assert.AreSame(points[0], route.Points[^1]);
@@ -212,20 +230,92 @@ public class ReturnRouteFinderTests
             (0, 0), (100, 0), (300, 0), (300, 100), (100, 100), (100, 0),
             (300, 0), (300, 100), (100, 100), (100, 0), (300, 0), (300, 50));
 
-        var route = ReturnRouteFinder.Find(points);
+        var route = ReturnRouteFinder.Find(points, TouchOnly);
 
         Assert.AreEqual(350, route.Meters, LengthTolerance);
     }
 
     [TestMethod]
-    public void ParallelTracesThatNeverCross_AreNotJoined()
+    public void LoopWalkedTwice_WithNearbyPartsJoined_StillGoesBackTheShortWayRound()
     {
-        // Out along one line and back along another 5 m away: the legs never meet, so the way back is the walked way.
-        var points = Walk((0, 0), (200, 0), (200, 5), (0, 5));
+        var points = Walk(
+            (0, 0), (100, 0), (300, 0), (300, 100), (100, 100), (100, 0),
+            (300, 0), (300, 100), (100, 100), (100, 0), (300, 0), (300, 50));
 
         var route = ReturnRouteFinder.Find(points);
 
-        Assert.AreEqual(405, route.Meters, LengthTolerance);
+        // Corners may be cut by a few meters, but not by a whole lap.
+        Assert.IsLessThanOrEqualTo(350 + LengthTolerance, route.Meters);
+        Assert.IsGreaterThan(350 - new TrackingOptions().ReturnRouteJoinMeters, route.Meters);
+    }
+
+    [TestMethod]
+    public void ParallelTracesFarApart_AreNotJoined()
+    {
+        // Out along one line and back along another 30 m away: the legs never come close, so the way back is the walked way.
+        var points = Walk((0, 0), (200, 0), (200, 30), (0, 30));
+
+        var route = ReturnRouteFinder.Find(points);
+
+        Assert.AreEqual(430, route.Meters, LengthTolerance);
+    }
+
+    [TestMethod]
+    public void ParallelTracesJustApart_AreTheSameSpot()
+    {
+        // Out along one line and back along another 3 m away, as two laps of one path look through GPS jitter: the
+        // traces never touch, but the way back crosses the gap rather than retracing the lap.
+        var points = Walk((0, 0), (200, 0), (200, 3), (0, 3));
+
+        var route = ReturnRouteFinder.Find(points);
+
+        Assert.AreEqual(3, route.Meters, LengthTolerance);
+        Assert.AreSame(points[^1], route.Points[0]);
+        Assert.AreSame(points[0], route.Points[^1]);
+    }
+
+    [TestMethod]
+    public void TrackThatEndsNearItsStart_GoesStraightToIt()
+    {
+        var points = Walk((0, 0), (100, 0), (100, 100), (0, 100), (3, 4));
+
+        var route = ReturnRouteFinder.Find(points);
+
+        Assert.AreEqual(5, route.Meters, LengthTolerance);
+        Assert.AreEqual(2, route.Points.Count);
+    }
+
+    [TestMethod]
+    public void WayBackThatRunsNearTheWayOut_SwitchesOntoItWithoutTouching()
+    {
+        // Back along a line 4 m from the way out, but only part of the way: the route crosses over to the way out
+        // and follows it to the start, rather than retracing the 200 m walked first.
+        var points = Walk((0, 0), (200, 0), (200, 4), (120, 4));
+
+        var route = ReturnRouteFinder.Find(points);
+
+        Assert.AreEqual(122, route.Meters, 2.5);
+        Assert.AreEqual(LengthOf(route.Points), route.Meters, LengthTolerance);
+    }
+
+    [TestMethod]
+    public void JoinDistanceOfZero_JoinsOnlyWhereTheTrackMeets()
+    {
+        var points = Walk((0, 0), (200, 0), (200, 3), (0, 3));
+
+        var route = ReturnRouteFinder.Find(points, TouchOnly);
+
+        Assert.AreEqual(403, route.Meters, LengthTolerance);
+    }
+
+    [TestMethod]
+    public void JoinDistance_IsConfigurable()
+    {
+        var points = Walk((0, 0), (200, 0), (200, 30), (0, 30));
+
+        var route = ReturnRouteFinder.Find(points, new TrackingOptions { ReturnRouteJoinMeters = 40 });
+
+        Assert.AreEqual(30, route.Meters, LengthTolerance);
     }
 
     [TestMethod]

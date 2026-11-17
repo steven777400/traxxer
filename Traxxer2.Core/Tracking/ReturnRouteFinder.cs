@@ -8,16 +8,19 @@ namespace Traxxer2.Core.Tracking;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The track is treated as a network of paths. Two parts of it are joined only where their segments actually cross or
-/// touch (or run along the same line), because only there can the user be taken from one onto the other without
-/// leaving the path. So after a loop walked several times, the way back goes round the loop the short way, and where
-/// the track crossed itself the route may turn onto a stretch in a direction the user never took. It never cuts a
-/// corner or crosses open ground the user did not walk.
+/// The track is treated as a network of paths. Two parts of it are joined where their segments cross, touch or run
+/// along the same line, and also where they pass within <see cref="TrackingOptions.ReturnRouteJoinMeters"/> of each
+/// other: GPS jitter means the traces of two laps of the same path rarely meet exactly, so parts that close count as
+/// the same spot. A join between parts that do not quite meet costs the straight-line gap between them. So after a
+/// loop walked several times, the way back goes round the loop the short way, and where the track crossed itself the
+/// route may turn onto a stretch in a direction the user never took. Parts only a short walk apart are not joined
+/// unless they really meet, so a walk that never revisits a place is followed exactly, corners included. The route
+/// never crosses open ground wider than the join distance that the user did not walk.
 /// </para>
 /// <para>
-/// Parts of the track that run side by side without ever crossing (the GPS traces of two laps of the same path, say)
-/// are not joined, so the route follows the walked order there; it is always valid, but can be longer than the best
-/// way back. A route begins at the latest track point, not at the user's exact position.
+/// Parts of the track that stay further apart than that (the traces of two different streets, say) are not joined, so
+/// the route follows the walked order there; it is always valid, but can be longer than the best way back. A route
+/// begins at the latest track point, not at the user's exact position.
 /// </para>
 /// </remarks>
 public static class ReturnRouteFinder
@@ -30,6 +33,12 @@ public static class ReturnRouteFinder
 
     /// <summary>Added around each segment's box so segments that touch on a cell edge still share a cell.</summary>
     const double GridMarginMeters = 0.01;
+
+    /// <summary>
+    /// Two segments that pass within the join distance are within half of it of a spot that lies in both their boxes,
+    /// so growing each box by half the join distance is enough for them to share a cell.
+    /// </summary>
+    const double JoinMarginFactor = 0.5;
 
     /// <summary>Segments whose directions differ by less than this (the sine of the angle) are parallel.</summary>
     const double ParallelSine = 1e-9;
@@ -54,7 +63,7 @@ public static class ReturnRouteFinder
         options ??= new TrackingOptions();
 
         var plane = new LocalPlane(points);
-        var network = new Network(plane.Project(points));
+        var network = new Network(plane.Project(points), Math.Max(options.ReturnRouteJoinMeters, 0));
 
         JoinCrossings(network, Math.Max(options.ReturnRouteGridCellMeters, 1));
         network.LinkSegments();
@@ -83,12 +92,13 @@ public static class ReturnRouteFinder
     }
 
     /// <summary>
-    /// Finds every place where two segments of the track cross, touch or overlap and joins them there. Only segments
-    /// that share a cell of a coarse grid are compared, so the work stays small for a long walk.
+    /// Finds every place where two segments of the track cross, touch, overlap or pass close to each other and joins
+    /// them there. Only segments that share a cell of a coarse grid are compared, so the work stays small for a long walk.
     /// </summary>
     static void JoinCrossings(Network network, double cellMeters)
     {
         var segmentCount = network.SegmentCount;
+        var margin = GridMarginMeters + network.JoinMeters * JoinMarginFactor;
         var cells = new Dictionary<(int X, int Y), List<int>>();
         var oversized = new List<int>();
 
@@ -99,10 +109,10 @@ public static class ReturnRouteFinder
 
             var from = network.Vertex(segment);
             var to = network.Vertex(segment + 1);
-            var firstX = (int)Math.Floor((Math.Min(from.X, to.X) - GridMarginMeters) / cellMeters);
-            var lastX = (int)Math.Floor((Math.Max(from.X, to.X) + GridMarginMeters) / cellMeters);
-            var firstY = (int)Math.Floor((Math.Min(from.Y, to.Y) - GridMarginMeters) / cellMeters);
-            var lastY = (int)Math.Floor((Math.Max(from.Y, to.Y) + GridMarginMeters) / cellMeters);
+            var firstX = (int)Math.Floor((Math.Min(from.X, to.X) - margin) / cellMeters);
+            var lastX = (int)Math.Floor((Math.Max(from.X, to.X) + margin) / cellMeters);
+            var firstY = (int)Math.Floor((Math.Min(from.Y, to.Y) - margin) / cellMeters);
+            var lastY = (int)Math.Floor((Math.Max(from.Y, to.Y) + margin) / cellMeters);
 
             if ((long)(lastX - firstX + 1) * (lastY - firstY + 1) > MaxCellsPerSegment)
             {
@@ -154,23 +164,32 @@ public static class ReturnRouteFinder
 
     /// <summary>
     /// The track as a graph. The first nodes are the track points; the rest are places in the middle of a segment where
-    /// it meets another one. Every edge can be walked either way.
+    /// it meets (or passes close to) another one. Every edge can be walked either way.
     /// </summary>
     sealed class Network
     {
         readonly PlanePoint[] _vertices;
         readonly double[] _lengths;
+        readonly double[] _walked;
         readonly List<PlanePoint> _positions;
         readonly List<List<Edge>> _edges;
         readonly List<(double Param, int Node)>?[] _junctions;
+        readonly HashSet<long> _nearJoined = [];
 
-        public Network(PlanePoint[] vertices)
+        /// <param name="vertices">The track points, in order; at least two.</param>
+        /// <param name="joinMeters">Parts of the track passing this close are joined even when they do not touch.</param>
+        public Network(PlanePoint[] vertices, double joinMeters)
         {
             _vertices = vertices;
+            JoinMeters = joinMeters;
 
             _lengths = new double[vertices.Length - 1];
+            _walked = new double[vertices.Length];
             for (var i = 0; i < _lengths.Length; i++)
+            {
                 _lengths[i] = vertices[i].DistanceTo(vertices[i + 1]);
+                _walked[i + 1] = _walked[i] + _lengths[i];
+            }
 
             _positions = [.. vertices];
             _edges = new List<List<Edge>>(vertices.Length);
@@ -179,6 +198,9 @@ public static class ReturnRouteFinder
 
             _junctions = new List<(double, int)>?[_lengths.Length];
         }
+
+        /// <summary>Parts of the track passing this close (in meters) are joined even when they do not touch.</summary>
+        public double JoinMeters { get; }
 
         /// <summary>The segment from track point <c>i</c> to <c>i + 1</c> is numbered <c>i</c>.</summary>
         public int SegmentCount => _lengths.Length;
@@ -190,10 +212,28 @@ public static class ReturnRouteFinder
         public PlanePoint Position(int node) => _positions[node];
 
         /// <summary>
-        /// Joins segments <paramref name="first"/> and <paramref name="second"/> (first &lt; second) wherever they meet:
-        /// at the single point where they cross or touch, or at both ends of the stretch where they run along the same line.
+        /// Joins segments <paramref name="first"/> and <paramref name="second"/> (first &lt; second) wherever they meet or
+        /// pass close to each other.
         /// </summary>
         public void Cross(int first, int second)
+        {
+            JoinWhereTheyMeet(first, second);
+
+            // The closest the segments get without meeting is always between an end of one and the other segment.
+            if (JoinMeters > 0)
+            {
+                JoinNear(first, second);
+                JoinNear(first + 1, second);
+                JoinNear(second, first);
+                JoinNear(second + 1, first);
+            }
+        }
+
+        /// <summary>
+        /// Joins the segments (first &lt; second) at no cost wherever they actually meet: at the single point where they
+        /// cross or touch, or at both ends of the stretch where they run along the same line.
+        /// </summary>
+        void JoinWhereTheyMeet(int first, int second)
         {
             var a = _vertices[first];
             var b = _vertices[first + 1];
@@ -254,8 +294,38 @@ public static class ReturnRouteFinder
         void Join(int first, double t, int second, double u) =>
             Connect(NodeOn(first, t), NodeOn(second, u), 0);
 
-        /// <summary>The node <paramref name="param"/> (0 to 1) of the way along the segment: a track point when it is at an end.</summary>
-        int NodeOn(int segment, double param)
+        /// <summary>
+        /// Joins track point <paramref name="vertex"/> to the nearest place on <paramref name="segment"/> when they pass
+        /// within the join distance without touching. The two count as the same spot, and going from one to the other costs
+        /// the gap between them. Spots only a short walk apart along the track are not joined: that is the shape of the
+        /// line walked (a corner, say), not a second visit, and joining them would only cut corners.
+        /// </summary>
+        void JoinNear(int vertex, int segment)
+        {
+            // A track point is the end of two segments, so it meets every other segment twice.
+            if (!_nearJoined.Add((long)vertex * _lengths.Length + segment))
+                return;
+
+            var point = _vertices[vertex];
+            var c = _vertices[segment];
+            var d = _vertices[segment + 1];
+            var (sx, sy) = (d.X - c.X, d.Y - c.Y);
+            var length = _lengths[segment];
+            var param = Math.Clamp(((point.X - c.X) * sx + (point.Y - c.Y) * sy) / (length * length), 0, 1);
+
+            var gap = point.DistanceTo(PlanePoint.Lerp(c, d, param));
+            if (gap <= TouchToleranceMeters || gap > JoinMeters)
+                return;
+
+            var walked = Math.Abs(_walked[segment] + param * length - _walked[vertex]);
+            if (walked <= gap + JoinMeters)
+                return;
+
+            Connect(vertex, NodeOn(segment, param), gap);
+        }
+
+        /// <summary>The track point that <paramref name="param"/> (0 to 1) of the way along the segment is at, or null in the middle of it.</summary>
+        int? EndPoint(int segment, double param)
         {
             var length = _lengths[segment];
             if (param * length <= TouchToleranceMeters)
@@ -263,6 +333,15 @@ public static class ReturnRouteFinder
 
             if ((1 - param) * length <= TouchToleranceMeters)
                 return segment + 1;
+
+            return null;
+        }
+
+        /// <summary>The node <paramref name="param"/> (0 to 1) of the way along the segment: a track point when it is at an end.</summary>
+        int NodeOn(int segment, double param)
+        {
+            if (EndPoint(segment, param) is { } end)
+                return end;
 
             var node = _positions.Count;
             _positions.Add(PlanePoint.Lerp(_vertices[segment], _vertices[segment + 1], param));

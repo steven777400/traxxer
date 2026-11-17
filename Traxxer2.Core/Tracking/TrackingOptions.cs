@@ -85,4 +85,11 @@ public sealed record TrackingOptions
     /// way back to the start. Only affects speed, not the result.
     /// </summary>
     public double ReturnRouteGridCellMeters { get; init; } = 25;
+
+    /// <summary>
+    /// How close (in meters) two parts of the track must pass for the way back to the start to be able to switch from
+    /// one to the other there. GPS jitter means a walk rarely crosses or touches its earlier path exactly, so parts of
+    /// the track this close count as the same spot. 0 joins only where the track really crosses itself.
+    /// </summary>
+    public double ReturnRouteJoinMeters { get; init; } = 5;
 }
