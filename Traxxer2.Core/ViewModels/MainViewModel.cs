@@ -154,6 +154,17 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [NotifyCanExecuteChangedFor(nameof(ShareCommand))]
     bool _isExporting;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWalkTitleVisible))]
+    bool _isEditingWalkName;
+
+    [ObservableProperty]
+    string _walkNameDraft = string.Empty;
+
+    bool _isSavingWalkName;
+
+    public bool IsWalkTitleVisible => !IsEditingWalkName;
+
     public MainViewModel(
         ITrackingService tracking,
         IPermissionService permissions,
@@ -273,12 +284,56 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         if (!CanShowWalk)
             return;
 
+        IsEditingWalkName = false;
+        WalkNameDraft = string.Empty;
         _shownWalk = walk;
         WalkDetail = WalkDetailSummary.From(walk);
         _map.SetTrack(walk.Points, showFinish: true);
         _map.SetStops(walk.Stops);
         _map.SetUTurns(UTurnDetector.Find(walk.Points, walk.Stops));
         _map.ZoomToFit(walk.Points);
+    }
+
+    /// <summary>Turns the title of the open saved walk into an editable field.</summary>
+    [RelayCommand]
+    void BeginRenameWalk()
+    {
+        if (WalkDetail is not { } detail || IsEditingWalkName)
+            return;
+
+        WalkNameDraft = detail.TitleText;
+        IsEditingWalkName = true;
+    }
+
+    /// <summary>Applies an inline title edit when the text field loses focus.</summary>
+    [RelayCommand]
+    async Task CommitWalkNameAsync()
+    {
+        if (!IsEditingWalkName || _isSavingWalkName || WalkDetail is not { } detail)
+            return;
+
+        var name = WalkNameDraft.Trim();
+        if (name.Length == 0)
+        {
+            IsEditingWalkName = false;
+            await ShowAsync(HistoryMessages.NameRequired);
+            return;
+        }
+
+        IsEditingWalkName = false;
+        if (name == detail.TitleText)
+            return;
+
+        _isSavingWalkName = true;
+        try
+        {
+            if (_walkNamed is null || !await _walkNamed.RenameAsync(detail.WalkId, name))
+                await ShowAsync(HistoryMessages.RenameFailed);
+        }
+        finally
+        {
+            _isSavingWalkName = false;
+        }
     }
 
     const string ShareImageOption = "Share image";
@@ -330,6 +385,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         if (WalkDetail is null)
             return;
 
+        IsEditingWalkName = false;
+        WalkNameDraft = string.Empty;
         WalkDetail = null;
         _shownWalk = null;
         RefreshTrack();
@@ -646,7 +703,11 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     void OnWalkNamed(object? sender, WalkSummary walk)
     {
         if (WalkDetail is { } detail && detail.WalkId == walk.Id)
+        {
+            _shownWalk = walk;
+            WalkNameDraft = walk.Name ?? string.Empty;
             WalkDetail = detail with { Name = walk.Name };
+        }
     }
 
     void OnTrackUpdated(object? sender, EventArgs e)

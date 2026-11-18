@@ -11,10 +11,10 @@ namespace Traxxer2.Core.Persistence;
 public sealed record WalkIndexRecord(int Version, IReadOnlyList<WalkIndexEntryRecord> Walks)
 {
     /// <summary>
-    /// Version 2 added each walk's <see cref="WalkIndexEntryRecord.Route"/> and version 3 its
-    /// <see cref="WalkIndexEntryRecord.Area"/>; an older index is rebuilt from the walk files.
+    /// Version 2 added each walk's <see cref="WalkIndexEntryRecord.Route"/>, version 3 its
+    /// <see cref="WalkIndexEntryRecord.Area"/>, and version 4 whether the name was automatic.
     /// </summary>
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     public static WalkIndexRecord From(IEnumerable<WalkListEntry> walks)
     {
@@ -33,6 +33,9 @@ public sealed record WalkIndexEntryRecord(
 {
     /// <summary>The walk's name; absent in indexes written before walks were named.</summary>
     public string? Name { get; init; }
+
+    /// <summary>True when the name was selected automatically rather than by the user.</summary>
+    public bool NameIsAutomatic { get; init; }
 
     /// <summary>True while the walk waits for a name based on nearby places.</summary>
     public bool NamePending { get; init; }
@@ -56,6 +59,7 @@ public sealed record WalkIndexEntryRecord(
         return new WalkIndexEntryRecord(walk.Id, walk.StartedAt, walk.Duration, walk.DistanceMeters)
         {
             Name = walk.Name,
+            NameIsAutomatic = walk.NameIsAutomatic,
             NamePending = walk.NamePending,
             Route = walk.Route?.ToCoordinates(),
             Area = walk.Area?.ToCoordinates(),
@@ -66,6 +70,7 @@ public sealed record WalkIndexEntryRecord(
         new(Id, StartedAt, Duration, DistanceMeters)
         {
             Name = Name,
+            NameIsAutomatic = NameIsAutomatic,
             NamePending = NamePending,
             Route = RoutePreview.FromCoordinates(Route),
             Area = WalkArea.FromCoordinates(Area),

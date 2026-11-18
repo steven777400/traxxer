@@ -39,6 +39,9 @@ public sealed record WalkHistoryRow(
     /// <summary>True when there is a <see cref="Route"/> to draw.</summary>
     public bool HasRoute => Route is not null;
 
+    /// <summary>True when <see cref="Name"/> was selected automatically rather than by the user.</summary>
+    public bool NameIsAutomatic { get; init; }
+
     /// <summary>True while <see cref="Name"/> is only a placeholder waiting for a name based on nearby places.</summary>
     public bool NamePending { get; init; }
 
@@ -65,6 +68,7 @@ public sealed record WalkHistoryRow(
         {
             Name = walk.Name,
             Route = walk.Route,
+            NameIsAutomatic = walk.NameIsAutomatic,
             NamePending = walk.NamePending,
             Area = walk.Area,
             DistanceMeters = walk.DistanceMeters,

@@ -5,6 +5,7 @@ using NSubstitute;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Formatting;
 using Traxxer2.Core.Messaging;
+using Traxxer2.Core.Naming;
 using Traxxer2.Core.Tests.Fakes;
 using Traxxer2.Core.Tests.TestData;
 using Traxxer2.Core.Tracking;
@@ -1410,6 +1411,59 @@ public class MainViewModelTests
 
         Assert.IsNotNull(_vm.WalkDetail);
         Assert.IsFalse(_vm.WalkDetail.HasElevation);
+    }
+
+    [TestMethod]
+    public async Task CommitWalkName_SavesTrimmedNameWithoutANamePopup()
+    {
+        var walk = WalkBuilder.Create() with { Name = "Old name" };
+        var naming = Substitute.For<IWalkNamedSource>();
+        naming.RenameAsync(walk.Id, "New name", Arg.Any<CancellationToken>()).Returns(true);
+        using var vm = new MainViewModel(_tracking, _permissions, _dialogs, _map, _ticker, _saved, naming);
+        vm.ShowWalk(walk);
+        vm.BeginRenameWalkCommand.Execute(null);
+        vm.WalkNameDraft = "  New name  ";
+
+        await vm.CommitWalkNameCommand.ExecuteAsync(null);
+
+        _ = naming.Received(1).RenameAsync(walk.Id, "New name", Arg.Any<CancellationToken>());
+        Assert.IsFalse(vm.IsEditingWalkName);
+        _ = _dialogs.DidNotReceiveWithAnyArgs().ShowAlertAsync(default!, default!, default!);
+    }
+
+    [TestMethod]
+    public async Task CommitWalkName_Whitespace_RestoresTitleAndShowsValidation()
+    {
+        var walk = WalkBuilder.Create() with { Name = "Old name" };
+        var naming = Substitute.For<IWalkNamedSource>();
+        using var vm = new MainViewModel(_tracking, _permissions, _dialogs, _map, _ticker, _saved, naming);
+        vm.ShowWalk(walk);
+        vm.BeginRenameWalkCommand.Execute(null);
+        vm.WalkNameDraft = "   ";
+
+        await vm.CommitWalkNameCommand.ExecuteAsync(null);
+
+        _ = naming.DidNotReceiveWithAnyArgs().RenameAsync(default, default!, default);
+        Assert.AreEqual("Old name", vm.WalkDetail?.TitleText);
+        Assert.IsFalse(vm.IsEditingWalkName);
+        VerifyAlert(HistoryMessages.NameRequired);
+    }
+
+    [TestMethod]
+    public async Task CommitWalkName_SaveFails_KeepsTheDisplayedNameAndShowsAlert()
+    {
+        var walk = WalkBuilder.Create() with { Name = "Old name" };
+        var naming = Substitute.For<IWalkNamedSource>();
+        naming.RenameAsync(walk.Id, "New name", Arg.Any<CancellationToken>()).Returns(false);
+        using var vm = new MainViewModel(_tracking, _permissions, _dialogs, _map, _ticker, _saved, naming);
+        vm.ShowWalk(walk);
+        vm.BeginRenameWalkCommand.Execute(null);
+        vm.WalkNameDraft = "New name";
+
+        await vm.CommitWalkNameCommand.ExecuteAsync(null);
+
+        Assert.AreEqual("Old name", vm.WalkDetail?.TitleText);
+        VerifyAlert(HistoryMessages.RenameFailed);
     }
 
     [TestMethod]

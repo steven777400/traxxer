@@ -163,6 +163,7 @@ public sealed class JsonWalkRepository : IWalkRepository
             return new WalkListEntry(id, record.StartedAt, record.Duration, record.DistanceMeters)
             {
                 Name = record.Name,
+                NameIsAutomatic = record.NameIsAutomatic,
                 NamePending = record.NamePending,
                 Route = points is null ? null : RoutePreview.From(points),
                 Area = points is null ? null : WalkArea.From(points),

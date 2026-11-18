@@ -261,7 +261,24 @@
                        FontSize="18"
                        FontAttributes="Bold"
                        VerticalOptions="Center"
-                       SemanticProperties.HeadingLevel="Level1" />
+                       IsVisible="{Binding IsWalkTitleVisible}"
+                       SemanticProperties.HeadingLevel="Level1"
+                       SemanticProperties.Hint="Tap to rename this walk">
+                    <Label.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnWalkTitleTapped" />
+                    </Label.GestureRecognizers>
+                </Label>
+
+                <Entry x:Name="walkNameEntry"
+                       Text="{Binding WalkNameDraft}"
+                       FontSize="18"
+                       FontAttributes="Bold"
+                       MaxLength="100"
+                       IsVisible="{Binding IsEditingWalkName}"
+                       ReturnType="Done"
+                       Unfocused="OnWalkNameUnfocused"
+                       Completed="OnWalkNameUnfocused"
+                       SemanticProperties.Description="Walk name" />
 
                 <Label Text="{Binding WalkDetail.DateText}"
                        FontSize="14"

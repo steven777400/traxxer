@@ -33,6 +33,87 @@ public class WalkNamingServiceTests
         _namer.SuggestNameAsync(Arg.Any<WalkSummary>(), Arg.Any<CancellationToken>()).Returns(name);
 
     [TestMethod]
+    public async Task RenameAsync_SavesTrimmedManualNameAndAnnouncesIt()
+    {
+        var walk = Pending();
+        ArrangeStored(walk);
+        WalkSummary? named = null;
+        _service.WalkNamed += (_, value) => named = value;
+
+        Assert.IsTrue(await _service.RenameAsync(walk.Id, "  My favorite loop  "));
+
+        _ = _repository.Received(1).SaveAsync(
+            Arg.Is<WalkSummary>(saved =>
+                saved.Name == "My favorite loop" &&
+                !saved.NameIsAutomatic &&
+                !saved.NamePending),
+            Arg.Any<CancellationToken>());
+        Assert.IsNotNull(named);
+        Assert.AreEqual("My favorite loop", named.Name);
+    }
+
+    [TestMethod]
+    public async Task RenameAsync_SaveFails_ReturnsFalseWithoutAnnouncing()
+    {
+        var walk = Pending();
+        ArrangeStored(walk);
+        _repository.SaveAsync(Arg.Any<WalkSummary>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new IOException("disk full")));
+        var named = 0;
+        _service.WalkNamed += (_, _) => named++;
+
+        Assert.IsFalse(await _service.RenameAsync(walk.Id, "My walk"));
+        Assert.AreEqual(0, named);
+    }
+
+    [TestMethod]
+    public async Task NameAsync_PendingWalkInCustomNamedLocation_ReusesThatNameWhileOffline()
+    {
+        _connectivity.NetworkAccess.Returns(NetworkAccess.None);
+        var pending = Pending();
+        var custom = WalkBuilder.Create(startedAt: pending.StartedAt.AddDays(-1)) with
+        {
+            Name = "My neighborhood loop",
+            NameIsAutomatic = false,
+            NamePending = false,
+        };
+        ArrangeStored(pending);
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(new WalkListResult(
+            [WalkListEntry.From(custom), WalkListEntry.From(pending)], 0));
+
+        Assert.IsTrue(await _service.NameAsync(pending.Id));
+
+        _ = _repository.Received(1).SaveAsync(
+            Arg.Is<WalkSummary>(walk =>
+                walk.Id == pending.Id &&
+                walk.Name == custom.Name &&
+                walk.NameIsAutomatic &&
+                !walk.NamePending),
+            Arg.Any<CancellationToken>());
+        _ = _namer.DidNotReceiveWithAnyArgs().SuggestNameAsync(default!, default);
+    }
+
+    [TestMethod]
+    public async Task NameAsync_PendingWalk_IgnoresAutomaticNamesFromMatchingLocations()
+    {
+        _connectivity.NetworkAccess.Returns(NetworkAccess.None);
+        var pending = Pending();
+        var automatic = WalkBuilder.Create(startedAt: pending.StartedAt.AddDays(-1)) with
+        {
+            Name = "Automatic park name",
+            NameIsAutomatic = true,
+            NamePending = false,
+        };
+        ArrangeStored(pending);
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(new WalkListResult(
+            [WalkListEntry.From(automatic), WalkListEntry.From(pending)], 0));
+
+        Assert.IsFalse(await _service.NameAsync(pending.Id));
+
+        _ = _repository.DidNotReceiveWithAnyArgs().SaveAsync(default!, default);
+    }
+
+    [TestMethod]
     public async Task NameAsync_PendingWalk_IsSavedWithTheSuggestedName()
     {
         var walk = Pending();
@@ -86,13 +167,15 @@ public class WalkNamingServiceTests
     }
 
     [TestMethod]
-    public async Task RetryPendingAsync_Offline_DoesNothing()
+    public async Task RetryPendingAsync_Offline_CanStillReuseCustomNames()
     {
         _connectivity.NetworkAccess.Returns(NetworkAccess.None);
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(new WalkListResult([], 0));
 
         await _service.RetryPendingAsync();
 
-        _ = _repository.DidNotReceiveWithAnyArgs().ListAsync(default);
+        _ = _repository.Received(1).ListAsync(Arg.Any<CancellationToken>());
+        _ = _namer.DidNotReceiveWithAnyArgs().SuggestNameAsync(default!, default);
     }
 
     [TestMethod]

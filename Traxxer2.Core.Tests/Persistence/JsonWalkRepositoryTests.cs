@@ -299,6 +299,26 @@ public class JsonWalkRepositoryTests
     }
 
     [TestMethod]
+    public async Task ListAsync_PreservesManualNameMetadataInTheIndex()
+    {
+        var walk = WalkBuilder.Create() with
+        {
+            Name = "My walk",
+            NameIsAutomatic = false,
+            NamePending = false,
+        };
+        await _repository.SaveAsync(walk);
+        await _repository.ListAsync();
+        var secondRepository = new JsonWalkRepository(_directory);
+
+        var entry = (await secondRepository.ListAsync()).Walks.Single();
+
+        Assert.AreEqual("My walk", entry.Name);
+        Assert.IsFalse(entry.NameIsAutomatic);
+        Assert.IsFalse(entry.NamePending);
+    }
+
+    [TestMethod]
     public async Task ListAsync_WalksStartedAtTheSameInstant_AreOrderedByIdSoTheOrderIsStable()
     {
         var first = WalkBuilder.Create(id: new Guid("00000000-0000-0000-0000-000000000001"));
@@ -504,7 +524,7 @@ public class JsonWalkRepositoryTests
 
         Assert.AreEqual(WalkArea.From(walk.Points), result.Walks.Single().Area);
         var index = await ReadIndexAsync();
-        Assert.AreEqual(3, index.Version);
+        Assert.AreEqual(WalkIndexRecord.CurrentVersion, index.Version);
         Assert.IsNotNull(index.Walks.Single().Area);
     }
 

@@ -39,6 +39,20 @@ namespace Traxxer2
             await _viewModel.InitializeAsync();
         }
 
+        void OnWalkTitleTapped(object? sender, TappedEventArgs e)
+        {
+            _viewModel.BeginRenameWalkCommand.Execute(null);
+            Dispatcher.Dispatch(() =>
+            {
+                walkNameEntry.Focus();
+                walkNameEntry.CursorPosition = 0;
+                walkNameEntry.SelectionLength = walkNameEntry.Text?.Length ?? 0;
+            });
+        }
+
+        async void OnWalkNameUnfocused(object? sender, EventArgs e) =>
+            await _viewModel.CommitWalkNameCommand.ExecuteAsync(null);
+
         /// <summary>Lets the back button dismiss an open menu, then a shown saved walk, before it leaves the page.</summary>
         protected override bool OnBackButtonPressed()
         {

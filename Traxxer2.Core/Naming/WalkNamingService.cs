@@ -1,6 +1,8 @@
 using Microsoft.Maui.Networking;
+using Traxxer2.Core.History;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tracking;
+using Traxxer2.Core.ViewModels;
 
 namespace Traxxer2.Core.Naming;
 
@@ -9,6 +11,9 @@ public interface IWalkNamedSource
 {
     /// <summary>Raised with the stored walk after it has been renamed, on the thread that created the service.</summary>
     event EventHandler<WalkSummary>? WalkNamed;
+
+    /// <summary>Saves a user-chosen name for a walk and announces the stored result.</summary>
+    Task<bool> RenameAsync(Guid id, string name, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -66,9 +71,6 @@ public sealed class WalkNamingService : IWalkNamedSource, IDisposable
     /// <summary>Names every saved walk still waiting for a name. Never throws except for cancellation.</summary>
     public async Task RetryPendingAsync(CancellationToken cancellationToken = default)
     {
-        if (!IsOnline)
-            return;
-
         IReadOnlyList<WalkListEntry> walks;
         try
         {
@@ -80,11 +82,44 @@ public sealed class WalkNamingService : IWalkNamedSource, IDisposable
         }
 
         foreach (var entry in walks.Where(walk => walk.NamePending))
-        {
-            if (!IsOnline)
-                return;
-
             await NameAsync(entry.Id, cancellationToken);
+    }
+
+    /// <summary>Saves a name chosen by the user, which automatic naming will never replace.</summary>
+    public async Task<bool> RenameAsync(Guid id, string name, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        name = name.Trim();
+
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var walk = await TryGetAsync(id, cancellationToken);
+            if (walk is null)
+                return false;
+
+            var renamed = walk with
+            {
+                Name = name,
+                NameIsAutomatic = false,
+                NamePending = false,
+            };
+
+            try
+            {
+                await _repository.SaveAsync(renamed, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return false;
+            }
+
+            RaiseWalkNamed(renamed);
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
         }
     }
 
@@ -101,14 +136,17 @@ public sealed class WalkNamingService : IWalkNamedSource, IDisposable
             if (walk is not { NamePending: true, NameIsAutomatic: true })
                 return false;
 
-            string? name;
-            try
+            var name = await FindLocationNameAsync(walk, cancellationToken);
+            if (name is null && IsOnline)
             {
-                name = await _namer.SuggestNameAsync(walk, cancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                return false;
+                try
+                {
+                    name = await _namer.SuggestNameAsync(walk, cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    return false;
+                }
             }
 
             if (string.IsNullOrWhiteSpace(name))
@@ -140,6 +178,34 @@ public sealed class WalkNamingService : IWalkNamedSource, IDisposable
 
     bool IsOnline => _connectivity.NetworkAccess == NetworkAccess.Internet;
 
+    async Task<string?> FindLocationNameAsync(WalkSummary walk, CancellationToken cancellationToken)
+    {
+        WalkListResult result;
+        try
+        {
+            result = await _repository.ListAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+
+        if (result?.Walks is null)
+            return null;
+
+        var entries = result.Walks
+            .Where(entry => entry.Id != walk.Id)
+            .Append(WalkListEntry.From(walk))
+            .Select(entry => WalkHistoryRow.From(entry))
+            .ToArray();
+        var group = WalkLocationGrouper.Group(entries, reference: null)
+            .FirstOrDefault(candidate => candidate.Walks.Any(row => row.Id == walk.Id));
+
+        return group?.Walks
+            .FirstOrDefault(row => row.Id != walk.Id && !row.NameIsAutomatic && row.HasName && !row.NamePending)
+            ?.Name;
+    }
+
     async Task<WalkSummary?> TryGetAsync(Guid id, CancellationToken cancellationToken)
     {
         try
@@ -155,7 +221,7 @@ public sealed class WalkNamingService : IWalkNamedSource, IDisposable
     // Fire and forget: NameAsync and RetryPendingAsync handle their own failures and are never cancelled here.
     void OnWalkSaved(object? sender, WalkSummary walk)
     {
-        if (walk.NamePending && IsOnline)
+        if (walk.NamePending)
             _ = NameAsync(walk.Id);
     }
 

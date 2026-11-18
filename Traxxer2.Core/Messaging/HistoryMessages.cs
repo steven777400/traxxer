@@ -15,6 +15,14 @@ public static class HistoryMessages
         "Walk unavailable",
         "Traxxer couldn't open this walk. It may be damaged or no longer saved.");
 
+    public static readonly UserMessage NameRequired = new(
+        "Name required",
+        "Enter a name before saving the walk.");
+
+    public static readonly UserMessage RenameFailed = new(
+        "Walk not renamed",
+        "Traxxer couldn't save the new name. Please try again.");
+
     /// <summary>Tells the user how many saved walks were left out of the list because they could not be read.</summary>
     public static UserMessage UnreadableWalks(int count)
     {

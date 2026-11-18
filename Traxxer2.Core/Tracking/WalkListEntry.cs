@@ -13,6 +13,9 @@ public sealed record WalkListEntry(
     /// <summary>The walk's display name, or null when it has none.</summary>
     public string? Name { get; init; }
 
+    /// <summary>True when the name was selected automatically rather than by the user.</summary>
+    public bool NameIsAutomatic { get; init; }
+
     /// <summary>True while the walk still waits for a name based on nearby places.</summary>
     public bool NamePending { get; init; }
 
@@ -29,6 +32,7 @@ public sealed record WalkListEntry(
         return new WalkListEntry(walk.Id, walk.StartedAt, walk.Duration, walk.DistanceMeters)
         {
             Name = walk.Name,
+            NameIsAutomatic = walk.NameIsAutomatic,
             NamePending = walk.NamePending,
             Route = RoutePreview.From(walk.Points),
             Area = WalkArea.From(walk.Points),
