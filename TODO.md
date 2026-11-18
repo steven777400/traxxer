@@ -14,16 +14,12 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Disable twist rotate map
 - [x] Export a walk as GPX using Share API so it can be sent somewhere: the Share button beside the close X on a saved walk offers "Share GPX file" (GPX 1.1 with elevation and time per point, `GpxWriter`, `WalkExportService`)
 - [x] Export walk as image with map and summary but no controls: drawn off screen from OpenStreetMap tiles plus title, date, elevation graph and stats (`WalkImageRenderer`); the Save image button stores it in Pictures/Traxxer2 (`AndroidPhotoLibrary`), and Share offers "Share image".
-- [ ] Elevation follow-ups: show elevation in meters when the distance unit is kilometers (it is always feet today, see `ElevationFormatter`), and consider correcting Android's ellipsoid height to mean sea level
+- [ ] Elevation: consider correcting Android's ellipsoid height to mean sea level
 - [x] Rename saved walks inline by tapping the title while viewing a walk (renaming sets `NameIsAutomatic = false` and `NamePending = false`, so `WalkNamingService` never overwrites the user's name)
 - [x] Delete a saved walk from its individual detail view with a confirmation and trash icon (`MainViewModel` deletes the walk and `JsonWalkRepository` removes the file and invalidates the index)
-- [ ] Recover an in-progress walk if the app process is killed (currently `MainViewModel.OnUnloaded` just stops tracking)
-- [ ] Let the user choose the distance unit (`TrackingStatusFormatter.DisplayUnit` is a compile-time constant)
-- [ ] Settings page with groups (e.g., Tracking, Display, Export) and options and a reset-to-defaults button
 - [ ] Expose `TrackingOptions` (accuracy / minimum movement) in a settings page
 - [ ] Calorie burn estimation (see CalorieEstimation.md for details), including show on history list and calendar view, and export in GPX metadata
 - [ ] Bike vs walk mode (different distance filters, different calorie burn formula)
-- [ ] Configurable goal for total calories per day, and color the calendar days based on this goal (e.g., red if below, green if above)
 - [x] Track-up compass mode while tracking: a button above the recenter button switches between north-up and track-up. Track-up rotates the map so the GPS direction of travel (`TrackBearingEstimator`, which keeps the last bearing when slow or barely moving) is up, follows the user, and shows the map only inside a circular compass ring with N/NE/E/... labels (`CompassRingView`). The location arrow still follows the device compass. Every walk starts north-up.
 - [x] Speedometer in compass mode
 - [x] display list of previous walks with date, duration, distance
@@ -40,7 +36,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Name saved walks automatically from nearby map features (`Traxxer2.Core/Naming`): a walk is saved with a placeholder such as "Morning walk, Wed 15 Jan" (`FallbackWalkNamer`, marked `NamePending`), then `WalkNamingService` asks `CompositeWalkNamer` for a name built from the route shape (`RouteShapeClassifier`: loop / out & back / point to point), named parks, trails and water from OpenStreetMap Overpass (`PoiWalkNamer`) and otherwise streets and areas from the platform geocoder (`GeocodingWalkNamer`), e.g. "Lakeside Park Loop" or "Elm Street → Main Street". Walks named while offline are retried when the connection returns and at startup. Walks saved before this change keep showing their date.
 - [x] When the walk ends, or a saved walk is selected, zoom the map to show the entire walk.
 - [x] If the two flag icons would overlap at the current zoom, the checkered flag hangs upside down from the end point instead, so both stay on their exact points
-- [ ] Auto stop walk if speed exceeds a certain threshold (e.g., 15 mph) for a certain duration (e.g., 30 seconds), to prevent accidental tracking of car rides.
+- [ ] Auto stop walk if speed exceeds a certain threshold (e.g., 15 mph) for a certain duration (e.g., 30 seconds), to prevent accidental tracking of car rides. Include a small toggle on the tracking screen to turn this on and off.
 - [ ] Review if the spike detection is ok.  If not, consider an alternative approach which looks at the percent by which AB and BC exceed AC , and if that percent exceeds a threshold, then consider it a spike.  This would be more robust to GPS noise and would not require a fixed distance threshold.
 - [ ] zoom to current walk button, for both history and current walk, that will zoom the map to show the entire walk, with a small margin around it. If currently tracking, re-enables location lock
 - [x] In dark mode the X to exit historical walk is very hard to see.  Move it to the upper right, and make it high contrast round button like the recenter button, with a X on a circle background.
@@ -48,10 +44,17 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] When not tracking, don't show the bottom bar with the speed distance etc
 - [x] In the history list, show a small route thumbnail (64x64, route line only) on each row, and re-lay out the row so the walk name and date get the full width: the name and date sit on their own lines, with the distance and duration stacked on the left of a bottom row and the thumbnail on the right (`RoutePreview`, `RoutePreviewView`, `WalkHistoryRow`). The simplified route (at most 40 points) is cached in `index.json`, whose version is now 2, so older indexes are rebuilt from the walk files, which backfills existing walks. Walks without a usable route (fewer than two points, or under 10 m) show no thumbnail.
 - [ ] When tapped on any map flag, show the elapsed time and distance to that point, and also a button or link to open that point in the system map app.  If it is a stop, show the duration of the stop as well.
-- [ ] Toggle/setting for auto stop track when return to start
 - [ ] Can we build a "changes" popup that shows commit messages between the last run version and the current version?  If there's no commit messages, don't show.
 - [ ] Heat map of how many walks in each area
 - [x] When walk completed, after the history page is closed, the walk still shows on the map.  Clear it automatically so it doesn't show at all after the history closed.
+
+## Settings
+- [ ] Settings page with groups (e.g., Tracking, Display, Export) and options and a reset-to-defaults button
+- [ ] Setting for auto stop track when return to start
+- [ ] Configurable goal for total calories per day, and color the calendar days based on this goal (e.g., red if below, green if above)
+- [ ] Let the user choose the distance unit (`TrackingStatusFormatter.DisplayUnit` is a compile-time constant)
+- [ ] Elevation follow-ups: show elevation in meters when the distance unit is kilometers (it is always feet today, see `ElevationFormatter`), 
+
 
 ## Platform support
 
@@ -69,7 +72,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Make the recenter button background and entire app theme-aware (colors/contrast/dark mode)
 - [x] Dark map in dark mode: when the app theme is dark, `MapsuiMapService` swaps the OpenStreetMap base layer for `DarkTileSource`, which inverts each tile's brightness and keeps its hues (SkiaSharp color matrix, same as CSS `invert(100%) hue-rotate(180deg)`), and swaps back when the theme changes. The exported walk image stays light.
 - [ ] Add a confirmation before stopping a walk, or an undo option
-- [ ] Add a pause / resume option
+- [ ] Add a resume walk option.  This is done by opening a history walk and tapping a "Resume walk" button, which resumes that walk from the current location.  The time and distance between last location and current is not counted, but the new walk is appended to the old walk. 
 - [ ] Calendar view truncate to one decimal place?
 - [ ] Remove the debug text from the map
 - [ ] Review accessibility (semantic descriptions, font scaling, contrast)
