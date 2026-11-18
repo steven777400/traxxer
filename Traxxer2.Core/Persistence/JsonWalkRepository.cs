@@ -25,8 +25,10 @@ public sealed class JsonWalkRepository : IWalkRepository
 
     readonly string _directory;
 
-    // Serializes every read-modify-write of the index: a walk can finish while the history list is being built.
+    // Serializes writes to walk files and the index with deletion. A pending automatic rename must not
+    // recreate a walk after the user has deleted it.
     readonly SemaphoreSlim _indexLock = new(1, 1);
+    readonly HashSet<Guid> _deletedIds = [];
 
     /// <param name="directory">Where walk files are kept. Created on first save if it does not exist.</param>
     public JsonWalkRepository(string directory)
@@ -35,6 +37,8 @@ public sealed class JsonWalkRepository : IWalkRepository
 
         _directory = directory;
     }
+
+    public event EventHandler<Guid>? WalkDeleted;
 
     public async Task SaveAsync(WalkSummary walk, CancellationToken cancellationToken = default)
     {
@@ -45,10 +49,21 @@ public sealed class JsonWalkRepository : IWalkRepository
 
         Directory.CreateDirectory(_directory);
 
-        await WriteAtomicallyAsync(WalkPath(walk.Id), record, WalkJsonContext.Default.WalkRecord, cancellationToken);
+        await _indexLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (_deletedIds.Contains(walk.Id))
+                throw new IOException("The walk has been deleted.");
 
-        // The walk is safely stored from here on; keeping the index current is only an optimization.
-        await UpdateIndexAsync(WalkListEntry.From(walk));
+            await WriteAtomicallyAsync(WalkPath(walk.Id), record, WalkJsonContext.Default.WalkRecord, cancellationToken);
+
+            // The walk is safely stored from here on; keeping the index current is only an optimization.
+            await UpdateIndexAsync(WalkListEntry.From(walk));
+        }
+        finally
+        {
+            _indexLock.Release();
+        }
     }
 
     public async Task<WalkListResult> ListAsync(CancellationToken cancellationToken = default)
@@ -128,6 +143,64 @@ public sealed class JsonWalkRepository : IWalkRepository
         }
     }
 
+    public async Task DeleteAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var uniqueIds = ids.Distinct().ToArray();
+        if (uniqueIds.Length == 0 || !Directory.Exists(_directory))
+            return;
+
+        await _indexLock.WaitAsync(cancellationToken);
+        try
+        {
+            foreach (var id in uniqueIds)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                _deletedIds.Add(id);
+                File.Delete(WalkPath(id));
+            }
+        }
+        finally
+        {
+            TryDelete(IndexPath);
+            _indexLock.Release();
+        }
+
+        foreach (var id in uniqueIds)
+            WalkDeleted?.Invoke(this, id);
+    }
+
+    public async Task DeleteAllAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!Directory.Exists(_directory))
+            return;
+
+        var currentIds = Array.Empty<Guid>();
+        await _indexLock.WaitAsync(cancellationToken);
+        try
+        {
+            currentIds = EnumerateWalkIds().ToArray();
+            foreach (var id in currentIds)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                _deletedIds.Add(id);
+                File.Delete(WalkPath(id));
+            }
+        }
+        finally
+        {
+            TryDelete(IndexPath);
+            _indexLock.Release();
+        }
+
+        foreach (var id in currentIds)
+            WalkDeleted?.Invoke(this, id);
+    }
+
     string WalkPath(Guid id) => Path.Combine(_directory, id.ToString(WalkIdFormat) + FileExtension);
 
     string IndexPath => Path.Combine(_directory, IndexFileName);
@@ -201,18 +274,10 @@ public sealed class JsonWalkRepository : IWalkRepository
     /// </summary>
     async Task UpdateIndexAsync(WalkListEntry entry)
     {
-        await _indexLock.WaitAsync();
-        try
-        {
-            if (await TryReadIndexAsync(CancellationToken.None) is not { } indexed)
-                return;
+        if (await TryReadIndexAsync(CancellationToken.None) is not { } indexed)
+            return;
 
-            await TryWriteIndexAsync(indexed.Where(walk => walk.Id != entry.Id).Append(entry));
-        }
-        finally
-        {
-            _indexLock.Release();
-        }
+        await TryWriteIndexAsync(indexed.Where(walk => walk.Id != entry.Id).Append(entry));
     }
 
     /// <summary>

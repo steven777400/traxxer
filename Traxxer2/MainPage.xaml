@@ -257,28 +257,40 @@
                              BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}">
 
             <VerticalStackLayout Spacing="2">
-                <Label Text="{Binding WalkDetail.TitleText}"
-                       FontSize="18"
-                       FontAttributes="Bold"
-                       VerticalOptions="Center"
-                       IsVisible="{Binding IsWalkTitleVisible}"
-                       SemanticProperties.HeadingLevel="Level1"
-                       SemanticProperties.Hint="Tap to rename this walk">
-                    <Label.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="OnWalkTitleTapped" />
-                    </Label.GestureRecognizers>
-                </Label>
+                <Grid ColumnDefinitions="*,Auto"
+                      ColumnSpacing="8">
+                    <Label Text="{Binding WalkDetail.TitleText}"
+                           FontSize="18"
+                           FontAttributes="Bold"
+                           VerticalOptions="Center"
+                           IsVisible="{Binding IsWalkTitleVisible}"
+                           SemanticProperties.HeadingLevel="Level1"
+                           SemanticProperties.Hint="Tap to rename this walk">
+                        <Label.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnWalkTitleTapped" />
+                        </Label.GestureRecognizers>
+                    </Label>
 
-                <Entry x:Name="walkNameEntry"
-                       Text="{Binding WalkNameDraft}"
-                       FontSize="18"
-                       FontAttributes="Bold"
-                       MaxLength="100"
-                       IsVisible="{Binding IsEditingWalkName}"
-                       ReturnType="Done"
-                       Unfocused="OnWalkNameUnfocused"
-                       Completed="OnWalkNameUnfocused"
-                       SemanticProperties.Description="Walk name" />
+                    <Entry x:Name="walkNameEntry"
+                           Text="{Binding WalkNameDraft}"
+                           FontSize="18"
+                           FontAttributes="Bold"
+                           MaxLength="100"
+                           IsVisible="{Binding IsEditingWalkName}"
+                           ReturnType="Done"
+                           Unfocused="OnWalkNameUnfocused"
+                           Completed="OnWalkNameUnfocused"
+                           SemanticProperties.Description="Walk name" />
+
+                    <ImageButton Grid.Column="1"
+                                 Source="{AppThemeBinding Light=trash, Dark=trash_dark}"
+                                 WidthRequest="36"
+                                 HeightRequest="36"
+                                 Padding="8"
+                                 BackgroundColor="Transparent"
+                                 Command="{Binding DeleteWalkCommand}"
+                                 SemanticProperties.Description="Delete this walk" />
+                </Grid>
 
                 <Label Text="{Binding WalkDetail.DateText}"
                        FontSize="14"

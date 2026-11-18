@@ -712,6 +712,82 @@ public class JsonWalkRepositoryTests
         Assert.IsEmpty(Directory.GetFiles(_directory, "*.tmp"));
     }
 
+    // ---------------------------------------------------------------- Deleting walks
+
+    [TestMethod]
+    public async Task DeleteAsync_SelectedIds_RemovesOnlyThoseWalksAndRebuildsTheIndex()
+    {
+        var first = WalkBuilder.Create();
+        var second = WalkBuilder.Create();
+        var third = WalkBuilder.Create();
+        await _repository.SaveAsync(first);
+        await _repository.SaveAsync(second);
+        await _repository.SaveAsync(third);
+        await _repository.ListAsync();
+
+        await _repository.DeleteAsync([first.Id, third.Id, third.Id]);
+
+        Assert.IsFalse(File.Exists(PathFor(first.Id)));
+        Assert.IsTrue(File.Exists(PathFor(second.Id)));
+        Assert.IsFalse(File.Exists(PathFor(third.Id)));
+        Assert.IsFalse(File.Exists(IndexPath));
+        CollectionAssert.AreEqual(new[] { second.Id }, IdsOf(await _repository.ListAsync()));
+    }
+
+    [TestMethod]
+    public async Task DeleteAsync_MissingWalk_DoesNothing()
+    {
+        var walk = WalkBuilder.Create();
+        await _repository.SaveAsync(walk);
+
+        await _repository.DeleteAsync([Guid.NewGuid()]);
+
+        Assert.IsTrue(File.Exists(PathFor(walk.Id)));
+        CollectionAssert.AreEqual(new[] { walk.Id }, IdsOf(await _repository.ListAsync()));
+    }
+
+    [TestMethod]
+    public async Task SaveAsync_AfterDeletion_CannotRecreateTheWalkFromAStaleNameUpdate()
+    {
+        var walk = WalkBuilder.Create();
+        await _repository.SaveAsync(walk);
+        await _repository.DeleteAsync([walk.Id]);
+
+        await Assert.ThrowsExactlyAsync<IOException>(() => _repository.SaveAsync(walk with { Name = "Stale update" }));
+
+        Assert.IsNull(await _repository.GetAsync(walk.Id));
+    }
+
+    [TestMethod]
+    public async Task DeleteAllAsync_RemovesReadableAndUnreadableWalkFiles()
+    {
+        var walk = WalkBuilder.Create();
+        await _repository.SaveAsync(walk);
+        var corruptId = Guid.NewGuid();
+        await File.WriteAllTextAsync(PathFor(corruptId), "not json");
+        await _repository.ListAsync();
+
+        await _repository.DeleteAllAsync();
+
+        Assert.IsFalse(File.Exists(PathFor(walk.Id)));
+        Assert.IsFalse(File.Exists(PathFor(corruptId)));
+        Assert.IsFalse(File.Exists(IndexPath));
+        Assert.IsEmpty((await _repository.ListAsync()).Walks);
+    }
+
+    [TestMethod]
+    public async Task DeleteAllAsync_AlreadyCancelled_ThrowsWithoutDeleting()
+    {
+        var walk = WalkBuilder.Create();
+        await _repository.SaveAsync(walk);
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => _repository.DeleteAllAsync(cts.Token));
+
+        Assert.IsTrue(File.Exists(PathFor(walk.Id)));
+    }
+
     // ---------------------------------------------------------------- Loading one walk
 
     [TestMethod]

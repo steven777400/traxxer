@@ -19,4 +19,7 @@ public interface IWalkDetailPresenter
     /// shown. Does nothing while <see cref="CanShowWalk"/> is false.
     /// </summary>
     void ShowWalk(WalkSummary walk);
+
+    /// <summary>Closes the saved walk on screen if its identifier matches <paramref name="id"/>.</summary>
+    void DismissWalk(Guid id);
 }

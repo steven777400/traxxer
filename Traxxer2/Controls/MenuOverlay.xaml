@@ -160,6 +160,7 @@
                                                FontSize="13"
                                                TextColor="Gray"
                                                LineBreakMode="TailTruncation" />
+
                                     </Grid>
                                 </DataTemplate>
                             </controls:HistoryItemTemplateSelector.HeaderTemplate>
@@ -186,7 +187,6 @@
 
                                     <Label Grid.Row="0"
                                            Grid.Column="0"
-                                           Grid.ColumnSpan="2"
                                            Text="{Binding TitleText}"
                                            FontSize="16"
                                            FontAttributes="Bold"

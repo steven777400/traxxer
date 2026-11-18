@@ -79,6 +79,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 
         Walks.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
         _walkSaved.WalkSaved += OnWalkSaved;
+        _repository.WalkDeleted += OnWalkDeleted;
 
         // A renamed walk is stored again, so it updates its row just like a newly saved one.
         _walkNamed = walkNamed;
@@ -283,6 +284,17 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         }
     }
 
+    void OnWalkDeleted(object? sender, Guid id)
+    {
+        for (var i = Walks.Count - 1; i >= 0; i--)
+        {
+            if (Walks[i].Id == id)
+                Walks.RemoveAt(i);
+        }
+
+        RebuildItems();
+    }
+
     async Task<WalkSummary?> TryLoadWalkAsync(Guid id)
     {
         try
@@ -446,7 +458,12 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     }
 
     HistoryGroupHeader Header(
-        string key, string title, IReadOnlyList<WalkHistoryRow> walks, int level, bool defaultExpanded, string? suffix)
+        string key,
+        string title,
+        IReadOnlyList<WalkHistoryRow> walks,
+        int level,
+        bool defaultExpanded,
+        string? suffix)
     {
         var summary = WalkHistoryFormatter.FormatGroupSummary(walks.Count, walks.Sum(row => row.DistanceMeters));
         if (suffix is not null)
@@ -468,6 +485,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _walkSaved.WalkSaved -= OnWalkSaved;
+        _repository.WalkDeleted -= OnWalkDeleted;
         if (_walkNamed is not null)
             _walkNamed.WalkNamed -= OnWalkSaved;
     }

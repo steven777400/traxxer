@@ -33,7 +33,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     readonly IWalkNamedSource? _walkNamed;
     readonly ICompassService? _compass;
     readonly IWalkExportService? _export;
+    readonly IWalkRepository? _repository;
     bool _isCompassRunning;
+    bool _isDeletingWalk;
     WalkSummary? _shownWalk;
     readonly TrackBearingEstimator _bearing = new();
 
@@ -174,9 +176,11 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         IWalkSavedSource walkSaved,
         IWalkNamedSource? walkNamed = null,
         ICompassService? compass = null,
-        IWalkExportService? export = null)
+        IWalkExportService? export = null,
+        IWalkRepository? repository = null)
     {
         _export = export;
+        _repository = repository;
         _tracking = tracking;
         _permissions = permissions;
         _dialogs = dialogs;
@@ -375,6 +379,53 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         finally
         {
             IsExporting = false;
+        }
+    }
+
+    public void DismissWalk(Guid id)
+    {
+        if (_shownWalk?.Id == id)
+            CloseWalk();
+    }
+
+    [RelayCommand]
+    async Task DeleteWalkAsync()
+    {
+        if (_repository is null || _shownWalk is not { } walk || _isDeletingWalk)
+            return;
+
+        _isDeletingWalk = true;
+        try
+        {
+            var confirmation = HistoryMessages.ConfirmDelete(1, $"\"{WalkDetail?.TitleText ?? "this walk"}\"");
+            if (!await TryConfirmAsync(confirmation))
+                return;
+
+            try
+            {
+                await _repository.DeleteAsync([walk.Id]);
+                CloseWalk();
+            }
+            catch (Exception)
+            {
+                await ShowAsync(HistoryMessages.DeleteFailed);
+            }
+        }
+        finally
+        {
+            _isDeletingWalk = false;
+        }
+    }
+
+    async Task<bool> TryConfirmAsync(UserMessage message)
+    {
+        try
+        {
+            return await _dialogs.ShowConfirmationAsync(message.Title, message.Body, "Delete", "Cancel");
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 

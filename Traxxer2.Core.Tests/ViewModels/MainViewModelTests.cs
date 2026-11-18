@@ -6,6 +6,7 @@ using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Formatting;
 using Traxxer2.Core.Messaging;
 using Traxxer2.Core.Naming;
+using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tests.Fakes;
 using Traxxer2.Core.Tests.TestData;
 using Traxxer2.Core.Tracking;
@@ -1688,6 +1689,56 @@ public class MainViewModelTests
 
         Assert.AreEqual(WalkDetailSummary.From(walk), _vm.WalkDetail);
         Assert.IsEmpty(_map.ReceivedCalls());
+    }
+
+    [TestMethod]
+    public async Task DeleteWalkCommand_AfterConfirmation_DeletesAndClosesTheWalk()
+    {
+        var repository = Substitute.For<IWalkRepository>();
+        var vm = new MainViewModel(
+            _tracking, _permissions, _dialogs, _map, _ticker, _saved, repository: repository);
+        var walk = WalkBuilder.Create();
+        vm.ShowWalk(walk);
+        _dialogs.ShowConfirmationAsync(Arg.Any<string>(), Arg.Any<string>(), "Delete", "Cancel").Returns(true);
+
+        await vm.DeleteWalkCommand.ExecuteAsync(null);
+
+        _ = repository.Received(1).DeleteAsync(
+            Arg.Is<IEnumerable<Guid>>(ids => ids.SequenceEqual(new[] { walk.Id })),
+            Arg.Any<CancellationToken>());
+        Assert.IsFalse(vm.IsViewingWalk);
+        _map.Received(1).ClearTrack();
+    }
+
+    [TestMethod]
+    public async Task DeleteWalkCommand_WhenCancelled_LeavesTheWalkVisible()
+    {
+        var repository = Substitute.For<IWalkRepository>();
+        var vm = new MainViewModel(
+            _tracking, _permissions, _dialogs, _map, _ticker, _saved, repository: repository);
+        vm.ShowWalk(WalkBuilder.Create());
+
+        await vm.DeleteWalkCommand.ExecuteAsync(null);
+
+        repository.DidNotReceiveWithAnyArgs().DeleteAsync(default!, default);
+        Assert.IsTrue(vm.IsViewingWalk);
+    }
+
+    [TestMethod]
+    public async Task DeleteWalkCommand_WhenPersistenceFails_ShowsAnErrorAndKeepsTheWalkVisible()
+    {
+        var repository = Substitute.For<IWalkRepository>();
+        var vm = new MainViewModel(
+            _tracking, _permissions, _dialogs, _map, _ticker, _saved, repository: repository);
+        vm.ShowWalk(WalkBuilder.Create());
+        _dialogs.ShowConfirmationAsync(Arg.Any<string>(), Arg.Any<string>(), "Delete", "Cancel").Returns(true);
+        repository.DeleteAsync(Arg.Any<IEnumerable<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new IOException("disk failure")));
+
+        await vm.DeleteWalkCommand.ExecuteAsync(null);
+
+        VerifyAlert(HistoryMessages.DeleteFailed);
+        Assert.IsTrue(vm.IsViewingWalk);
     }
 
     [TestMethod]

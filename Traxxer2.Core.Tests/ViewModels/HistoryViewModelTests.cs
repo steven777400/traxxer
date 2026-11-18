@@ -596,4 +596,17 @@ public class HistoryViewModelTests
         _presenter.Received(2).ShowWalk(walk);
         Assert.AreEqual(2, _walkOpenedCount);
     }
+
+    [TestMethod]
+    public async Task WalkDeleted_RemovesTheWalkFromHistory()
+    {
+        var deleted = WalkAt(Newest);
+        var kept = WalkAt(Oldest);
+        ArrangeWalks(deleted, kept);
+        await _vm.LoadAsync();
+
+        _repository.WalkDeleted += Raise.Event<EventHandler<Guid>>(_repository, deleted.Id);
+
+        CollectionAssert.AreEqual(new[] { kept.Id }, IdsOf(_vm));
+    }
 }

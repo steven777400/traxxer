@@ -7,6 +7,9 @@ namespace Traxxer2.Core.Persistence;
 /// </summary>
 public interface IWalkRepository
 {
+    /// <summary>Raised after persisted walks have been deleted.</summary>
+    event EventHandler<Guid>? WalkDeleted;
+
     /// <summary>
     /// Stores <paramref name="walk"/>. Saving a walk whose <see cref="WalkSummary.Id"/> already exists replaces it.
     /// Throws if the walk could not be stored; no partial walk is left behind.
@@ -26,4 +29,10 @@ public interface IWalkRepository
     /// itself, such as cancellation.
     /// </summary>
     Task<WalkSummary?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes the saved walks with the supplied identifiers. Missing walks are ignored.</summary>
+    Task DeleteAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes every saved walk, including files that cannot currently be read by the app.</summary>
+    Task DeleteAllAsync(CancellationToken cancellationToken = default);
 }

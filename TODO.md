@@ -16,7 +16,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Export walk as image with map and summary but no controls: drawn off screen from OpenStreetMap tiles plus title, date, elevation graph and stats (`WalkImageRenderer`); the Save image button stores it in Pictures/Traxxer2 (`AndroidPhotoLibrary`), and Share offers "Share image".
 - [ ] Elevation follow-ups: show elevation in meters when the distance unit is kilometers (it is always feet today, see `ElevationFormatter`), and consider correcting Android's ellipsoid height to mean sea level
 - [x] Rename saved walks inline by tapping the title while viewing a walk (renaming sets `NameIsAutomatic = false` and `NamePending = false`, so `WalkNamingService` never overwrites the user's name)
-- [ ] Delete walk - individually, by day, by location, or all walks
+- [x] Delete a saved walk from its individual detail view with a confirmation and trash icon (`MainViewModel` deletes the walk and `JsonWalkRepository` removes the file and invalidates the index)
 - [ ] Recover an in-progress walk if the app process is killed (currently `MainViewModel.OnUnloaded` just stops tracking)
 - [ ] Let the user choose the distance unit (`TrackingStatusFormatter.DisplayUnit` is a compile-time constant)
 - [ ] Settings page with groups (e.g., Tracking, Display, Export) and options and a reset-to-defaults button

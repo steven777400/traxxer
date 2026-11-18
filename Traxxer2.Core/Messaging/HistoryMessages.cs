@@ -23,6 +23,23 @@ public static class HistoryMessages
         "Walk not renamed",
         "Traxxer couldn't save the new name. Please try again.");
 
+    public static readonly UserMessage DeleteFailed = new(
+        "Walks not deleted",
+        "Traxxer couldn't delete the selected walks. Please try again.");
+
+    public static UserMessage ConfirmDelete(int count, string? scope = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+
+        var target = scope is null
+            ? count == 1 ? "this walk" : $"these {count} walks"
+            : scope;
+
+        return new UserMessage(
+            count == 1 ? "Delete walk?" : "Delete walks?",
+            $"Delete {target}? This cannot be undone.");
+    }
+
     /// <summary>Tells the user how many saved walks were left out of the list because they could not be read.</summary>
     public static UserMessage UnreadableWalks(int count)
     {
