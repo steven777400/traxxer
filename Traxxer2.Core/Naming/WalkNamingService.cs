@@ -24,6 +24,8 @@ public interface IWalkNamedSource
 /// </summary>
 public sealed class WalkNamingService : IWalkNamedSource, IDisposable
 {
+    const double MaximumDistanceRatioForNameReuse = 1.25;
+
     readonly IWalkRepository _repository;
     readonly IWalkSavedSource _walkSaved;
     readonly IWalkNamer _namer;
@@ -202,8 +204,26 @@ public sealed class WalkNamingService : IWalkNamedSource, IDisposable
             .FirstOrDefault(candidate => candidate.Walks.Any(row => row.Id == walk.Id));
 
         return group?.Walks
-            .FirstOrDefault(row => row.Id != walk.Id && !row.NameIsAutomatic && row.HasName && !row.NamePending)
+            .FirstOrDefault(row =>
+                row.Id != walk.Id &&
+                !row.NameIsAutomatic &&
+                row.HasName &&
+                !row.NamePending &&
+                HasSimilarDistance(walk.DistanceMeters, row.DistanceMeters))
             ?.Name;
+    }
+
+    static bool HasSimilarDistance(double first, double second)
+    {
+        if (!double.IsFinite(first) || !double.IsFinite(second) || first < 0 || second < 0)
+            return false;
+
+        if (first == 0 || second == 0)
+            return first == second;
+
+        var shorter = Math.Min(first, second);
+        var longer = Math.Max(first, second);
+        return longer <= shorter * MaximumDistanceRatioForNameReuse;
     }
 
     async Task<WalkSummary?> TryGetAsync(Guid id, CancellationToken cancellationToken)

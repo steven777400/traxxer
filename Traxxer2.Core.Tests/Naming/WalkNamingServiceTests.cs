@@ -94,6 +94,60 @@ public class WalkNamingServiceTests
     }
 
     [TestMethod]
+    public async Task NameAsync_CustomNamedWalkWithDissimilarDistance_DoesNotSupplyName()
+    {
+        _connectivity.NetworkAccess.Returns(NetworkAccess.None);
+        var pending = Pending();
+        var custom = WalkBuilder.Create(
+                distanceMeters: pending.DistanceMeters * 2,
+                startedAt: pending.StartedAt.AddDays(-1)) with
+        {
+            Name = "Long route",
+            NameIsAutomatic = false,
+            NamePending = false,
+        };
+        ArrangeStored(pending);
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(new WalkListResult(
+            [WalkListEntry.From(custom), WalkListEntry.From(pending)], 0));
+
+        Assert.IsFalse(await _service.NameAsync(pending.Id));
+
+        _ = _repository.DidNotReceiveWithAnyArgs().SaveAsync(default!, default);
+    }
+
+    [TestMethod]
+    public async Task NameAsync_SkipsNearbyCustomNameWithDissimilarDistance_AndUsesNextSimilarOne()
+    {
+        _connectivity.NetworkAccess.Returns(NetworkAccess.None);
+        var pending = Pending();
+        var newestButLong = WalkBuilder.Create(
+                distanceMeters: pending.DistanceMeters * 2,
+                startedAt: pending.StartedAt.AddDays(-1)) with
+        {
+            Name = "Long route",
+            NameIsAutomatic = false,
+            NamePending = false,
+        };
+        var similar = WalkBuilder.Create(
+                distanceMeters: pending.DistanceMeters * 1.2,
+                startedAt: pending.StartedAt.AddDays(-2)) with
+        {
+            Name = "Short loop",
+            NameIsAutomatic = false,
+            NamePending = false,
+        };
+        ArrangeStored(pending);
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(new WalkListResult(
+            [WalkListEntry.From(newestButLong), WalkListEntry.From(similar), WalkListEntry.From(pending)], 0));
+
+        Assert.IsTrue(await _service.NameAsync(pending.Id));
+
+        _ = _repository.Received(1).SaveAsync(
+            Arg.Is<WalkSummary>(walk => walk.Name == "Short loop"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
     public async Task NameAsync_PendingWalk_IgnoresAutomaticNamesFromMatchingLocations()
     {
         _connectivity.NetworkAccess.Returns(NetworkAccess.None);
