@@ -345,6 +345,75 @@
                    TextColor="Gray" />
         </VerticalStackLayout>
 
+        <Border Grid.Row="0"
+                VerticalOptions="End"
+                HorizontalOptions="Fill"
+                Margin="16,16,16,76"
+                MaximumWidthRequest="380"
+                Padding="16"
+                StrokeShape="RoundRectangle 14"
+                StrokeThickness="0"
+                BackgroundColor="{AppThemeBinding Light=White, Dark=#303030}"
+                IsVisible="{Binding IsMapPointVisible}">
+            <Border.Shadow>
+                <Shadow Brush="Black" Opacity="0.3" Radius="8" Offset="0,3" />
+            </Border.Shadow>
+            <VerticalStackLayout Spacing="12">
+                <Grid ColumnDefinitions="*,Auto"
+                      ColumnSpacing="12">
+                    <Label Text="{Binding SelectedMapPoint.Title}"
+                           FontSize="20"
+                           FontAttributes="Bold"
+                           VerticalOptions="Center" />
+                    <Button Grid.Column="1"
+                            Text="X"
+                            FontAttributes="Bold"
+                            WidthRequest="40"
+                            HeightRequest="40"
+                            Padding="0"
+                            CornerRadius="20"
+                            BackgroundColor="Transparent"
+                            TextColor="{AppThemeBinding Light=#333333, Dark=White}"
+                            Command="{Binding DismissMapPointCommand}"
+                            SemanticProperties.Description="Close point details" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,*"
+                      ColumnSpacing="16">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="Elapsed"
+                               FontSize="13"
+                               TextColor="Gray" />
+                        <Label Text="{Binding SelectedMapPoint.ElapsedText}"
+                               FontSize="18"
+                               FontAttributes="Bold" />
+                    </VerticalStackLayout>
+                    <VerticalStackLayout Grid.Column="1" Spacing="2">
+                        <Label Text="Distance"
+                               FontSize="13"
+                               TextColor="Gray" />
+                        <Label Text="{Binding SelectedMapPoint.DistanceText}"
+                               FontSize="18"
+                               FontAttributes="Bold" />
+                    </VerticalStackLayout>
+                </Grid>
+
+                <VerticalStackLayout Spacing="2"
+                                     IsVisible="{Binding SelectedMapPoint.HasStopDuration}">
+                    <Label Text="Stopped for"
+                           FontSize="13"
+                           TextColor="Gray" />
+                    <Label Text="{Binding SelectedMapPoint.StopDurationText}"
+                           FontSize="18"
+                           FontAttributes="Bold" />
+                </VerticalStackLayout>
+
+                <Button Text="Open in maps"
+                        Command="{Binding OpenMapPointCommand}"
+                        SemanticProperties.Description="Open this point in the system map app" />
+            </VerticalStackLayout>
+        </Border>
+
         <controls:MenuOverlay x:Name="menuOverlay"
                               Grid.Row="0"
                               Grid.RowSpan="2" />

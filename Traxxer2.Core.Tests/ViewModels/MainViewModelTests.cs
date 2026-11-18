@@ -4,6 +4,7 @@ using Microsoft.Maui.Devices.Sensors;
 using NSubstitute;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Formatting;
+using Traxxer2.Core.Mapping;
 using Traxxer2.Core.Messaging;
 using Traxxer2.Core.Naming;
 using Traxxer2.Core.Persistence;
@@ -1280,6 +1281,46 @@ public class MainViewModelTests
             _map.SetTrack(walk.Points, true);
             _map.ZoomToFit(walk.Points);
         });
+    }
+
+    [TestMethod]
+    public void MarkerTapped_ShowsElapsedTimeDistanceAndStopDuration()
+    {
+        var start = LocationBuilder.At(timestamp: WalkBuilder.StartedAt);
+        var stopPoint = start.MetersNorthOf(100, secondsLater: 60);
+        var end = stopPoint.MetersNorthOf(100, secondsLater: 120);
+        var walk = WalkBuilder.Create(points: [start, stopPoint, end]);
+        var stopDuration = TimeSpan.FromSeconds(90);
+        _vm.ShowWalk(walk);
+
+        _map.MarkerTapped += Raise.Event<EventHandler<MapMarker>>(
+            _map,
+            new MapMarker(MapMarkerKind.Stop, stopPoint, stopPoint.Timestamp, stopDuration));
+
+        Assert.IsTrue(_vm.IsMapPointVisible);
+        Assert.AreEqual("Stop", _vm.SelectedMapPoint!.Title);
+        Assert.AreEqual("00:01:00", _vm.SelectedMapPoint.ElapsedText);
+        Assert.AreEqual(DistanceFormatter.Format(start.DistanceMetersTo(stopPoint)), _vm.SelectedMapPoint.DistanceText);
+        Assert.AreEqual("00:01:30", _vm.SelectedMapPoint.StopDurationText);
+        Assert.AreSame(stopPoint, _vm.SelectedMapPoint.Location);
+    }
+
+    [TestMethod]
+    public void CloseWalk_HidesSelectedMarkerDetails()
+    {
+        var walk = SavedWalk();
+        _vm.ShowWalk(walk);
+        var stopPoint = walk.Points[0];
+
+        _map.MarkerTapped += Raise.Event<EventHandler<MapMarker>>(
+            _map,
+            new MapMarker(MapMarkerKind.Stop, stopPoint, stopPoint.Timestamp, TimeSpan.FromMinutes(1)));
+        Assert.IsTrue(_vm.IsMapPointVisible);
+
+        _vm.CloseWalkCommand.Execute(null);
+
+        Assert.IsFalse(_vm.IsMapPointVisible);
+        Assert.IsNull(_vm.SelectedMapPoint);
     }
 
     [TestMethod]

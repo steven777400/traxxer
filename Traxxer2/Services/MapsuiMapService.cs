@@ -1,6 +1,7 @@
 using Mapsui;
 using Mapsui.Extensions;
 using Mapsui.Layers;
+using Mapsui.Manipulations;
 using Mapsui.Nts;
 using Mapsui.Projections;
 using Mapsui.Tiling;
@@ -74,6 +75,7 @@ public sealed class MapsuiMapService : IMapService
     bool _isMovingProgrammatically;
 
     public event EventHandler? UserMovedMap;
+    public event EventHandler<MapMarker>? MarkerTapped;
 
     public Location? Center
     {
@@ -105,7 +107,10 @@ public sealed class MapsuiMapService : IMapService
             return;
 
         if (_map is not null)
+        {
             _map.Navigator.ViewportChanged -= OnViewportChanged;
+            _map.Tapped -= OnMapTapped;
+        }
 
         _map = map;
         _myLocationLayer = null;
@@ -124,6 +129,7 @@ public sealed class MapsuiMapService : IMapService
 
         _lastView = CaptureView(map);
         map.Navigator.ViewportChanged += OnViewportChanged;
+        map.Tapped += OnMapTapped;
 
         if (Application.Current is { } app)
         {
@@ -293,7 +299,11 @@ public sealed class MapsuiMapService : IMapService
 
         var features = new List<IFeature>(stops.Count);
         foreach (var stop in stops)
-            features.Add(new PointFeature(ToMapPoint(stop.Location)) { Styles = [_stopStyle] });
+        {
+            var feature = new PointFeature(ToMapPoint(stop.Location)) { Styles = [_stopStyle] };
+            feature["TraxxerMarker"] = new MapMarker(MapMarkerKind.Stop, stop.Location, stop.StartedAt, stop.Duration);
+            features.Add(feature);
+        }
 
         _stopLayer.Features = features;
         _stopLayer.DataHasChanged();
@@ -305,7 +315,11 @@ public sealed class MapsuiMapService : IMapService
 
         var features = new List<IFeature>(uTurns.Count);
         foreach (var uTurn in uTurns)
-            features.Add(new PointFeature(ToMapPoint(uTurn)) { Styles = [_uTurnStyle] });
+        {
+            var feature = new PointFeature(ToMapPoint(uTurn)) { Styles = [_uTurnStyle] };
+            feature["TraxxerMarker"] = new MapMarker(MapMarkerKind.UTurn, uTurn, uTurn.Timestamp);
+            features.Add(feature);
+        }
 
         _uTurnLayer.Features = features;
         _uTurnLayer.DataHasChanged();
@@ -357,6 +371,23 @@ public sealed class MapsuiMapService : IMapService
         UpdateFlags(force: true);
     }
 
+    void OnMapTapped(object? sender, MapEventArgs e)
+    {
+        if (e.GestureType != GestureType.SingleTap)
+            return;
+
+        foreach (var layer in new[] { _stopLayer, _uTurnLayer })
+        {
+            var feature = e.GetMapInfo([layer]).Feature;
+            if (feature?["TraxxerMarker"] is not MapMarker marker)
+                continue;
+
+            e.Handled = true;
+            MarkerTapped?.Invoke(this, marker);
+            return;
+        }
+    }
+
     static ImageStyle FlagStyle(string resource, bool hanging = false) => new()
     {
         Image = $"embedded://{resource}",
@@ -372,13 +403,13 @@ public sealed class MapsuiMapService : IMapService
     void UpdateFlags(bool force)
     {
         var hang = false;
-        if (_map is not null && _startFlagPoint is { } start && _finishFlagPoint is { } finish)
+        if (_map is not null && _startFlagPoint is { } startFlag && _finishFlagPoint is { } finishFlag)
         {
             var viewport = _map.Navigator.Viewport;
             if (viewport.Width > 0 && viewport.Height > 0)
             {
-                var startPx = viewport.WorldToScreen(start.X, start.Y);
-                var finishPx = viewport.WorldToScreen(finish.X, finish.Y);
+                var startPx = viewport.WorldToScreen(startFlag.X, startFlag.Y);
+                var finishPx = viewport.WorldToScreen(finishFlag.X, finishFlag.Y);
                 hang = FlagPlacement.Overlaps((startPx.X, startPx.Y), (finishPx.X, finishPx.Y), FlagIcons.Size, FlagIcons.Size);
             }
         }

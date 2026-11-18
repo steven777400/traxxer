@@ -1,4 +1,5 @@
 using Microsoft.Maui.Devices.Sensors;
+using Traxxer2.Core.Mapping;
 using Traxxer2.Core.Tracking;
 
 namespace Traxxer2.Core.Abstractions;
@@ -14,6 +15,9 @@ public interface IMapService
     /// for zooming or rotating.
     /// </summary>
     event EventHandler? UserMovedMap;
+
+    /// <summary>Raised when the user taps a stop or U-turn marker.</summary>
+    event EventHandler<MapMarker>? MarkerTapped;
 
     /// <summary>
     /// The center of the visible map, which need not be the user's location; null when no map is attached or it has

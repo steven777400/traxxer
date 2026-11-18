@@ -1,8 +1,10 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Devices.Sensors;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Formatting;
+using Traxxer2.Core.Mapping;
 using Traxxer2.Core.Messaging;
 using Traxxer2.Core.Naming;
 using Traxxer2.Core.Persistence;
@@ -163,9 +165,23 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [ObservableProperty]
     string _walkNameDraft = string.Empty;
 
+    MapPointDetail? _selectedMapPoint;
+
     bool _isSavingWalkName;
 
+    public MapPointDetail? SelectedMapPoint
+    {
+        get => _selectedMapPoint;
+        set
+        {
+            if (SetProperty(ref _selectedMapPoint, value))
+                OnPropertyChanged(nameof(IsMapPointVisible));
+        }
+    }
+
     public bool IsWalkTitleVisible => !IsEditingWalkName;
+
+    public bool IsMapPointVisible => SelectedMapPoint is not null;
 
     public MainViewModel(
         ITrackingService tracking,
@@ -197,6 +213,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _tracking.ListeningFailed += OnListeningFailed;
         _ticker.Tick += OnTick;
         _map.UserMovedMap += OnUserMovedMap;
+        _map.MarkerTapped += OnMarkerTapped;
         _walkSaved.WalkSaved += OnWalkSaved;
         _walkNamed = walkNamed;
         if (_walkNamed is not null)
@@ -290,6 +307,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
         IsEditingWalkName = false;
         WalkNameDraft = string.Empty;
+        SelectedMapPoint = null;
         _shownWalk = walk;
         WalkDetail = WalkDetailSummary.From(walk);
         _map.SetTrack(walk.Points, showFinish: true);
@@ -438,6 +456,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
         IsEditingWalkName = false;
         WalkNameDraft = string.Empty;
+        SelectedMapPoint = null;
         WalkDetail = null;
         _shownWalk = null;
         _map.ClearTrack();
@@ -650,10 +669,14 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         }
 
         // A walk starting always takes over the page, whatever was on show.
-        if (State != TrackingState.Idle && WalkDetail is not null)
+        if (State != TrackingState.Idle)
         {
-            WalkDetail = null;
-            RefreshTrack();
+            SelectedMapPoint = null;
+            if (WalkDetail is not null)
+            {
+                WalkDetail = null;
+                RefreshTrack();
+            }
         }
 
         if (State == TrackingState.Tracking)
@@ -739,6 +762,108 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     }
 
     void OnUserMovedMap(object? sender, EventArgs e) => IsLocationLocked = false;
+
+    void OnMarkerTapped(object? sender, MapMarker marker)
+    {
+        IReadOnlyList<Location> points;
+        DateTimeOffset startedAt;
+
+        if (_shownWalk is { } walk)
+        {
+            points = walk.Points;
+            startedAt = walk.StartedAt;
+        }
+        else if (State != TrackingState.Idle)
+        {
+            points = _tracking.Session.Points;
+            startedAt = _tracking.Session.StartedAt ?? marker.OccurredAt;
+        }
+        else
+        {
+            return;
+        }
+
+        if (points.Count == 0)
+            return;
+
+        var pointIndex = ClosestPointIndex(points, marker.Location, marker.OccurredAt);
+        double distanceMeters = 0;
+        for (var i = 1; i <= pointIndex; i++)
+            distanceMeters += points[i - 1].DistanceMetersTo(points[i]);
+
+        var elapsed = marker.OccurredAt - startedAt;
+        if (elapsed < TimeSpan.Zero)
+            elapsed = TimeSpan.Zero;
+
+        SelectedMapPoint = new MapPointDetail(
+            MarkerTitle(marker.Kind),
+            DurationFormatter.Format(elapsed),
+            DistanceFormatter.Format(distanceMeters, DisplayUnit),
+            marker.StopDuration is { } stopDuration ? DurationFormatter.Format(stopDuration) : null,
+            marker.Location);
+    }
+
+    static int ClosestPointIndex(IReadOnlyList<Location> points, Location target, DateTimeOffset occurredAt)
+    {
+        var closest = 0;
+        var closestDistance = double.MaxValue;
+        var foundBeforeOccurrence = false;
+        for (var i = 0; i < points.Count; i++)
+        {
+            if (points[i].Timestamp > occurredAt)
+                continue;
+
+            var distance = points[i].DistanceMetersTo(target);
+            if (distance >= closestDistance)
+                continue;
+
+            closest = i;
+            closestDistance = distance;
+            foundBeforeOccurrence = true;
+        }
+
+        if (foundBeforeOccurrence)
+            return closest;
+
+        for (var i = 0; i < points.Count; i++)
+        {
+            var distance = points[i].DistanceMetersTo(target);
+            if (distance >= closestDistance)
+                continue;
+
+            closest = i;
+            closestDistance = distance;
+        }
+
+        return closest;
+    }
+
+    static string MarkerTitle(MapMarkerKind kind) => kind switch
+    {
+        MapMarkerKind.Stop => "Stop",
+        MapMarkerKind.UTurn => "U-turn",
+        _ => "Point",
+    };
+
+    [RelayCommand]
+    void DismissMapPoint() => SelectedMapPoint = null;
+
+    [RelayCommand]
+    async Task OpenMapPointAsync()
+    {
+        if (SelectedMapPoint is not { } point)
+            return;
+
+        try
+        {
+            if (!await Map.TryOpenAsync(point.Location, new MapLaunchOptions { Name = point.Title }))
+                await _dialogs.ShowAlertAsync("Map unavailable", "The point could not be opened in the system map app.");
+        }
+        catch (Exception ex)
+        {
+            await _dialogs.ShowAlertAsync("Map unavailable", $"The point could not be opened in the system map app. {ex.Message}");
+        }
+    }
 
     // Raised once a finished walk is stored. ShowWalk ignores it while a new walk is already under way; a walk the user
     // has opened meanwhile (the save can be delayed by a retry) is not replaced.
@@ -848,6 +973,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _tracking.ListeningFailed -= OnListeningFailed;
         _ticker.Tick -= OnTick;
         _map.UserMovedMap -= OnUserMovedMap;
+        _map.MarkerTapped -= OnMarkerTapped;
         _walkSaved.WalkSaved -= OnWalkSaved;
         if (_walkNamed is not null)
             _walkNamed.WalkNamed -= OnWalkNamed;
