@@ -107,6 +107,17 @@ namespace Traxxer2.Controls
             canvas.StrokeColor = background;
             canvas.StrokeSize = 1.5f;
             canvas.DrawPath(marker);
+
+            // The compass mask covers Mapsui's attribution, so redraw it over the masked area where it remains visible.
+            const float attributionWidth = 190;
+            const float attributionHeight = 24;
+            var attribution = new RectF(4, dirtyRect.Height - attributionHeight - 4, attributionWidth, attributionHeight);
+            canvas.FillColor = IsDark ? Color.FromArgb("#CC202020") : Color.FromArgb("#CCFFFFFF");
+            canvas.FillRectangle(attribution);
+            canvas.FontColor = ink;
+            canvas.Font = Microsoft.Maui.Graphics.Font.Default;
+            canvas.FontSize = 12;
+            canvas.DrawString("© OpenStreetMap contributors", attribution, HorizontalAlignment.Center, VerticalAlignment.Center);
         }
 
         /// <summary>Fills the area between two circles by stroking their mid circle with a pen as wide as the gap.</summary>

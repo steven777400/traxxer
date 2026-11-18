@@ -31,6 +31,8 @@ namespace Traxxer2
 
             var app = builder.Build();
 
+            Mapsui.Tiling.OpenStreetMap.DefaultCache = app.Services.GetRequiredService<OsmTileDiskCache>();
+
             // Singletons are lazy; create the walk saver now so it hears about every walk, even one that ends
             // in the background service before any page has been shown.
             app.Services.GetRequiredService<WalkPersistenceService>();
@@ -52,11 +54,16 @@ namespace Traxxer2
             services.TryAddSingleton<IGeocoding>(_ => Geocoding.Default);
             services.TryAddSingleton<IConnectivity>(_ => Connectivity.Current);
 
-            // Used to look up named map features near a walk (OpenStreetMap asks clients to identify themselves).
+            // OpenStreetMap tiles and naming lookups share a contactable identity. Tiles are retained on disk for at
+            // least seven days, and the same cache serves interactive maps and exported walk images.
+            services.AddSingleton(sp => new OsmTileDiskCache(
+                Path.Combine(FileSystem.CacheDirectory, "osm-tiles"),
+                sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<OsmTileDiskCache>>()));
+            services.AddSingleton<BruTile.Cache.IPersistentCache<byte[]>>(sp => sp.GetRequiredService<OsmTileDiskCache>());
             services.TryAddSingleton(_ =>
             {
                 var http = new HttpClient();
-                http.DefaultRequestHeaders.UserAgent.ParseAdd($"Traxxer2/{AppInfo.Current.VersionString}");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd(OsmTilePolicy.UserAgent);
                 return http;
             });
 

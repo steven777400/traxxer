@@ -1,3 +1,4 @@
+using BruTile.Cache;
 using Mapsui;
 using Mapsui.Extensions;
 using Mapsui.Layers;
@@ -34,11 +35,11 @@ public sealed class MapsuiMapService : IMapService
     const double ReturnRouteOutlineWidth = 10;
     const double MinPanPixels = 0.1;
     const double ChangeTolerance = 1e-9;
-    const string TileUserAgent = "Traxxer2";
 
     // What inverted OpenStreetMap land looks like, shown where dark tiles have not loaded yet.
     static readonly MapColor DarkMapBackground = MapColor.FromArgb(255, 30, 27, 21);
 
+    readonly IPersistentCache<byte[]> _tileCache;
     readonly MemoryLayer _trackLayer = new("Track")
     {
         Style = new VectorStyle { Line = new Pen(MapColor.FromArgb(255, 33, 150, 243), TrackLineWidth) },
@@ -73,6 +74,8 @@ public sealed class MapsuiMapService : IMapService
     double? _heading;
     ViewState _lastView;
     bool _isMovingProgrammatically;
+
+    public MapsuiMapService(IPersistentCache<byte[]> tileCache) => _tileCache = tileCache;
 
     public event EventHandler? UserMovedMap;
     public event EventHandler<MapMarker>? MarkerTapped;
@@ -164,8 +167,8 @@ public sealed class MapsuiMapService : IMapService
             _map.Layers.Remove(previous);
 
         _baseLayer = dark
-            ? new TileLayer(new DarkTileSource(TileUserAgent)) { Name = "OpenStreetMap (dark)" }
-            : OpenStreetMap.CreateTileLayer(TileUserAgent);
+            ? new TileLayer(new DarkTileSource(OsmTilePolicy.UserAgent, _tileCache)) { Name = "OpenStreetMap (dark)" }
+            : OpenStreetMap.CreateTileLayer(OsmTilePolicy.UserAgent);
         _baseLayerIsDark = dark;
 
         _map.Layers.Insert(0, _baseLayer);

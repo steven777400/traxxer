@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using BruTile;
+using BruTile.Cache;
 using SkiaSharp;
 using Svg.Skia;
 using Traxxer2.Core.Abstractions;
@@ -14,7 +16,7 @@ namespace Traxxer2.Services;
 /// then a band with the title, date, elevation graph and stats. Tiles that fail to load within
 /// <see cref="TileTimeout"/> are left blank rather than failing the export.
 /// </summary>
-public sealed class WalkImageRenderer(HttpClient http) : IWalkImageRenderer
+public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> tileCache) : IWalkImageRenderer
 {
     const int ImageWidth = 1080;
     const int MapHeight = 1080;
@@ -73,8 +75,15 @@ public sealed class WalkImageRenderer(HttpClient http) : IWalkImageRenderer
             try
             {
                 var x = ((tile.X % count) + count) % count;
-                var bytes = await http.GetByteArrayAsync(
-                    $"https://tile.openstreetmap.org/{view.TileZoom}/{x}/{tile.Y}.png", timeout.Token);
+                var index = new TileIndex(x, tile.Y, view.TileZoom);
+                var bytes = tileCache.Find(index);
+                if (bytes is null)
+                {
+                    bytes = await http.GetByteArrayAsync(
+                        $"https://tile.openstreetmap.org/{view.TileZoom}/{x}/{tile.Y}.png", timeout.Token);
+                    tileCache.Add(index, bytes);
+                }
+
                 tile.Bitmap = SKBitmap.Decode(bytes);
             }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)

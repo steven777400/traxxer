@@ -92,7 +92,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Configure Android signing (keystore) and Release build settings
 - [ ] Prepare store listings (screenshots, description)
 - [ ] Configure Android icon and splash screen for release (currently using template assets)
-- [ ] Tile Usage Policy: Using https://tile.openstreetmap.org/{z}/{x}/{y}.png requires HTTPS, a valid HTTP Referer (for web apps), and a custom User-Agent identifying your app and contact info (default library user-agents are blocked). You must honor cache headers or cache for at least 7 days.
+- [x] Tile Usage Policy: tile requests use HTTPS, a versioned Traxxer2 User-Agent with `traxxer@kolls.net` as contact, and a shared disk cache that retains original tile PNGs for at least 7 days across the live map, dark mode and image exports. Native-app Referer is not applicable. The compass overlay redraws visible OpenStreetMap attribution outside the map circle.
 
 ## Housekeeping
 

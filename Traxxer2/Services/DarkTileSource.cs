@@ -1,4 +1,5 @@
 using BruTile;
+using BruTile.Cache;
 using BruTile.Predefined;
 using BruTile.Web;
 using SkiaSharp;
@@ -52,11 +53,12 @@ static float[] CreateDarkMatrix(float lift, float gain)
     return matrix;
 }
 
-public DarkTileSource(string userAgent)
+public DarkTileSource(string userAgent, IPersistentCache<byte[]> persistentCache)
     : base(
         new GlobalSphericalMercator(),
         UrlFormatter,
         name: "OpenStreetMap (dark)",
+        persistentCache: persistentCache,
         attribution: new Attribution("© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"),
         configureHttpRequestMessage: request => request.Headers.TryAddWithoutValidation("User-Agent", userAgent))
 {
