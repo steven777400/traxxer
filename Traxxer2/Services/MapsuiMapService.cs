@@ -251,13 +251,43 @@ public sealed class MapsuiMapService : IMapService
             maxY = Math.Max(maxY, point.Y);
         }
 
+        ZoomToBox(points[0], minX, minY, maxX, maxY);
+    }
+
+    public void ZoomToFitCenteredOn(IReadOnlyList<Location> points, Location center)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        ArgumentNullException.ThrowIfNull(center);
+
+        if (points.Count == 0)
+            return;
+
+        var centerPoint = ToMapPoint(center);
+        double maxDistanceX = 0, maxDistanceY = 0;
+        foreach (var location in points)
+        {
+            var point = ToMapPoint(location);
+            maxDistanceX = Math.Max(maxDistanceX, Math.Abs(point.X - centerPoint.X));
+            maxDistanceY = Math.Max(maxDistanceY, Math.Abs(point.Y - centerPoint.Y));
+        }
+
+        ZoomToBox(
+            center,
+            centerPoint.X - maxDistanceX,
+            centerPoint.Y - maxDistanceY,
+            centerPoint.X + maxDistanceX,
+            centerPoint.Y + maxDistanceY);
+    }
+
+    void ZoomToBox(Location fallbackCenter, double minX, double minY, double maxX, double maxY)
+    {
         var width = maxX - minX;
         var height = maxY - minY;
 
         // Every point in (nearly) the same place: a box around them would zoom in as far as the map allows.
         if (Math.Max(width, height) < MinFitExtentMeters)
         {
-            CenterAndZoomTo(points[0]);
+            CenterAndZoomTo(fallbackCenter);
             return;
         }
 

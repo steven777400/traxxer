@@ -364,6 +364,63 @@ public class MainViewModelTests
         _ = _permissions.DidNotReceive().RequestNotificationsAsync();
     }
 
+    // ---------------------------------------------------------------- ZoomToWalkCommand
+
+    [TestMethod]
+    public void ZoomToWalk_WhileViewingASavedWalk_FitsThatWalk()
+    {
+        var walk = SavedWalk();
+        _vm.ShowWalk(walk);
+        _map.ClearReceivedCalls();
+
+        _vm.ZoomToWalkCommand.Execute(null);
+
+        _map.Received(1).ZoomToFit(walk.Points);
+        Assert.IsFalse(_vm.IsLocationLocked);
+    }
+
+    [TestMethod]
+    public void ZoomToWalk_WhileTracking_FitsTheLiveWalkAndRelocksTheLocation()
+    {
+        BeginWalk();
+        _session.Process(_home.MetersNorthOf(100, accuracy: 5));
+        UserPansTheMap();
+        _map.ClearReceivedCalls();
+
+        _vm.ZoomToWalkCommand.Execute(null);
+
+        _map.Received(1).ZoomToFitCenteredOn(_session.Points, _session.Points[^1]);
+        _map.DidNotReceiveWithAnyArgs().ZoomToFit(default!);
+        Assert.IsTrue(_vm.IsLocationLocked);
+    }
+
+    [TestMethod]
+    public void ZoomToWalk_AfterStartingFromHistory_FitsTheLiveWalkInsteadOfTheOldWalk()
+    {
+        var savedWalk = SavedWalk();
+        _vm.ShowWalk(savedWalk);
+        BeginWalk();
+        _map.ClearReceivedCalls();
+
+        _vm.ZoomToWalkCommand.Execute(null);
+
+        _map.Received(1).ZoomToFitCenteredOn(_session.Points, _session.Points[^1]);
+        _map.DidNotReceive().ZoomToFit(savedWalk.Points);
+    }
+
+    [TestMethod]
+    public void CanZoomToWalk_IsOnlyTrueForALiveOrSavedWalk()
+    {
+        Assert.IsFalse(_vm.CanZoomToWalk);
+
+        _vm.ShowWalk(SavedWalk());
+        Assert.IsTrue(_vm.CanZoomToWalk);
+
+        _vm.CloseWalkCommand.Execute(null);
+        BeginWalk();
+        Assert.IsTrue(_vm.CanZoomToWalk);
+    }
+
     // ---------------------------------------------------------------- RecenterCommand
 
     [TestMethod]

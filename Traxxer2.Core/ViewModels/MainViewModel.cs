@@ -66,6 +66,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [NotifyPropertyChangedFor(nameof(StartStopText))]
     [NotifyPropertyChangedFor(nameof(IsTracking))]
     [NotifyPropertyChangedFor(nameof(CanShowWalk))]
+    [NotifyPropertyChangedFor(nameof(CanZoomToWalk))]
     [NotifyPropertyChangedFor(nameof(IsStatsVisible))]
     [NotifyPropertyChangedFor(nameof(IsCompassOverlayVisible))]
     [NotifyPropertyChangedFor(nameof(IsReturnInfoVisible))]
@@ -146,6 +147,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsViewingWalk))]
     [NotifyPropertyChangedFor(nameof(IsLivePanelVisible))]
+    [NotifyPropertyChangedFor(nameof(CanZoomToWalk))]
     [NotifyPropertyChangedFor(nameof(CanExport))]
     [NotifyCanExecuteChangedFor(nameof(SaveImageCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShareCommand))]
@@ -241,6 +243,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     public bool IsViewingWalk => WalkDetail is not null;
 
     public bool IsLivePanelVisible => WalkDetail is null;
+
+    /// <summary>True while there is a live or saved walk that the map can fit on screen.</summary>
+    public bool CanZoomToWalk => IsTracking || WalkDetail is not null;
 
     /// <summary>True when the walk on show can be saved or shared now.</summary>
     public bool CanExport => _export is not null && WalkDetail is not null && !IsExporting;
@@ -515,6 +520,25 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         await ShowAsync(NotificationMessages.PermissionDenied);
     }
 
+    /// <summary>Fits the live or saved walk on the map and resumes following the user during live tracking.</summary>
+    [RelayCommand]
+    void ZoomToWalk()
+    {
+        if (IsTracking)
+        {
+            var points = _tracking.Session.Points;
+            if (points.Count == 0)
+                return;
+
+            _map.ZoomToFitCenteredOn(points, _currentLocation ?? points[^1]);
+            IsLocationLocked = true;
+            return;
+        }
+
+        if (_shownWalk is { } walk)
+            _map.ZoomToFit(walk.Points);
+    }
+
     [RelayCommand(CanExecute = nameof(IsInitialized))]
     async Task RecenterAsync()
     {
@@ -675,6 +699,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             if (WalkDetail is not null)
             {
                 WalkDetail = null;
+                _shownWalk = null;
                 RefreshTrack();
             }
         }

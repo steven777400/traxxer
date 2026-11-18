@@ -50,6 +50,12 @@ public interface IMapService
     void ZoomToFit(IReadOnlyList<Location> points);
 
     /// <summary>
+    /// Pans and zooms so all of <paramref name="points"/> are visible with a margin while keeping
+    /// <paramref name="center"/> at the center of the map. No points leaves the map where it is.
+    /// </summary>
+    void ZoomToFitCenteredOn(IReadOnlyList<Location> points, Location center);
+
+    /// <summary>
     /// Draws the walked route with a start flag at its first point and, when <paramref name="showFinish"/>, a finish
     /// flag at its last point (moved beside the start flag when the two would overlap on screen).
     /// </summary>

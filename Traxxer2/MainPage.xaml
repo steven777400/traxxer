@@ -35,6 +35,24 @@
                                    IsVisible="{Binding IsCompassOverlayVisible}" />
 
         <ImageButton Grid.Row="0"
+                     Source="{AppThemeBinding Light=fit_walk, Dark=fit_walk_dark}"
+                     HorizontalOptions="End"
+                     VerticalOptions="End"
+                     Margin="16,16,16,76"
+                     WidthRequest="48"
+                     HeightRequest="48"
+                     Padding="12"
+                     CornerRadius="24"
+                     BackgroundColor="{AppThemeBinding Light=White, Dark=#303030}"
+                     IsVisible="{Binding CanZoomToWalk}"
+                     Command="{Binding ZoomToWalkCommand}"
+                     SemanticProperties.Description="Show the entire walk">
+            <ImageButton.Shadow>
+                <Shadow Brush="Black" Opacity="0.3" Radius="6" Offset="0,2" />
+            </ImageButton.Shadow>
+        </ImageButton>
+
+        <ImageButton Grid.Row="0"
                      Source="{AppThemeBinding Light=return_start, Dark=return_start_dark}"
                       HorizontalOptions="End"
                       VerticalOptions="End"
@@ -65,7 +83,7 @@
                      Source="{AppThemeBinding Light=north_up, Dark=north_up_dark}"
                       HorizontalOptions="End"
                       VerticalOptions="End"
-                      Margin="16,16,16,76"
+                      Margin="16,16,16,196"
                       WidthRequest="48"
                       HeightRequest="48"
                       Padding="12"
