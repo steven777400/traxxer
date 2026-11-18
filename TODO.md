@@ -51,7 +51,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Toggle/setting for auto stop track when return to start
 - [ ] Can we build a "changes" popup that shows commit messages between the last run version and the current version?  If there's no commit messages, don't show.
 - [ ] Heat map of how many walks in each area
-- [ ] When walk completed, after the history page is closed, the walk still shows on the map.  Clear it automatically so it doesn't show at all after the history closed.
+- [x] When walk completed, after the history page is closed, the walk still shows on the map.  Clear it automatically so it doesn't show at all after the history closed.
 
 ## Platform support
 
@@ -89,6 +89,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Configure Android signing (keystore) and Release build settings
 - [ ] Prepare store listings (screenshots, description)
 - [ ] Configure Android icon and splash screen for release (currently using template assets)
+- [ ] Tile Usage Policy: Using https://tile.openstreetmap.org/{z}/{x}/{y}.png requires HTTPS, a valid HTTP Referer (for web apps), and a custom User-Agent identifying your app and contact info (default library user-agents are blocked). You must honor cache headers or cache for at least 7 days.
 
 ## Housekeeping
 

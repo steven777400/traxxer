@@ -378,7 +378,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         }
     }
 
-    /// <summary>Leaves the saved walk: brings back the live panel and the live track, and returns the map to the user.</summary>
+    /// <summary>Leaves the saved walk, removes its map overlay, and returns the map to the user.</summary>
     [RelayCommand]
     void CloseWalk()
     {
@@ -389,7 +389,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         WalkNameDraft = string.Empty;
         WalkDetail = null;
         _shownWalk = null;
-        RefreshTrack();
+        _map.ClearTrack();
 
         if (_currentLocation is { } location)
             _map.CenterAndZoomTo(location);

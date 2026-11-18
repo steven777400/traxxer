@@ -1719,7 +1719,7 @@ public class MainViewModelTests
     }
 
     [TestMethod]
-    public async Task CloseWalkCommand_RedrawsTheLiveTrackOfAFinishedWalk()
+    public async Task CloseWalkCommand_ClearsTheTrackEvenWhenTheFinishedSessionStillHasPoints()
     {
         await InitializeAsync();
         _session.Start(_home);
@@ -1729,8 +1729,8 @@ public class MainViewModelTests
 
         _vm.CloseWalkCommand.Execute(null);
 
-        _map.Received(1).SetTrack(_session.Points, false);
-        _map.DidNotReceive().ClearTrack();
+        _map.Received(1).ClearTrack();
+        _map.DidNotReceiveWithAnyArgs().SetTrack(default!, default);
     }
 
     [TestMethod]
