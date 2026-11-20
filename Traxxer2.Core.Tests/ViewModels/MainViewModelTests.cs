@@ -1381,6 +1381,35 @@ public class MainViewModelTests
     }
 
     [TestMethod]
+    public void MapTapped_HidesSelectedMarkerDetails()
+    {
+        var walk = SavedWalk();
+        _vm.ShowWalk(walk);
+        var stopPoint = walk.Points[0];
+
+        _map.MarkerTapped += Raise.Event<EventHandler<MapMarker>>(
+            _map,
+            new MapMarker(MapMarkerKind.Stop, stopPoint, stopPoint.Timestamp, TimeSpan.FromMinutes(1)));
+        Assert.IsTrue(_vm.IsMapPointVisible);
+
+        _map.MapTapped += Raise.Event();
+
+        Assert.IsFalse(_vm.IsMapPointVisible);
+        Assert.IsNull(_vm.SelectedMapPoint);
+    }
+
+    [TestMethod]
+    public void MapTapped_WithoutSelectedMarker_ChangesNothing()
+    {
+        _vm.ShowWalk(SavedWalk());
+
+        _map.MapTapped += Raise.Event();
+
+        Assert.IsFalse(_vm.IsMapPointVisible);
+        Assert.IsNull(_vm.SelectedMapPoint);
+    }
+
+    [TestMethod]
     public void ShowWalk_ShowsItsStopsAfterTheTrack()
     {
         var startedAt = WalkBuilder.StartedAt.AddMinutes(2);

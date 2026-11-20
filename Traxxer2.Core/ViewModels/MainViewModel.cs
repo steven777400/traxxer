@@ -216,6 +216,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _ticker.Tick += OnTick;
         _map.UserMovedMap += OnUserMovedMap;
         _map.MarkerTapped += OnMarkerTapped;
+        _map.MapTapped += OnMapTapped;
         _walkSaved.WalkSaved += OnWalkSaved;
         _walkNamed = walkNamed;
         if (_walkNamed is not null)
@@ -788,6 +789,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
     void OnUserMovedMap(object? sender, EventArgs e) => IsLocationLocked = false;
 
+    // Tapping the map outside the point details closes them, like their close button.
+    void OnMapTapped(object? sender, EventArgs e) => SelectedMapPoint = null;
+
     void OnMarkerTapped(object? sender, MapMarker marker)
     {
         IReadOnlyList<Location> points;
@@ -999,6 +1003,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _ticker.Tick -= OnTick;
         _map.UserMovedMap -= OnUserMovedMap;
         _map.MarkerTapped -= OnMarkerTapped;
+        _map.MapTapped -= OnMapTapped;
         _walkSaved.WalkSaved -= OnWalkSaved;
         if (_walkNamed is not null)
             _walkNamed.WalkNamed -= OnWalkNamed;

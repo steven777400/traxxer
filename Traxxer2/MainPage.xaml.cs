@@ -25,12 +25,29 @@ namespace Traxxer2
 
             mapService.Attach(mapControl.Map);
 
+            #if ANDROID
+                        // An Android view that handles no touch of its own lets them through to the map beneath, where a tap on
+                        // the card would count as a tap outside it and close it.
+                        mapPointCard.HandlerChanged += (_, _) =>
+                        {
+                            if (mapPointCard.Handler?.PlatformView is Android.Views.View cardView)
+                            {
+                                cardView.Touch -= OnMapPointCardTouch;
+                                cardView.Touch += OnMapPointCardTouch;
+                            }
+                        };
+            #endif
+
             #if !ANDROID
                         // On Android the walk keeps running in a foreground service after the UI closes, and ends only when the
                         // user taps Stop. Elsewhere, closing the page ends the walk so location updates are released.
                         Unloaded += (_, _) => _viewModel.OnUnloaded();
             #endif
         }
+
+        #if ANDROID
+        static void OnMapPointCardTouch(object? sender, Android.Views.View.TouchEventArgs e) => e.Handled = true;
+        #endif
 
         protected override async void OnAppearing()
         {

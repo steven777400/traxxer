@@ -363,7 +363,9 @@
                    TextColor="Gray" />
         </VerticalStackLayout>
 
-        <Border Grid.Row="0"
+        <!-- Tapping the map outside this card closes it (see MainViewModel.OnMapTapped). -->
+        <Border x:Name="mapPointCard"
+                Grid.Row="0"
                 VerticalOptions="End"
                 HorizontalOptions="Fill"
                 Margin="16,16,16,76"

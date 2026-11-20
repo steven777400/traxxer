@@ -79,6 +79,7 @@ public sealed class MapsuiMapService : IMapService
 
     public event EventHandler? UserMovedMap;
     public event EventHandler<MapMarker>? MarkerTapped;
+    public event EventHandler? MapTapped;
 
     public Location? Center
     {
@@ -419,6 +420,8 @@ public sealed class MapsuiMapService : IMapService
             MarkerTapped?.Invoke(this, marker);
             return;
         }
+
+        MapTapped?.Invoke(this, EventArgs.Empty);
     }
 
     static ImageStyle FlagStyle(string resource, bool hanging = false) => new()

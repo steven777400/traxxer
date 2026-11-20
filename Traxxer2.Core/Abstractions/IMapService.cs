@@ -19,6 +19,9 @@ public interface IMapService
     /// <summary>Raised when the user taps a stop or U-turn marker.</summary>
     event EventHandler<MapMarker>? MarkerTapped;
 
+    /// <summary>Raised when the user taps the map away from any stop or U-turn marker.</summary>
+    event EventHandler? MapTapped;
+
     /// <summary>
     /// The center of the visible map, which need not be the user's location; null when no map is attached or it has
     /// not been laid out yet.
