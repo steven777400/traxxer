@@ -132,7 +132,7 @@ namespace Traxxer2.Controls
             canvas.DrawCircle(cx, cy, innerRadius + width / 2);
         }
 
-        /// <summary>Point at <paramref name="radius"/>
+        /// <summary>Returns the point at the specified radius and bearing relative to the compass center.</summary>
         (float X, float Y) Polar(float cx, float cy, float radius, double degrees)
         {
             var radians = (degrees - Bearing) * Math.PI / 180;

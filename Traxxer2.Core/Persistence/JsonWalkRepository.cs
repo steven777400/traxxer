@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Traxxer2.Core.Tracking;
@@ -14,6 +15,10 @@ namespace Traxxer2.Core.Persistence;
 /// <see cref="WalkIndexRecord"/>). The walk files are the source of
 /// truth: every listing is reconciled against the files actually present, and a missing, corrupt or stale index is
 /// repaired from them. Index upkeep is best effort and never fails a save.
+/// <para>
+/// File access and JSON parsing always run on the thread pool, so the repository can be called from the UI thread
+/// without blocking it. <see cref="WalkDeleted"/> is still raised on the thread that asked for the deletion.
+/// </para>
 /// </remarks>
 public sealed class JsonWalkRepository : IWalkRepository
 {
@@ -23,7 +28,7 @@ public sealed class JsonWalkRepository : IWalkRepository
     const string WalkIdFormat = "D";
     const int BufferSize = 4096;
 
-    readonly string _directory;
+    readonly Lazy<string> _directory;
 
     // Serializes writes to walk files and the index with deletion. A pending automatic rename must not
     // recreate a walk after the user has deleted it.
@@ -35,7 +40,25 @@ public sealed class JsonWalkRepository : IWalkRepository
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
 
-        _directory = directory;
+        _directory = new Lazy<string>(() => directory);
+    }
+
+    /// <param name="directory">
+    /// Supplies where walk files are kept. It is first called when a walk is read or written, on the thread pool, so use
+    /// this when finding the directory touches the disk (as Android's app data directory does). The directory is
+    /// created on first save if it does not exist.
+    /// </param>
+    public JsonWalkRepository(Func<string> directory)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+
+        // PublicationOnly: a failed lookup is tried again next time rather than remembered forever.
+        _directory = new Lazy<string>(() =>
+        {
+            var path = directory();
+            ArgumentException.ThrowIfNullOrWhiteSpace(path, nameof(directory));
+            return path;
+        }, LazyThreadSafetyMode.PublicationOnly);
     }
 
     public event EventHandler<Guid>? WalkDeleted;
@@ -47,7 +70,9 @@ public sealed class JsonWalkRepository : IWalkRepository
 
         var record = WalkRecord.From(walk);
 
-        Directory.CreateDirectory(_directory);
+        await ResumeOnThreadPool();
+
+        Directory.CreateDirectory(WalkDirectory);
 
         await _indexLock.WaitAsync(cancellationToken);
         try
@@ -70,7 +95,9 @@ public sealed class JsonWalkRepository : IWalkRepository
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!Directory.Exists(_directory))
+        await ResumeOnThreadPool();
+
+        if (!Directory.Exists(WalkDirectory))
             return new WalkListResult([], 0);
 
         await _indexLock.WaitAsync(cancellationToken);
@@ -126,6 +153,8 @@ public sealed class JsonWalkRepository : IWalkRepository
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        await ResumeOnThreadPool();
+
         try
         {
             await using var stream = new FileStream(
@@ -149,68 +178,76 @@ public sealed class JsonWalkRepository : IWalkRepository
         cancellationToken.ThrowIfCancellationRequested();
 
         var uniqueIds = ids.Distinct().ToArray();
-        if (uniqueIds.Length == 0 || !Directory.Exists(_directory))
+        if (uniqueIds.Length == 0)
             return;
 
-        await _indexLock.WaitAsync(cancellationToken);
-        try
-        {
-            foreach (var id in uniqueIds)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                _deletedIds.Add(id);
-                File.Delete(WalkPath(id));
-            }
-        }
-        finally
-        {
-            TryDelete(IndexPath);
-            _indexLock.Release();
-        }
-
-        foreach (var id in uniqueIds)
-            WalkDeleted?.Invoke(this, id);
+        RaiseWalkDeleted(await DeleteFilesAsync(uniqueIds, cancellationToken));
     }
 
     public async Task DeleteAllAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!Directory.Exists(_directory))
-            return;
+        RaiseWalkDeleted(await DeleteFilesAsync(ids: null, cancellationToken));
+    }
 
-        var currentIds = Array.Empty<Guid>();
+    /// <summary>
+    /// Deletes the files of the walks <paramref name="ids"/> (every walk file when null) and the index, on the thread
+    /// pool. Returns the ids to announce as deleted, which is none when there is no walk directory.
+    /// </summary>
+    async Task<Guid[]> DeleteFilesAsync(Guid[]? ids, CancellationToken cancellationToken)
+    {
+        await ResumeOnThreadPool();
+
+        if (!Directory.Exists(WalkDirectory))
+            return [];
+
         await _indexLock.WaitAsync(cancellationToken);
         try
         {
-            currentIds = EnumerateWalkIds().ToArray();
-            foreach (var id in currentIds)
+            ids ??= EnumerateWalkIds().ToArray();
+            foreach (var id in ids)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 _deletedIds.Add(id);
                 File.Delete(WalkPath(id));
             }
+
+            return ids;
         }
         finally
         {
             TryDelete(IndexPath);
             _indexLock.Release();
         }
+    }
 
-        foreach (var id in currentIds)
+    // Called back on the thread that asked for the deletion (the UI thread in the app), where subscribers update the UI.
+    void RaiseWalkDeleted(Guid[] ids)
+    {
+        foreach (var id in ids)
             WalkDeleted?.Invoke(this, id);
     }
 
-    string WalkPath(Guid id) => Path.Combine(_directory, id.ToString(WalkIdFormat) + FileExtension);
+    string WalkDirectory => _directory.Value;
 
-    string IndexPath => Path.Combine(_directory, IndexFileName);
+    /// <summary>
+    /// Continues the calling method on the thread pool, so file access and JSON parsing never run on the caller's
+    /// thread (the UI thread in the app). The caller's own await still resumes on its original context.
+    /// </summary>
+    static ConfiguredTaskAwaitable ResumeOnThreadPool() =>
+        Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+
+    string WalkPath(Guid id) => Path.Combine(WalkDirectory, id.ToString(WalkIdFormat) + FileExtension);
+
+    string IndexPath => Path.Combine(WalkDirectory, IndexFileName);
 
     /// <summary>The ids of the walk files present. Only files named after a walk id count, so the index and temporary files are ignored.</summary>
     HashSet<Guid> EnumerateWalkIds()
     {
         var ids = new HashSet<Guid>();
 
-        foreach (var file in Directory.EnumerateFiles(_directory, "*" + FileExtension))
+        foreach (var file in Directory.EnumerateFiles(WalkDirectory, "*" + FileExtension))
         {
             if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), WalkIdFormat, out var id))
                 ids.Add(id);

@@ -37,8 +37,11 @@ namespace Traxxer2
             // in the background service before any page has been shown.
             app.Services.GetRequiredService<WalkPersistenceService>();
 
-            // Likewise for the walk namer; it also names walks that were saved while offline.
-            _ = app.Services.GetRequiredService<WalkNamingService>().RetryPendingAsync();
+            // Likewise for the walk namer; it also names walks that were saved while offline. It is created here on the UI
+            // thread so it announces renamed walks there, but that startup pass reads every saved walk and looks up
+            // places, so it runs on the thread pool instead of holding up the first screen.
+            var walkNaming = app.Services.GetRequiredService<WalkNamingService>();
+            _ = Task.Run(() => walkNaming.RetryPendingAsync());
 
             return app;
         }
@@ -55,9 +58,10 @@ namespace Traxxer2
             services.TryAddSingleton<IConnectivity>(_ => Connectivity.Current);
 
             // OpenStreetMap tiles and naming lookups share a contactable identity. Tiles are retained on disk for at
-            // least seven days, and the same cache serves interactive maps and exported walk images.
+            // least seven days, and the same cache serves interactive maps and exported walk images. The cache directory
+            // is looked up on first use, off the UI thread, because on Android finding it touches the disk.
             services.AddSingleton(sp => new OsmTileDiskCache(
-                Path.Combine(FileSystem.CacheDirectory, "osm-tiles"),
+                () => Path.Combine(FileSystem.CacheDirectory, "osm-tiles"),
                 sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<OsmTileDiskCache>>()));
             services.AddSingleton<BruTile.Cache.IPersistentCache<byte[]>>(sp => sp.GetRequiredService<OsmTileDiskCache>());
             services.TryAddSingleton(_ =>
@@ -85,9 +89,10 @@ namespace Traxxer2
             services.AddSingleton<IUserNotificationService, NoOpUserNotificationService>();
 #endif
 
-            // Finished walks are stored as one JSON file each in the app's private data directory.
+            // Finished walks are stored as one JSON file each in the app's private data directory. It is looked up on
+            // first use, on the thread pool, because on Android finding it touches the disk.
             services.AddSingleton<IWalkRepository>(_ =>
-                new JsonWalkRepository(Path.Combine(FileSystem.AppDataDirectory, "walks")));
+                new JsonWalkRepository(() => Path.Combine(FileSystem.AppDataDirectory, "walks")));
 
             // The page attaches its map control to this instance, so the view model and the page share it.
             services.AddSingleton<MapsuiMapService>();

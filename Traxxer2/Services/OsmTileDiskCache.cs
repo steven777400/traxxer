@@ -4,9 +4,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Traxxer2.Services;
 
-sealed class OsmTileDiskCache(string directory, ILogger<OsmTileDiskCache> logger) : IPersistentCache<byte[]>
+sealed class OsmTileDiskCache(Func<string> directory, ILogger<OsmTileDiskCache> logger) : IPersistentCache<byte[]>
 {
     static readonly TimeSpan MinimumLifetime = TimeSpan.FromDays(7);
+
+    // Finding the cache directory touches the disk on Android, so it waits for the first tile read or write, which
+    // happens on the map's tile-fetching threads instead of the UI thread. PublicationOnly retries a failed lookup.
+    readonly Lazy<string> _directory = new(directory, LazyThreadSafetyMode.PublicationOnly);
 
     public void Add(TileIndex index, byte[] tile)
     {
@@ -71,5 +75,5 @@ sealed class OsmTileDiskCache(string directory, ILogger<OsmTileDiskCache> logger
         }
     }
 
-    string PathFor(TileIndex index) => Path.Combine(directory, index.Level.ToString(), index.Col.ToString(), $"{index.Row}.png");
+    string PathFor(TileIndex index) => Path.Combine(_directory.Value, index.Level.ToString(), index.Col.ToString(), $"{index.Row}.png");
 }

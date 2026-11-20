@@ -1818,7 +1818,7 @@ public class MainViewModelTests
 
         await vm.DeleteWalkCommand.ExecuteAsync(null);
 
-        repository.DidNotReceiveWithAnyArgs().DeleteAsync(default!, default);
+        await repository.DidNotReceiveWithAnyArgs().DeleteAsync(default!, default);
         Assert.IsTrue(vm.IsViewingWalk);
     }
 

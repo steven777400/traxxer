@@ -53,6 +53,13 @@
 		<!-- android:versionName = build date (UTC) as a version, e.g. 2026.5.14 -->
 		<ApplicationDisplayVersion>$([System.DateTime]::UtcNow.ToString('yyyy.M.d'))</ApplicationDisplayVersion>
 	</PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Debug|net11.0-android|AnyCPU'">
+		<EmbedAssembliesIntoApk>True</EmbedAssembliesIntoApk>
+		<!-- With embedded assemblies VS doesn't narrow the build to the device ABI, so the CoreCLR debugger
+				 (libvsdbgremotecoreclrtarget.so) is only packaged when a single RID is set.
+				 android-x64 = emulator on an x64 PC; switch to android-arm64 to debug on a physical phone. -->
+		<RuntimeIdentifier>android-x64</RuntimeIdentifier>
+	</PropertyGroup>
 
 	<ItemGroup>
 		<!-- App Icon -->

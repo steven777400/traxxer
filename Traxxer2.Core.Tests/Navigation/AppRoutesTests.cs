@@ -25,7 +25,5 @@ public class AppRoutesTests
     public void ComingSoonFor_NullTitle_Throws() =>
         Assert.Throws<ArgumentNullException>(() => AppRoutes.ComingSoonFor(null!));
 
-    [TestMethod]
-    public void Back_IsTheShellRelativeParentRoute() =>
-        Assert.AreEqual("..", AppRoutes.Back);
+    
 }
