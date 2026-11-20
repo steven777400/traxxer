@@ -22,6 +22,9 @@ namespace Traxxer2.Controls
             HeightRequest = DefaultSize;
             Drawable = _drawable;
 
+            // A GraphicsView consumes touches on Android, which would stop the tap reaching the row this thumbnail sits in.
+            InputTransparent = true;
+
             Loaded += (_, _) =>
             {
                 if (Application.Current is { } app)
