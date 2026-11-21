@@ -42,7 +42,34 @@ public class TrackingSessionTests
         Assert.AreEqual(0, _session.TotalMeters);
         Assert.HasCount(1, _session.Points);
         Assert.AreSame(start, _session.Points[0]);
-        Assert.AreEqual(_time.GetUtcNow(), _session.StartedAt);
+        Assert.AreEqual(_time.GetLocalNow(), _session.StartedAt);
+    }
+
+    [TestMethod]
+    public void Start_UsesLocalClockAndStoresItsOffset()
+    {
+        var localZone = TimeZoneInfo.CreateCustomTimeZone("WalkTime", TimeSpan.FromHours(-5), "WalkTime", "WalkTime");
+        _time.SetLocalTimeZone(localZone);
+
+        _session.Start(LocationBuilder.At());
+
+        Assert.AreEqual(new DateTimeOffset(2025, 1, 15, 3, 30, 0, localZone.BaseUtcOffset), _session.StartedAt);
+        Assert.AreEqual(localZone.BaseUtcOffset, _session.StartedAt!.Value.Offset);
+    }
+
+    [TestMethod]
+    public void Start_LocalizesTheStartPointWithoutChangingItsInstant()
+    {
+        var localZone = TimeZoneInfo.CreateCustomTimeZone("WalkTime", TimeSpan.FromHours(2), "WalkTime", "WalkTime");
+        _time.SetLocalTimeZone(localZone);
+        var timestamp = new DateTimeOffset(2025, 1, 15, 8, 30, 0, TimeSpan.Zero);
+        var start = LocationBuilder.At(timestamp: timestamp);
+
+        _session.Start(start);
+
+        Assert.AreEqual(timestamp, start.Timestamp);
+        Assert.AreEqual(localZone.BaseUtcOffset, start.Timestamp.Offset);
+        Assert.AreEqual(10, start.Timestamp.Hour);
     }
 
     [TestMethod]
@@ -75,6 +102,22 @@ public class TrackingSessionTests
         Assert.HasCount(2, _session.Points);
         Assert.AreSame(next, _session.Points[1]);
         Assert.AreEqual(10, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Process_LocalizesThePointTimestampWithoutChangingItsInstant()
+    {
+        var localZone = TimeZoneInfo.CreateCustomTimeZone("WalkTime", TimeSpan.FromHours(-7), "WalkTime", "WalkTime");
+        _time.SetLocalTimeZone(localZone);
+        _session.Start(LocationBuilder.At(accuracy: 5, timestamp: DateTimeOffset.UnixEpoch));
+        var timestamp = new DateTimeOffset(2025, 1, 15, 12, 0, 0, TimeSpan.Zero);
+        var next = LocationBuilder.At(40.0001, -75, accuracy: 5, timestamp: timestamp);
+
+        _session.Process(next);
+
+        Assert.AreEqual(timestamp, next.Timestamp);
+        Assert.AreEqual(localZone.BaseUtcOffset, next.Timestamp.Offset);
+        Assert.AreEqual(5, next.Timestamp.Hour);
     }
 
     [TestMethod]
@@ -330,6 +373,22 @@ public class TrackingSessionTests
         Assert.HasCount(2, summary.Points);
         Assert.AreSame(start, summary.Points[0]);
         Assert.AreSame(next, summary.Points[1]);
+    }
+
+    [TestMethod]
+    public void Stop_PreservesTheTimeZoneWhereTheWalkStarted()
+    {
+        var originalZone = TimeZoneInfo.CreateCustomTimeZone("Original", TimeSpan.FromHours(-5), "Original", "Original");
+        _time.SetLocalTimeZone(originalZone);
+        _session.Start(LocationBuilder.At(timestamp: _time.GetUtcNow()));
+        _time.SetLocalTimeZone(
+            TimeZoneInfo.CreateCustomTimeZone("Current", TimeSpan.FromHours(10), "Current", "Current"));
+
+        var summary = _session.Stop();
+
+        Assert.AreEqual(originalZone.BaseUtcOffset, summary.StartedAt.Offset);
+        Assert.AreEqual(3, summary.StartedAt.Hour);
+        Assert.StartsWith("Night walk", Traxxer2.Core.Naming.FallbackWalkNamer.Name(summary.StartedAt));
     }
 
     [TestMethod]

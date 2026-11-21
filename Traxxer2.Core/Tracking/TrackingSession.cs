@@ -83,7 +83,8 @@ public sealed class TrackingSession
             throw new InvalidOperationException("The session is already active.");
 
         Id = Guid.NewGuid();
-        StartedAt = _timeProvider.GetUtcNow();
+        StartedAt = _timeProvider.GetLocalNow();
+        ApplyLocalOffset(startLocation);
         TotalMeters = 0;
         _accumulated = TimeSpan.Zero;
         _points.Clear();
@@ -117,6 +118,7 @@ public sealed class TrackingSession
         if (!IsActive)
             return LocationDecision.Reject;
 
+        ApplyLocalOffset(location);
         var decision = _filters.Evaluate(location, _lastAccepted);
         if (decision == LocationDecision.Reject)
             return decision;
@@ -206,4 +208,7 @@ public sealed class TrackingSession
             Stops = _stops.ToArray(),
         };
     }
+
+    void ApplyLocalOffset(Location location) =>
+        location.Timestamp = TimeZoneInfo.ConvertTime(location.Timestamp, _timeProvider.LocalTimeZone);
 }
