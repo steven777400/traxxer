@@ -14,10 +14,8 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Disable twist rotate map
 - [x] Export a walk as GPX using Share API so it can be sent somewhere: the Share button beside the close X on a saved walk offers "Share GPX file" (GPX 1.1 with elevation and time per point, `GpxWriter`, `WalkExportService`)
 - [x] Export walk as image with map and summary but no controls: drawn off screen from OpenStreetMap tiles plus title, date, elevation graph and stats (`WalkImageRenderer`); the Save image button stores it in Pictures/Traxxer2 (`AndroidPhotoLibrary`), and Share offers "Share image".
-- [ ] Elevation: consider correcting Android's ellipsoid height to mean sea level
 - [x] Rename saved walks inline by tapping the title while viewing a walk (renaming sets `NameIsAutomatic = false` and `NamePending = false`, so `WalkNamingService` never overwrites the user's name)
 - [x] Delete a saved walk from its individual detail view with a confirmation and trash icon (`MainViewModel` deletes the walk and `JsonWalkRepository` removes the file and invalidates the index)
-- [ ] Expose `TrackingOptions` (accuracy / minimum movement) in a settings page
 - [ ] Calorie burn estimation (see CalorieEstimation.md for details), including show on history list and calendar view, and export in GPX metadata
 - [ ] Bike vs walk mode (different distance filters, different calorie burn formula)
 - [x] Track-up compass mode while tracking: a button above the recenter button switches between north-up and track-up. Track-up rotates the map so the GPS direction of travel (`TrackBearingEstimator`, which keeps the last bearing when slow or barely moving) is up, follows the user, and shows the map only inside a circular compass ring with N/NE/E/... labels (`CompassRingView`). The location arrow still follows the device compass. Every walk starts north-up.
@@ -32,29 +30,26 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Estimate distance back to start point and display on map, with a "return to start" button that will show the route back to the starting point, following the shortest path based on the path already taken. e.g. if the user walked in a loop several times, it should show the shortest way along the loop back, not just reverse the track: a toggle above the track-up button while tracking (`MainViewModel.ToggleReturnToStartCommand`). Turning it on switches a track-up map to north-up, stops the map following the user and zooms once to fit the way back and the user; it stays on until turned off or the walk ends. The way back is drawn as an amber line with a white outline over the track (`IMapService.SetReturnRoute`), and an extra stats row shows the distance and the estimated time back. `ReturnRouteFinder` treats the track as a network of paths joined where segments cross, touch or overlap, and also where two parts of the track pass within `TrackingOptions.ReturnRouteJoinMeters` (10 m) of each other without touching, since GPS jitter means two laps of the same path rarely meet exactly (such a join costs the gap between the two spots, and parts only a short walk apart along the track are not joined, so a walk that never revisits a place is followed exactly). It runs Dijkstra from the latest track point to the start, so a loop walked several times goes back the short way round and the route may turn onto a stretch in a direction the user never took. It always starts at the latest track point, not the user's exact position. The time (`ReturnTimeEstimator`) is the distance at the average moving speed of the walk (stops excluded) once there is a minute of moving time, otherwise at 3 mph (`TrackingOptions.ReturnFallbackSpeedMetersPerSecond`, `ReturnMinMovingTime`).
 - [x] Calendar view that shows total miles and calories burned per day, week, month, and year, with the ability to drill down into each day to see the individual walks
 - [x] History list: Calendar option beside Date and Location — a monthly calendar (weeks start per device culture) with each day's total distance, shaded relative to the month's busiest day; previous/next buttons and month/year pickers (years with walks plus the current year); tapping a day switches to Date with only that day's year/month/day expanded and scrolls to it (`WalkCalendarBuilder`, `CalendarViewModel`, `HistoryViewModel.OpenDayCommand`). Calories and week/month/year totals are still outstanding in the item above.
-- [ ] If data/cellular signal is lost, ensure the app still works even though map tiles may not load, and the app should still be able to record the walk and save it for later viewing when the data signal is restored.
 - [x] Name saved walks automatically from nearby map features (`Traxxer2.Core/Naming`): a walk is saved with a placeholder such as "Morning walk, Wed 15 Jan" (`FallbackWalkNamer`, marked `NamePending`), then `WalkNamingService` asks `CompositeWalkNamer` for a name built from the route shape (`RouteShapeClassifier`: loop / out & back / point to point), named parks, trails and water from OpenStreetMap Overpass (`PoiWalkNamer`) and otherwise streets and areas from the platform geocoder (`GeocodingWalkNamer`), e.g. "Lakeside Park Loop" or "Elm Street → Main Street". Walks named while offline are retried when the connection returns and at startup. Walks saved before this change keep showing their date.
 - [x] When the walk ends, or a saved walk is selected, zoom the map to show the entire walk.
 - [x] If the two flag icons would overlap at the current zoom, the checkered flag hangs upside down from the end point instead, so both stay on their exact points
-- [ ] Auto stop walk if speed exceeds a certain threshold (e.g., 15 mph) for a certain duration (e.g., 30 seconds), to prevent accidental tracking of car rides. Include a small toggle on the tracking screen to turn this on and off.
-- [ ] Review if the spike detection is ok.  If not, consider an alternative approach which looks at the percent by which AB and BC exceed AC , and if that percent exceeds a threshold, then consider it a spike.  This would be more robust to GPS noise and would not require a fixed distance threshold.
 - [x] Zoom to current walk button, for both history and current walk, that fits the entire route on the map with a margin. While tracking it also re-enables location lock.
 - [x] In dark mode the X to exit historical walk is very hard to see.  Move it to the upper right, and make it high contrast round button like the recenter button, with a X on a circle background.
 - [x] When tracking, the current location indicator should be in the shape of an arrow pointing in the direction the user is facing based on the device compass, rather than a simple blue dot.  If the device does not have a compass, then use the blue dot. (`ICompassService` / `MauiCompassService` read the compass only while tracking; `MainViewModel` calls `IMapService.ShowHeading` / `ClearHeading`, which switch Mapsui's `MyLocationLayer` between its direction arrow and the dot. The dot shows until the first heading arrives, and always without a compass.)
 - [x] When not tracking, don't show the bottom bar with the speed distance etc
 - [x] In the history list, show a small route thumbnail (64x64, route line only) on each row, and re-lay out the row so the walk name and date get the full width: the name and date sit on their own lines, with the distance and duration stacked on the left of a bottom row and the thumbnail on the right (`RoutePreview`, `RoutePreviewView`, `WalkHistoryRow`). The simplified route (at most 40 points) is cached in `index.json`, whose version is now 2, so older indexes are rebuilt from the walk files, which backfills existing walks. Walks without a usable route (fewer than two points, or under 10 m) show no thumbnail.
 - [x] When tapped on a stop or U-turn map marker, show the elapsed time and cumulative distance to that point, plus an "Open in maps" action for the system map app. Stops also show their duration (`IMapService.MarkerTapped`, `MapsuiMapService`, `MapPointDetail`, and the marker card on `MainPage`).
-- [ ] Can we build a "changes" popup that shows commit messages between the last run version and the current version?  If there's no commit messages, don't show.
 - [ ] Heat map of how many walks in each area
 - [x] When walk completed, after the history page is closed, the walk still shows on the map.  Clear it automatically so it doesn't show at all after the history closed.
 
 ## Settings
 - [ ] Settings page with groups (e.g., Tracking, Display, Export) and options and a reset-to-defaults button
-- [ ] Setting for auto stop track when return to start
+- [ ] Setting for auto stop track when return to start. If on, include a small toggle on the tracking screen to turn this off for the current walk.
+- [ ] Setting for auto stop walk if speed exceeds a certain threshold (e.g., 15 mph) for a certain duration (e.g., 30 seconds), to prevent accidental tracking of car rides. Include a small toggle on the tracking screen to turn this on and off.
 - [ ] Configurable goal for total calories per day, and color the calendar days based on this goal (e.g., red if below, green if above)
 - [ ] Let the user choose the distance unit (`TrackingStatusFormatter.DisplayUnit` is a compile-time constant)
 - [ ] Elevation follow-ups: show elevation in meters when the distance unit is kilometers (it is always feet today, see `ElevationFormatter`), 
-
+- [ ] Expose `TrackingOptions` (accuracy / minimum movement) in a settings page
 
 ## Platform support
 
@@ -64,7 +59,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Test behavior with the screen off / app backgrounded for a long walk (battery optimization, OEM task killers)
 - [x] Is it possible for the Android manifest version number and name to autoincrement with each build?  If so, implement that.
 - [x] While tracking, show the notification tile (time and distance) on the lock screen, not just in the notification shade (`TrackingForegroundService`: the `walk_tracking_v2` channel uses default importance, public lock-screen visibility and no sound/vibration; Android hides low-importance "silent" notifications on the lock screen)
-
+- [ ] Elevation: consider correcting Android's ellipsoid height to mean sea level
 
 ## UI / UX
 
@@ -73,21 +68,26 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Dark map in dark mode: when the app theme is dark, `MapsuiMapService` swaps the OpenStreetMap base layer for `DarkTileSource`, which inverts each tile's brightness and keeps its hues (SkiaSharp color matrix, same as CSS `invert(100%) hue-rotate(180deg)`), and swaps back when the theme changes. The exported walk image stays light.
 - [x] Resume walk: opening a saved walk shows a "Resume" button (`MainViewModel.ResumeWalkCommand`, enabled only while idle with a walk open) that continues it from the current location via `ITrackingService.ResumeAsync` / `TrackingSession.Resume`. The walk keeps its `Id`, start time, name, stops, distance and duration, and the new track is appended, so stopping saves it over the old entry. The gap between the old last point and the resume fix counts for no distance or time and is drawn as a thinner dashed gray line (on the map and in the exported image, once per stop-and-resume; the gaps are kept as `WalkSummary.ResumeIndexes` / `WalkRecord.ResumeIndexes`, and `GpxWriter` starts a new `<trkseg>` after each), and the earlier points are never taken back by stop or spike detection. The distance and elapsed time shown when a map marker is tapped and the elevation chart's distance axis skip the gaps too (`ElevationProfile.From` takes the resume indexes and smooths each walked stretch on its own, so the elevation steps at a gap). An automatic name is queued to be chosen again when the resumed walk is stopped (`WalkNamingService` re-runs it); a name the user typed is kept. If starting fails, the saved walk is shown again.
 - [ ] Calendar view truncate to one decimal place?
-- [ ] Remove the debug text from the map
+- [x] Remove the debug text from the map
 - [ ] Review accessibility (semantic descriptions, font scaling, contrast)
 - [ ] Replace template app icon, splash screen and brand color (`#512BD4`)
+- [ ] Can we build a "changes" popup that shows commit messages between the last run version and the current version?  If there's no commit messages, don't show.
+- [ ] About page that includes link to privacy policy, version number, and contact email address
 
 ## Testing and quality
 
-- [ ] Add tests for new features as they are built (history, export, settings)
 - [ ] Create tests based on sample GPX tracks
 - [ ] Initial elevation reading sometimes significantly off, next and future readings correct.
+- [ ] If data/cellular signal is lost, ensure the app still works even though map tiles may not load, and the app should still be able to record the walk and save it for later viewing when the data signal is restored.
+- [ ] Review if the spike detection is ok.  If not, consider an alternative approach which looks at the percent by which AB and BC exceed AC , and if that percent exceeds a threshold, then consider it a spike.  This would be more robust to GPS noise and would not require a fixed distance threshold.
+- [ ] A crash handler to report bugs automatically.  This might be handled by Google Analytics and Firebase Crashlytics.
 
 ## Release preparation
 
 - [ ] Set the final `ApplicationTitle`, `ApplicationDisplayVersion` and `ApplicationVersion`
 - [ ] Remove unused template assets (`dotnet_bot.png`, `Resources\Raw\AboutAssets.txt`, unused fonts)
-- [ ] Add a privacy policy (the app collects location data)
+- [x] Add a privacy policy (the app collects location data)
+- [ ] Consent page for privacy on first load, with a link to the privacy policy and a checkbox to accept it before using the app
 - [ ] Configure Android signing (keystore) and Release build settings
 - [ ] Prepare store listings (screenshots, description)
 - [ ] Configure Android icon and splash screen for release (currently using template assets)
