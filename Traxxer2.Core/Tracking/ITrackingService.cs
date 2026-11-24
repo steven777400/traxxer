@@ -42,6 +42,14 @@ public interface ITrackingService
     /// </summary>
     Task<StartResult> StartAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Resumes a saved walk from the current location, behaving like <see cref="StartAsync"/> otherwise. The new fixes
+    /// extend <paramref name="walk"/>; the way from its last point to the current location, and the time in between,
+    /// are not counted. <see cref="WalkFinished"/> then reports the whole walk under its original id, so saving it
+    /// replaces the stored one.
+    /// </summary>
+    Task<StartResult> ResumeAsync(WalkSummary walk, CancellationToken cancellationToken = default);
+
     /// <summary>Ends the walk. Safe to call when not tracking.</summary>
     void Stop();
 }

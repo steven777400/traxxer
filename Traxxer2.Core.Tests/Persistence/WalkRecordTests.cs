@@ -169,4 +169,76 @@ public class WalkRecordTests
 
         Assert.IsEmpty(record.ToSummary().Stops);
     }
+
+    static Location[] ThreePoints() =>
+    [
+        LocationBuilder.At(40.0, -75.0),
+        LocationBuilder.At(40.001, -75.0),
+        LocationBuilder.At(40.1, -75.0),
+    ];
+
+    [TestMethod]
+    public void From_WalkThatWasNeverResumed_HasNoResumeIndexesToWrite()
+    {
+        var record = WalkRecord.From(WalkBuilder.Create());
+
+        Assert.IsNull(record.ResumeIndexes);
+    }
+
+    [TestMethod]
+    public void From_CopiesTheResumeIndexes()
+    {
+        var points = ThreePoints();
+        var walk = WalkBuilder.Create(points: [.. points, LocationBuilder.At(40.2, -75.0)], resumeIndexes: [2, 3]);
+
+        var record = WalkRecord.From(walk);
+
+        Assert.IsNotNull(record.ResumeIndexes);
+        CollectionAssert.AreEqual(new[] { 2, 3 }, record.ResumeIndexes.ToArray());
+    }
+
+    [TestMethod]
+    public void From_LeavesOutResumeIndexesThatJoinNoTwoPoints()
+    {
+        var walk = WalkBuilder.Create(points: ThreePoints(), resumeIndexes: [0, 2, 2, 3, -1]);
+
+        var record = WalkRecord.From(walk);
+
+        Assert.IsNotNull(record.ResumeIndexes);
+        CollectionAssert.AreEqual(new[] { 2 }, record.ResumeIndexes.ToArray());
+    }
+
+    [TestMethod]
+    public void From_OnlyInvalidResumeIndexes_WritesNone()
+    {
+        var record = WalkRecord.From(WalkBuilder.Create(points: ThreePoints(), resumeIndexes: [0, 3]));
+
+        Assert.IsNull(record.ResumeIndexes);
+    }
+
+    [TestMethod]
+    public void ToSummary_RebuildsTheResumeIndexes()
+    {
+        var walk = WalkBuilder.Create(points: ThreePoints(), resumeIndexes: [1, 2]);
+
+        var summary = WalkRecord.From(walk).ToSummary();
+
+        CollectionAssert.AreEqual(new[] { 1, 2 }, summary.ResumeIndexes.ToArray());
+    }
+
+    [TestMethod]
+    public void ToSummary_RecordWithoutResumeIndexes_HasNone()
+    {
+        var record = WalkRecord.From(WalkBuilder.Create()) with { ResumeIndexes = null };
+
+        Assert.IsEmpty(record.ToSummary().ResumeIndexes);
+    }
+
+    [TestMethod]
+    public void ToSummary_IgnoresResumeIndexesOutsideTheTrack()
+    {
+        var record = WalkRecord.From(WalkBuilder.Create(points: ThreePoints())) with { ResumeIndexes = [0, 2, 9] };
+
+        CollectionAssert.AreEqual(new[] { 2 }, record.ToSummary().ResumeIndexes.ToArray());
+    }
 }

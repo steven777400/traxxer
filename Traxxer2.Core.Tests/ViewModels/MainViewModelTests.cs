@@ -737,7 +737,7 @@ public class MainViewModelTests
         _tracking.RaiseTrackUpdated();
 
         _map.Received(1).ClearTrack();
-        _map.DidNotReceiveWithAnyArgs().SetTrack(default!, default);
+        _map.DidNotReceiveWithAnyArgs().SetTrack(default!, default!, default);
     }
 
     [TestMethod]
@@ -748,10 +748,26 @@ public class MainViewModelTests
 
         _tracking.RaiseTrackUpdated();
 
-        _map.Received(1).SetTrack(_session.Points, false);
+        _map.Received(1).SetTrack(_session.Points, _session.ResumeIndexes, false);
         _map.DidNotReceive().ClearTrack();
         Assert.AreEqual(DistanceFormatter.Format(_session.TotalMeters), _vm.DistanceText);
         Assert.AreNotEqual(DistanceFormatter.Format(0), _vm.DistanceText);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_AfterAResume_DrawsTheTrackWithItsGaps()
+    {
+        var earlier = WalkBuilder.Create(points: [_home, _home.MetersNorthOf(100, accuracy: 5)]);
+        var here = _home.MetersNorthOf(5000, accuracy: 5);
+        _session.Resume(earlier, here);
+        _session.Process(here.MetersNorthOf(30, accuracy: 5, secondsLater: 20));
+
+        _tracking.RaiseTrackUpdated();
+
+        _map.Received(1).SetTrack(
+            _session.Points,
+            Arg.Is<IReadOnlyList<int>>(gaps => gaps.SequenceEqual(new[] { 2 })),
+            false);
     }
 
     [TestMethod]
@@ -1183,6 +1199,25 @@ public class MainViewModelTests
     }
 
     [TestMethod]
+    public void TrackUpdated_AfterAResume_ElevationDoesNotCountTheGapDistance()
+    {
+        var earlier = WalkBuilder.Create(points:
+        [
+            _home.MetersNorthOf(0, accuracy: 5, altitude: 100),
+            _home.MetersNorthOf(10, accuracy: 5, altitude: 105),
+        ]);
+        var resumedAt = _home.MetersNorthOf(5000, accuracy: 5, altitude: 130);
+        _session.Resume(earlier, resumedAt);
+        _session.Process(resumedAt.MetersNorthOf(10, accuracy: 5, secondsLater: 5, altitude: 135));
+
+        _tracking.RaiseTrackUpdated();
+
+        Assert.IsTrue(_vm.HasElevationData);
+        Assert.HasCount(4, _vm.Elevation.Samples);
+        Assert.AreEqual(20, _vm.Elevation.TotalDistanceMeters, 0.5);
+    }
+
+    [TestMethod]
     public void TrackUpdated_WithoutAltitudes_KeepsThePlaceholders()
     {
         WalkWithAltitudes(null, null, null);
@@ -1335,7 +1370,7 @@ public class MainViewModelTests
 
         Received.InOrder(() =>
         {
-            _map.SetTrack(walk.Points, true);
+            _map.SetTrack(walk.Points, walk.ResumeIndexes, true);
             _map.ZoomToFit(walk.Points);
         });
     }
@@ -1360,6 +1395,144 @@ public class MainViewModelTests
         Assert.AreEqual(DistanceFormatter.Format(start.DistanceMetersTo(stopPoint)), _vm.SelectedMapPoint.DistanceText);
         Assert.AreEqual("00:01:30", _vm.SelectedMapPoint.StopDurationText);
         Assert.AreSame(stopPoint, _vm.SelectedMapPoint.Location);
+    }
+
+    /// <summary>Raises the map event for a tap on a stop marker at <paramref name="point"/>.</summary>
+    void TapMarkerAt(Location point) =>
+        _map.MarkerTapped += Raise.Event<EventHandler<MapMarker>>(
+            _map,
+            new MapMarker(MapMarkerKind.Stop, point, point.Timestamp, TimeSpan.FromSeconds(30)));
+
+    /// <summary>
+    /// Three stretches of walking, each two points 100 m apart, with 5 km gaps between them (the walk was resumed at
+    /// the first point of the second and third stretch).
+    /// </summary>
+    static WalkSummary WalkResumedTwice()
+    {
+        var first = LocationBuilder.At(timestamp: WalkBuilder.StartedAt);
+        var second = first.MetersNorthOf(100, secondsLater: 60);
+        var third = second.MetersNorthOf(5000, secondsLater: 3600);
+        var fourth = third.MetersNorthOf(100, secondsLater: 60);
+        var fifth = fourth.MetersNorthOf(5000, secondsLater: 3600);
+        var sixth = fifth.MetersNorthOf(100, secondsLater: 60);
+
+        return WalkBuilder.Create(points: [first, second, third, fourth, fifth, sixth], resumeIndexes: [2, 4]);
+    }
+
+    [TestMethod]
+    public void MarkerTapped_ResumedWalk_DoesNotCountTheGapInTheDistance()
+    {
+        var walk = WalkResumedTwice();
+        _vm.ShowWalk(walk);
+
+        TapMarkerAt(walk.Points[3]);
+
+        var walked = walk.Points[0].DistanceMetersTo(walk.Points[1]) + walk.Points[2].DistanceMetersTo(walk.Points[3]);
+        Assert.AreEqual(DistanceFormatter.Format(walked), _vm.SelectedMapPoint!.DistanceText);
+    }
+
+    [TestMethod]
+    public void MarkerTapped_WalkResumedSeveralTimes_DoesNotCountAnyOfTheGaps()
+    {
+        var walk = WalkResumedTwice();
+        _vm.ShowWalk(walk);
+
+        TapMarkerAt(walk.Points[5]);
+
+        var walked = walk.Points[0].DistanceMetersTo(walk.Points[1])
+            + walk.Points[2].DistanceMetersTo(walk.Points[3])
+            + walk.Points[4].DistanceMetersTo(walk.Points[5]);
+        Assert.AreEqual(DistanceFormatter.Format(walked), _vm.SelectedMapPoint!.DistanceText);
+    }
+
+    [TestMethod]
+    public void MarkerTapped_AtThePointWhereAWalkWasResumed_HasWalkedOnlyTheDistanceBeforeTheGap()
+    {
+        var walk = WalkResumedTwice();
+        _vm.ShowWalk(walk);
+
+        TapMarkerAt(walk.Points[4]);
+
+        var walked = walk.Points[0].DistanceMetersTo(walk.Points[1]) + walk.Points[2].DistanceMetersTo(walk.Points[3]);
+        Assert.AreEqual(DistanceFormatter.Format(walked), _vm.SelectedMapPoint!.DistanceText);
+    }
+
+    [TestMethod]
+    public void MarkerTapped_ResumedWalk_BeforeTheGap_IsNotAffectedByIt()
+    {
+        var walk = WalkResumedTwice();
+        _vm.ShowWalk(walk);
+
+        TapMarkerAt(walk.Points[1]);
+
+        Assert.AreEqual(
+            DistanceFormatter.Format(walk.Points[0].DistanceMetersTo(walk.Points[1])),
+            _vm.SelectedMapPoint!.DistanceText);
+    }
+
+    [TestMethod]
+    public void MarkerTapped_WhileAResumedWalkIsBeingRecorded_DoesNotCountTheGapInTheDistance()
+    {
+        var earlier = WalkBuilder.Create(points: [_home, _home.MetersNorthOf(100, accuracy: 5)]);
+        var resumedAt = _home.MetersNorthOf(5000, accuracy: 5);
+        var latest = resumedAt.MetersNorthOf(30, accuracy: 5, secondsLater: 20);
+        _session.Resume(earlier, resumedAt);
+        _tracking.RaiseStateChanged(TrackingState.Tracking);
+        _session.Process(latest);
+
+        TapMarkerAt(latest);
+
+        var walked = earlier.Points[0].DistanceMetersTo(earlier.Points[1]) + resumedAt.DistanceMetersTo(latest);
+        Assert.AreEqual(DistanceFormatter.Format(walked), _vm.SelectedMapPoint!.DistanceText);
+    }
+
+    // WalkResumedTwice has a point a minute into each stretch of walking, and an hour passing in each gap.
+    [TestMethod]
+    [DataRow(1, "00:01:00")]
+    [DataRow(2, "00:01:00")]
+    [DataRow(3, "00:02:00")]
+    [DataRow(4, "00:02:00")]
+    [DataRow(5, "00:03:00")]
+    public void MarkerTapped_ResumedWalk_OnlyCountsTheTimeTheWalkWasRunning(int pointIndex, string expected)
+    {
+        var walk = WalkResumedTwice();
+        _vm.ShowWalk(walk);
+
+        TapMarkerAt(walk.Points[pointIndex]);
+
+        Assert.AreEqual(expected, _vm.SelectedMapPoint!.ElapsedText);
+    }
+
+    [TestMethod]
+    public void MarkerTapped_WhileAResumedWalkIsBeingRecorded_OnlyCountsTheTimeTheWalkWasRunning()
+    {
+        var first = LocationBuilder.At(accuracy: 5, timestamp: WalkBuilder.StartedAt);
+        var second = first.MetersNorthOf(100, accuracy: 5, secondsLater: 60);
+        var earlier = WalkBuilder.Create(points: [first, second]);
+        var resumedAt = second.MetersNorthOf(5000, accuracy: 5, secondsLater: 3600);
+        var latest = resumedAt.MetersNorthOf(30, accuracy: 5, secondsLater: 20);
+        _session.Resume(earlier, resumedAt);
+        _tracking.RaiseStateChanged(TrackingState.Tracking);
+        _session.Process(latest);
+
+        TapMarkerAt(latest);
+
+        Assert.AreEqual("00:01:20", _vm.SelectedMapPoint!.ElapsedText);
+    }
+
+    [TestMethod]
+    public void MarkerTapped_ResumedWalk_AtAnEarlyTimeStillStartsAtZero()
+    {
+        var walk = WalkResumedTwice();
+        _vm.ShowWalk(walk);
+        var beforeTheWalk = LocationBuilder.At(
+            walk.Points[0].Latitude,
+            walk.Points[0].Longitude,
+            timestamp: walk.StartedAt.AddMinutes(-5));
+
+        TapMarkerAt(beforeTheWalk);
+
+        Assert.AreEqual("00:00:00", _vm.SelectedMapPoint!.ElapsedText);
     }
 
     [TestMethod]
@@ -1420,7 +1593,7 @@ public class MainViewModelTests
 
         Received.InOrder(() =>
         {
-            _map.SetTrack(walk.Points, true);
+            _map.SetTrack(walk.Points, walk.ResumeIndexes, true);
             _map.SetStops(walk.Stops);
         });
     }
@@ -1480,7 +1653,7 @@ public class MainViewModelTests
         _vm.ShowWalk(walk);
 
         Assert.IsTrue(_vm.IsViewingWalk);
-        _map.Received(1).SetTrack(walk.Points, true);
+        _map.Received(1).SetTrack(walk.Points, walk.ResumeIndexes, true);
         _map.Received(1).ZoomToFit(walk.Points);
     }
 
@@ -1494,8 +1667,29 @@ public class MainViewModelTests
         _vm.ShowWalk(second);
 
         Assert.AreEqual(WalkDetailSummary.From(second), _vm.WalkDetail);
-        _map.Received(1).SetTrack(second.Points, true);
+        _map.Received(1).SetTrack(second.Points, second.ResumeIndexes, true);
         _map.Received(1).ZoomToFit(second.Points);
+    }
+
+    [TestMethod]
+    public void ShowWalk_ResumedWalk_DrawsItsGaps()
+    {
+        var walk = WalkBuilder.Create(
+            points:
+            [
+                LocationBuilder.At(40.0, -75.0),
+                LocationBuilder.At(40.001, -75.0),
+                LocationBuilder.At(40.1, -75.0),
+                LocationBuilder.At(40.101, -75.0),
+            ],
+            resumeIndexes: [2]);
+
+        _vm.ShowWalk(walk);
+
+        _map.Received(1).SetTrack(
+            walk.Points,
+            Arg.Is<IReadOnlyList<int>>(gaps => gaps.SequenceEqual(new[] { 2 })),
+            true);
     }
 
     [TestMethod]
@@ -1633,6 +1827,224 @@ public class MainViewModelTests
         CollectionAssert.Contains(changed, nameof(MainViewModel.CanShowWalk));
     }
 
+    // ---------------------------------------------------------------- Resuming a saved walk
+
+    [TestMethod]
+    public async Task ResumeWalk_ResumesTheWalkOnShowInsteadOfStartingANewOne()
+    {
+        await InitializeAsync();
+        var walk = SavedWalk();
+        _vm.ShowWalk(walk);
+
+        await _vm.ResumeWalkCommand.ExecuteAsync(null);
+
+        Assert.AreEqual(1, _tracking.ResumeCalls);
+        Assert.AreSame(walk, _tracking.ResumedWalk);
+        Assert.AreEqual(0, _tracking.StartCalls);
+        VerifyNoAlert();
+    }
+
+    [TestMethod]
+    public async Task ResumeWalk_RequestsNotificationPermissionBeforeResuming()
+    {
+        await InitializeAsync();
+        _vm.ShowWalk(SavedWalk());
+
+        await _vm.ResumeWalkCommand.ExecuteAsync(null);
+
+        _ = _permissions.Received(1).RequestNotificationsAsync();
+    }
+
+    [TestMethod]
+    public async Task ResumeWalk_NotificationPermissionDenied_ShowsExplanationAndStillResumes()
+    {
+        await InitializeAsync();
+        _permissions.RequestNotificationsAsync().Returns(false);
+        _vm.ShowWalk(SavedWalk());
+
+        await _vm.ResumeWalkCommand.ExecuteAsync(null);
+
+        VerifyAlert(NotificationMessages.PermissionDenied);
+        Assert.AreEqual(1, _tracking.ResumeCalls);
+    }
+
+    [TestMethod]
+    public async Task ResumeWalk_WhileLocating_LeavesTheTrackOfTheWalkOnTheMap()
+    {
+        await InitializeAsync();
+        var walk = SavedWalk();
+        _vm.ShowWalk(walk);
+        _tracking.OnResume = _ => _tracking.RaiseStateChanged(TrackingState.Locating);
+        _map.ClearReceivedCalls();
+
+        await _vm.ResumeWalkCommand.ExecuteAsync(null);
+
+        Assert.IsNull(_vm.WalkDetail);
+        Assert.IsTrue(_vm.IsLivePanelVisible);
+        _map.DidNotReceive().ClearTrack();
+        _map.DidNotReceiveWithAnyArgs().SetTrack(default!, default!, default);
+    }
+
+    [TestMethod]
+    public async Task ResumeWalk_Started_DoesNotShowTheWalkAgain()
+    {
+        await InitializeAsync();
+        _vm.ShowWalk(SavedWalk());
+        _tracking.OnResume = _ =>
+        {
+            _tracking.RaiseStateChanged(TrackingState.Locating);
+            _tracking.RaiseStateChanged(TrackingState.Tracking);
+        };
+        _map.ClearReceivedCalls();
+
+        await _vm.ResumeWalkCommand.ExecuteAsync(null);
+
+        Assert.IsNull(_vm.WalkDetail);
+        Assert.IsTrue(_vm.IsTracking);
+        _map.DidNotReceiveWithAnyArgs().ZoomToFit(default!);
+    }
+
+    [TestMethod]
+    public async Task ResumeWalk_LocationNotConfirmed_ShowsGpsAlertAndShowsTheWalkAgain()
+    {
+        await InitializeAsync();
+        var walk = SavedWalk();
+        _vm.ShowWalk(walk);
+        _tracking.NextStartResult = StartResult.LocationNotConfirmed;
+        _tracking.OnResume = _ =>
+        {
+            _tracking.RaiseStateChanged(TrackingState.Locating);
+            _tracking.RaiseStateChanged(TrackingState.Idle);
+        };
+        _map.ClearReceivedCalls();
+
+        await _vm.ResumeWalkCommand.ExecuteAsync(null);
+
+        VerifyAlert(LocationErrorMessages.GpsNotConfirmed);
+        Assert.AreEqual(WalkDetailSummary.From(walk), _vm.WalkDetail);
+        Assert.IsTrue(_vm.IsViewingWalk);
+        _map.Received(1).SetTrack(walk.Points, walk.ResumeIndexes, true);
+        Assert.IsTrue(_vm.ResumeWalkCommand.CanExecute(null));
+    }
+
+    [TestMethod]
+    public async Task ResumeWalk_ListeningFailedToStart_ShowsUpdatesAlertAndShowsTheWalkAgain()
+    {
+        await InitializeAsync();
+        var walk = SavedWalk();
+        _vm.ShowWalk(walk);
+        _tracking.NextStartResult = StartResult.ListeningFailedToStart;
+        _tracking.OnResume = _ =>
+        {
+            _tracking.RaiseStateChanged(TrackingState.Locating);
+            _tracking.RaiseStateChanged(TrackingState.Idle);
+        };
+
+        await _vm.ResumeWalkCommand.ExecuteAsync(null);
+
+        VerifyAlert(LocationErrorMessages.UpdatesNotStarted);
+        Assert.AreEqual(WalkDetailSummary.From(walk), _vm.WalkDetail);
+    }
+
+    [TestMethod]
+    [DataRow(typeof(FeatureNotSupportedException))]
+    [DataRow(typeof(FeatureNotEnabledException))]
+    [DataRow(typeof(PermissionException))]
+    public async Task ResumeWalk_LocationException_StopsShowsTrackMessageAndShowsTheWalkAgain(Type exceptionType)
+    {
+        await InitializeAsync();
+        var walk = SavedWalk();
+        _vm.ShowWalk(walk);
+        var exception = (Exception)Activator.CreateInstance(exceptionType, "boom")!;
+        _tracking.StartException = exception;
+        _tracking.OnResume = _ =>
+        {
+            _tracking.RaiseStateChanged(TrackingState.Locating);
+            _tracking.RaiseStateChanged(TrackingState.Idle);
+        };
+
+        await _vm.ResumeWalkCommand.ExecuteAsync(null);
+
+        Assert.AreEqual(1, _tracking.StopCalls);
+        VerifyAlert(LocationErrorMessages.ForException(exception, LocationOperation.Track));
+        Assert.AreEqual(WalkDetailSummary.From(walk), _vm.WalkDetail);
+    }
+
+    [TestMethod]
+    public async Task ResumeWalk_AfterAFailedResume_StartingTheNextWalkStillReplacesTheTrackOnTheMap()
+    {
+        await InitializeAsync();
+        _vm.ShowWalk(SavedWalk());
+        _tracking.NextStartResult = StartResult.LocationNotConfirmed;
+        _tracking.OnResume = _ =>
+        {
+            _tracking.RaiseStateChanged(TrackingState.Locating);
+            _tracking.RaiseStateChanged(TrackingState.Idle);
+        };
+        await _vm.ResumeWalkCommand.ExecuteAsync(null);
+        _map.ClearReceivedCalls();
+
+        _tracking.RaiseStateChanged(TrackingState.Locating);
+
+        Assert.IsNull(_vm.WalkDetail);
+        _map.Received(1).ClearTrack();
+    }
+
+    [TestMethod]
+    public async Task ResumeWalkCommand_CanExecuteOnlyWhileASavedWalkIsShownAndTheViewModelIsInitialized()
+    {
+        Assert.IsFalse(_vm.ResumeWalkCommand.CanExecute(null));
+
+        _vm.ShowWalk(SavedWalk());
+        Assert.IsFalse(_vm.ResumeWalkCommand.CanExecute(null));
+
+        await InitializeAsync();
+        Assert.IsTrue(_vm.CanResumeWalk);
+        Assert.IsTrue(_vm.ResumeWalkCommand.CanExecute(null));
+
+        _vm.CloseWalkCommand.Execute(null);
+        Assert.IsFalse(_vm.CanResumeWalk);
+        Assert.IsFalse(_vm.ResumeWalkCommand.CanExecute(null));
+    }
+
+    [TestMethod]
+    [DataRow(TrackingState.Locating)]
+    [DataRow(TrackingState.Tracking)]
+    public async Task ResumeWalkCommand_CannotExecuteWhileAWalkIsBeingRecorded(TrackingState state)
+    {
+        await InitializeAsync();
+        _vm.ShowWalk(SavedWalk());
+
+        _tracking.RaiseStateChanged(state);
+
+        Assert.IsFalse(_vm.ResumeWalkCommand.CanExecute(null));
+    }
+
+    [TestMethod]
+    public async Task ResumeWalkCommand_RaisesCanExecuteChangedWhenAWalkIsShownAndClosed()
+    {
+        await InitializeAsync();
+        var changed = 0;
+        _vm.ResumeWalkCommand.CanExecuteChanged += (_, _) => changed++;
+
+        _vm.ShowWalk(SavedWalk());
+        Assert.AreEqual(1, changed);
+
+        _vm.CloseWalkCommand.Execute(null);
+        Assert.AreEqual(2, changed);
+    }
+
+    [TestMethod]
+    public async Task ResumeWalk_WithoutAWalkOnShow_DoesNothing()
+    {
+        await InitializeAsync();
+
+        await _vm.ResumeWalkCommand.ExecuteAsync(null);
+
+        Assert.AreEqual(0, _tracking.ResumeCalls);
+        Assert.AreEqual(0, _tracking.StartCalls);
+    }
+
     // ---------------------------------------------------------------- A walk that has just been saved
 
     /// <summary>Ends the walk in progress the way the real service does: the state goes idle, then the walk is saved.</summary>
@@ -1667,7 +2079,7 @@ public class MainViewModelTests
 
         Received.InOrder(() =>
         {
-            _map.SetTrack(walk.Points, true);
+            _map.SetTrack(walk.Points, walk.ResumeIndexes, true);
             _map.ZoomToFit(walk.Points);
         });
     }
@@ -1893,7 +2305,7 @@ public class MainViewModelTests
         _vm.CloseWalkCommand.Execute(null);
 
         _map.Received(1).ClearTrack();
-        _map.DidNotReceiveWithAnyArgs().SetTrack(default!, default);
+        _map.DidNotReceiveWithAnyArgs().SetTrack(default!, default!, default);
     }
 
     [TestMethod]
@@ -1908,7 +2320,7 @@ public class MainViewModelTests
         _vm.CloseWalkCommand.Execute(null);
 
         _map.Received(1).ClearTrack();
-        _map.DidNotReceiveWithAnyArgs().SetTrack(default!, default);
+        _map.DidNotReceiveWithAnyArgs().SetTrack(default!, default!, default);
     }
 
     [TestMethod]

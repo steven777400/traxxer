@@ -193,4 +193,113 @@ public class ElevationProfileTests
         for (var i = 1; i < profile.Samples.Count; i++)
             Assert.IsGreaterThan(profile.Samples[i - 1].DistanceMeters, profile.Samples[i].DistanceMeters);
     }
+
+    // ---------------------------------------------------------------- Resumed walks
+
+    const double GapMeters = 5000;
+
+    /// <summary>
+    /// A track walked in stretches, each heading north in <see cref="StepMeters"/> steps with the given altitudes, where
+    /// every stretch after the first starts <see cref="GapMeters"/> beyond the end of the one before. The second value
+    /// is the index of the first point of each later stretch.
+    /// </summary>
+    static (List<Location> Points, int[] ResumeIndexes) Resumed(params double?[][] stretches)
+    {
+        var points = Walk(stretches[0]);
+        var resumeIndexes = new List<int>();
+
+        foreach (var altitudes in stretches.Skip(1))
+        {
+            var origin = points[^1].MetersNorthOf(GapMeters, accuracy: 5);
+            resumeIndexes.Add(points.Count);
+            points.AddRange(altitudes.Select((altitude, i) => origin.MetersNorthOf(i * StepMeters, accuracy: 5, altitude: altitude)));
+        }
+
+        return (points, [.. resumeIndexes]);
+    }
+
+    [TestMethod]
+    public void From_ResumedWalk_DoesNotCountTheGapInTheDistance()
+    {
+        var (points, resumeIndexes) = Resumed([100, 101, 102], [103, 104, 105]);
+
+        var profile = ElevationProfile.From(points, resumeIndexes);
+
+        Assert.AreEqual(6, profile.Samples.Count);
+        CollectionAssert.AreEqual(
+            new[] { 0.0, 10, 20, 20, 30, 40 },
+            profile.Samples.Select(sample => Math.Round(sample.DistanceMeters / 10) * 10).ToArray());
+        Assert.AreEqual(4 * StepMeters, profile.TotalDistanceMeters, 0.5);
+        Assert.AreEqual(profile.Samples[^1].DistanceMeters, profile.TotalDistanceMeters);
+    }
+
+    [TestMethod]
+    public void From_ResumedWalk_WithoutItsResumeIndexes_CountsTheWholeWayAcrossTheGap()
+    {
+        var (points, _) = Resumed([100, 101, 102], [103, 104, 105]);
+
+        var profile = ElevationProfile.From(points);
+
+        Assert.IsGreaterThan(GapMeters, profile.TotalDistanceMeters);
+    }
+
+    [TestMethod]
+    public void From_WalkResumedSeveralTimes_DoesNotCountAnyOfTheGaps()
+    {
+        var (points, resumeIndexes) = Resumed([100, 101, 102], [103, 104], [105, 106, 107]);
+
+        var profile = ElevationProfile.From(points, resumeIndexes);
+
+        Assert.AreEqual(8, profile.Samples.Count);
+        Assert.AreEqual((2 + 1 + 2) * StepMeters, profile.TotalDistanceMeters, 0.5);
+    }
+
+    [TestMethod]
+    public void From_ResumedWalk_StepsTheElevationAtTheGapInsteadOfBlendingBothSidesTogether()
+    {
+        var (points, resumeIndexes) = Resumed([0, 0, 0, 0], [100, 100, 100, 100]);
+
+        var profile = ElevationProfile.From(points, resumeIndexes);
+
+        CollectionAssert.AreEqual(
+            new[] { 0.0, 0, 0, 0, 100, 100, 100, 100 },
+            profile.Samples.Select(sample => sample.ElevationMeters).ToArray());
+        Assert.AreEqual(0, profile.MinMeters);
+        Assert.AreEqual(100, profile.MaxMeters);
+        Assert.AreEqual(profile.Samples[3].DistanceMeters, profile.Samples[4].DistanceMeters);
+    }
+
+    [TestMethod]
+    public void From_ResumedWalk_WithoutAnAltitudeWhereItWasResumed_StillDoesNotCountTheGap()
+    {
+        var (points, resumeIndexes) = Resumed([100, 110], [null, 120]);
+
+        var profile = ElevationProfile.From(points, resumeIndexes);
+
+        Assert.AreEqual(3, profile.Samples.Count);
+        Assert.AreEqual(2 * StepMeters, profile.TotalDistanceMeters, 0.5);
+    }
+
+    [TestMethod]
+    public void From_ResumedWalkWithOneAltitudeOnEachSideOfTheGap_StillHasAProfile()
+    {
+        var (points, resumeIndexes) = Resumed([100, null], [110, null]);
+
+        var profile = ElevationProfile.From(points, resumeIndexes);
+
+        Assert.IsTrue(profile.HasData);
+        Assert.AreEqual(2, profile.Samples.Count);
+        Assert.AreEqual(StepMeters, profile.TotalDistanceMeters, 0.5);
+    }
+
+    [TestMethod]
+    public void From_ResumeIndexesOutsideTheTrack_AreIgnored()
+    {
+        var points = Walk(100, 110, 120);
+
+        var profile = ElevationProfile.From(points, [-1, 0, 3, 9]);
+
+        Assert.AreEqual(3, profile.Samples.Count);
+        Assert.AreEqual(2 * StepMeters, profile.TotalDistanceMeters, 0.5);
+    }
 }

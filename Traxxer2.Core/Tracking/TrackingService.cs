@@ -48,7 +48,17 @@ public sealed class TrackingService : ITrackingService
         return location ?? await _locationService.GetLastKnownLocationAsync();
     }
 
-    public async Task<StartResult> StartAsync(CancellationToken cancellationToken = default)
+    public Task<StartResult> StartAsync(CancellationToken cancellationToken = default) =>
+        BeginAsync(resumeFrom: null, cancellationToken);
+
+    public Task<StartResult> ResumeAsync(WalkSummary walk, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(walk);
+
+        return BeginAsync(walk, cancellationToken);
+    }
+
+    async Task<StartResult> BeginAsync(WalkSummary? resumeFrom, CancellationToken cancellationToken)
     {
         if (State != TrackingState.Idle)
             throw new InvalidOperationException($"Cannot start while {State}.");
@@ -65,7 +75,10 @@ public sealed class TrackingService : ITrackingService
             StartLocationConfirmed?.Invoke(this, startLocation);
 
             Session = CreateSession();
-            TrackUpdated?.Invoke(this, EventArgs.Empty);
+
+            // A resumed walk keeps its track on the map; it is announced once the session holds it.
+            if (resumeFrom is null)
+                TrackUpdated?.Invoke(this, EventArgs.Empty);
 
             _locationService.LocationChanged += OnLocationChanged;
             _locationService.ListeningFailed += OnListeningFailed;
@@ -73,7 +86,16 @@ public sealed class TrackingService : ITrackingService
             if (!await _locationService.StartListeningAsync(_options.ListeningInterval))
                 return StartResult.ListeningFailedToStart;
 
-            Session.Start(startLocation);
+            if (resumeFrom is null)
+            {
+                Session.Start(startLocation);
+            }
+            else
+            {
+                Session.Resume(resumeFrom, startLocation);
+                TrackUpdated?.Invoke(this, EventArgs.Empty);
+            }
+
             _screenWake.KeepScreenOn = true;
             _background.Start();
 

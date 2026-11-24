@@ -60,9 +60,11 @@ public interface IMapService
 
     /// <summary>
     /// Draws the walked route with a start flag at its first point and, when <paramref name="showFinish"/>, a finish
-    /// flag at its last point (moved beside the start flag when the two would overlap on screen).
+    /// flag at its last point (moved beside the start flag when the two would overlap on screen). The route is not
+    /// drawn as one solid line across the gaps where the walk was resumed (see <see cref="WalkSummary.ResumeIndexes"/>,
+    /// which <paramref name="resumeIndexes"/> holds): each gap is drawn dashed and gray, to tell it from the walked route.
     /// </summary>
-    void SetTrack(IReadOnlyList<Location> points, bool showFinish);
+    void SetTrack(IReadOnlyList<Location> points, IReadOnlyList<int> resumeIndexes, bool showFinish);
 
     /// <summary>
     /// Marks each place where the user stood still with a stop icon at its location, replacing any stops shown before.

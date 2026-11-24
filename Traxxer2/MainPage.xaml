@@ -357,6 +357,16 @@
                 </VerticalStackLayout>
             </Grid>
 
+            <Button Text="Resume"
+                    FontSize="20"
+                    FontAttributes="Bold"
+                    TextColor="White"
+                    BackgroundColor="#2E7D32"
+                    CornerRadius="28"
+                    HeightRequest="56"
+                    Command="{Binding ResumeWalkCommand}"
+                    SemanticProperties.Hint="Continue recording this walk from your current location" />
+
             <Label Text="{x:Static services:BuildInfo.DisplayText}"
                    FontSize="10"
                    HorizontalTextAlignment="Center"

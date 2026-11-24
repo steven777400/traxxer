@@ -12,7 +12,8 @@ public static class WalkBuilder
         Guid? id = null,
         IReadOnlyList<Location>? points = null,
         DateTimeOffset? startedAt = null,
-        IReadOnlyList<WalkStop>? stops = null) =>
+        IReadOnlyList<WalkStop>? stops = null,
+        IReadOnlyList<int>? resumeIndexes = null) =>
         new(
             id ?? Guid.NewGuid(),
             startedAt ?? StartedAt,
@@ -21,5 +22,6 @@ public static class WalkBuilder
             points ?? new[] { LocationBuilder.At(40.0, -75.0, accuracy: 5), LocationBuilder.At(40.001, -75.0, accuracy: 5) })
         {
             Stops = stops ?? [],
+            ResumeIndexes = resumeIndexes ?? [],
         };
 }

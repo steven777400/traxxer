@@ -39,6 +39,10 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     bool _isCompassRunning;
     bool _isDeletingWalk;
     WalkSummary? _shownWalk;
+
+    // The saved walk being resumed while its location is confirmed: it takes the page over like any walk starting,
+    // but its track stays on the map instead of being replaced by the previous session's.
+    WalkSummary? _resumingWalk;
     readonly TrackBearingEstimator _bearing = new();
 
     // The U-turns of the walk under way depend only on its track and stops, which change only when the session's
@@ -60,6 +64,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartStopCommand))]
     [NotifyCanExecuteChangedFor(nameof(RecenterCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeWalkCommand))]
     bool _isInitialized;
 
     [ObservableProperty]
@@ -72,6 +77,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [NotifyPropertyChangedFor(nameof(IsReturnInfoVisible))]
     [NotifyCanExecuteChangedFor(nameof(ToggleOrientationCommand))]
     [NotifyCanExecuteChangedFor(nameof(ToggleReturnToStartCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeWalkCommand))]
     TrackingState _state;
 
     /// <summary>
@@ -151,6 +157,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [NotifyPropertyChangedFor(nameof(CanExport))]
     [NotifyCanExecuteChangedFor(nameof(SaveImageCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShareCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeWalkCommand))]
     WalkDetailSummary? _walkDetail;
 
     /// <summary>True while the walk on show is being saved or shared; the export buttons are disabled meanwhile.</summary>
@@ -253,6 +260,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
     public bool CanShowWalk => State == TrackingState.Idle;
 
+    /// <summary>True when the saved walk on show can be continued from the current location.</summary>
+    public bool CanResumeWalk => IsInitialized && WalkDetail is not null && State == TrackingState.Idle;
+
     public string StartStopText => State switch
     {
         TrackingState.Locating => "Locating...",
@@ -316,7 +326,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         SelectedMapPoint = null;
         _shownWalk = walk;
         WalkDetail = WalkDetailSummary.From(walk);
-        _map.SetTrack(walk.Points, showFinish: true);
+        _map.SetTrack(walk.Points, walk.ResumeIndexes, showFinish: true);
         _map.SetStops(walk.Stops);
         _map.SetUTurns(UTurnDetector.Find(walk.Points, walk.Stops));
         _map.ZoomToFit(walk.Points);
@@ -481,18 +491,49 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [RelayCommand(CanExecute = nameof(IsInitialized))]
     async Task StartStopAsync()
     {
+        if (_tracking.State == TrackingState.Tracking)
+        {
+            _tracking.Stop();
+            return;
+        }
+
+        await BeginTrackingAsync(() => _tracking.StartAsync());
+    }
+
+    /// <summary>
+    /// Continues the saved walk on show from the current location instead of starting a new walk: the new track is
+    /// appended to the saved one, and the way between the walk's last point and here counts for no time or distance.
+    /// If tracking cannot start, the saved walk is shown again so the user can retry.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanResumeWalk))]
+    async Task ResumeWalkAsync()
+    {
+        if (_shownWalk is not { } walk || !CanResumeWalk)
+            return;
+
+        _resumingWalk = walk;
         try
         {
-            if (_tracking.State == TrackingState.Tracking)
-            {
-                _tracking.Stop();
-                return;
-            }
+            if (!await BeginTrackingAsync(() => _tracking.ResumeAsync(walk)))
+                ShowWalk(walk);
+        }
+        finally
+        {
+            _resumingWalk = null;
+        }
+    }
 
+    /// <summary>Asks for the notification permission, then starts tracking with <paramref name="begin"/>. Returns true when tracking started.</summary>
+    async Task<bool> BeginTrackingAsync(Func<Task<StartResult>> begin)
+    {
+        try
+        {
             await EnsureNotificationPermissionAsync();
 
-            switch (await _tracking.StartAsync())
+            switch (await begin())
             {
+                case StartResult.Started:
+                    return true;
                 case StartResult.LocationNotConfirmed:
                     await ShowAsync(LocationErrorMessages.GpsNotConfirmed);
                     break;
@@ -506,6 +547,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             _tracking.Stop();
             await ShowAsync(LocationErrorMessages.ForException(ex, LocationOperation.Track));
         }
+
+        return false;
     }
 
     /// <summary>
@@ -701,7 +744,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             {
                 WalkDetail = null;
                 _shownWalk = null;
-                RefreshTrack();
+
+                if (_resumingWalk is null)
+                    RefreshTrack();
             }
         }
 
@@ -795,16 +840,19 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     void OnMarkerTapped(object? sender, MapMarker marker)
     {
         IReadOnlyList<Location> points;
+        IReadOnlyList<int> resumeIndexes;
         DateTimeOffset startedAt;
 
         if (_shownWalk is { } walk)
         {
             points = walk.Points;
+            resumeIndexes = walk.ResumeIndexes;
             startedAt = walk.StartedAt;
         }
         else if (State != TrackingState.Idle)
         {
             points = _tracking.Session.Points;
+            resumeIndexes = _tracking.Session.ResumeIndexes;
             startedAt = _tracking.Session.StartedAt ?? marker.OccurredAt;
         }
         else
@@ -816,13 +864,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             return;
 
         var pointIndex = ClosestPointIndex(points, marker.Location, marker.OccurredAt);
-        double distanceMeters = 0;
-        for (var i = 1; i <= pointIndex; i++)
-            distanceMeters += points[i - 1].DistanceMetersTo(points[i]);
+        var distanceMeters = WalkedDistanceTo(points, resumeIndexes, pointIndex);
 
-        var elapsed = marker.OccurredAt - startedAt;
-        if (elapsed < TimeSpan.Zero)
-            elapsed = TimeSpan.Zero;
+        var elapsed = RunningTimeAt(points, resumeIndexes, startedAt, marker.OccurredAt);
 
         SelectedMapPoint = new MapPointDetail(
             MarkerTitle(marker.Kind),
@@ -830,6 +874,42 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             DistanceFormatter.Format(distanceMeters, DisplayUnit),
             marker.StopDuration is { } stopDuration ? DurationFormatter.Format(stopDuration) : null,
             marker.Location);
+    }
+
+    // The time the walk was recording when occurredAt came: the time since it started minus the time spent in each gap of
+    // a resumed walk, from the last point before the walk was stopped to the first point after it was resumed.
+    static TimeSpan RunningTimeAt(
+        IReadOnlyList<Location> points,
+        IReadOnlyList<int> resumeIndexes,
+        DateTimeOffset startedAt,
+        DateTimeOffset occurredAt)
+    {
+        var elapsed = occurredAt - startedAt;
+
+        foreach (var index in TrackSections.ValidIndexes(points.Count, resumeIndexes))
+        {
+            var gapStart = points[index - 1].Timestamp;
+            var gapEnd = points[index].Timestamp < occurredAt ? points[index].Timestamp : occurredAt;
+            if (gapEnd > gapStart)
+                elapsed -= gapEnd - gapStart;
+        }
+
+        return elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
+    }
+
+    // The distance walked from the first point to the one at pointIndex; the gaps of a resumed walk cover no distance.
+    static double WalkedDistanceTo(IReadOnlyList<Location> points, IReadOnlyList<int> resumeIndexes, int pointIndex)
+    {
+        var gapEnds = TrackSections.ValidIndexes(points.Count, resumeIndexes).ToHashSet();
+
+        double distanceMeters = 0;
+        for (var i = 1; i <= pointIndex; i++)
+        {
+            if (!gapEnds.Contains(i))
+                distanceMeters += points[i - 1].DistanceMetersTo(points[i]);
+        }
+
+        return distanceMeters;
     }
 
     static int ClosestPointIndex(IReadOnlyList<Location> points, Location target, DateTimeOffset occurredAt)
@@ -928,7 +1008,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         if (points.Count < 2)
             _map.ClearTrack();
         else
-            _map.SetTrack(points, showFinish: false);
+            _map.SetTrack(points, _tracking.Session.ResumeIndexes, showFinish: false);
 
         _map.SetStops(_tracking.Session.Stops);
         _map.SetUTurns(LiveUTurns());
@@ -952,7 +1032,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         // While locating, the session is still the previous walk's; it is replaced once the start fix is confirmed.
         var profile = State == TrackingState.Locating
             ? ElevationProfile.Empty
-            : ElevationProfile.From(_tracking.Session.Points);
+            : ElevationProfile.From(_tracking.Session.Points, _tracking.Session.ResumeIndexes);
 
         Elevation = profile;
 

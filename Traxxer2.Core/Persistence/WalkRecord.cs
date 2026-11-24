@@ -29,9 +29,17 @@ public sealed record WalkRecord(
     /// <summary>The places where the user stood still; absent in files written before stops were detected, and for walks without any.</summary>
     public IReadOnlyList<StopRecord>? Stops { get; init; }
 
+    /// <summary>
+    /// Indexes into <see cref="Points"/> of the first point after each resume, so the segment before it is a gap; absent in
+    /// files written before walks could be resumed, and for walks that never were.
+    /// </summary>
+    public IReadOnlyList<int>? ResumeIndexes { get; init; }
+
     public static WalkRecord From(WalkSummary walk)
     {
         ArgumentNullException.ThrowIfNull(walk);
+
+        var resumeIndexes = TrackSections.ValidIndexes(walk.Points.Count, walk.ResumeIndexes);
 
         return new WalkRecord(
             CurrentVersion,
@@ -45,6 +53,7 @@ public sealed record WalkRecord(
             NameIsAutomatic = walk.NameIsAutomatic,
             NamePending = walk.NamePending,
             Stops = walk.Stops.Count > 0 ? walk.Stops.Select(StopRecord.From).ToArray() : null,
+            ResumeIndexes = resumeIndexes.Count > 0 ? resumeIndexes : null,
         };
     }
 
@@ -56,6 +65,7 @@ public sealed record WalkRecord(
             NameIsAutomatic = NameIsAutomatic,
             NamePending = NamePending,
             Stops = Stops?.Select(stop => stop.ToStop()).ToArray() ?? [],
+            ResumeIndexes = TrackSections.ValidIndexes(Points.Count, ResumeIndexes),
         };
 }
 

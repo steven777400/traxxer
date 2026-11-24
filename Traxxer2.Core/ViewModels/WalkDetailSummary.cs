@@ -52,7 +52,7 @@ public sealed record WalkDetailSummary(
         var speedText = SpeedFormatter.Format(
             SpeedFormatter.AverageMetersPerSecond(walk.DistanceMeters, walk.Duration), unit, provider);
 
-        var elevation = ElevationProfile.From(walk.Points);
+        var elevation = ElevationProfile.From(walk.Points, walk.ResumeIndexes);
         var minElevationText = elevation.HasData
             ? ElevationFormatter.Format(elevation.MinMeters, provider)
             : ElevationFormatter.NoElevationText;

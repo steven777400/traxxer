@@ -122,6 +122,28 @@ public class WalkDetailSummaryTests
     }
 
     [TestMethod]
+    public void From_ResumedWalk_PlotsTheElevationWithoutTheGapDistance()
+    {
+        var origin = LocationBuilder.At(accuracy: 5, altitude: 100);
+        var resumedAt = origin.MetersNorthOf(5000, accuracy: 5, altitude: 120);
+        var walk = WalkBuilder.Create(
+            points:
+            [
+                origin,
+                origin.MetersNorthOf(10, accuracy: 5, altitude: 105),
+                resumedAt,
+                resumedAt.MetersNorthOf(10, accuracy: 5, altitude: 125),
+            ],
+            resumeIndexes: [2]);
+
+        var summary = WalkDetailSummary.From(walk, Invariant);
+
+        Assert.IsTrue(summary.HasElevation);
+        Assert.HasCount(4, summary.Elevation.Samples);
+        Assert.AreEqual(20, summary.Elevation.TotalDistanceMeters, 0.5);
+    }
+
+    [TestMethod]
     public void From_NullWalk_Throws() =>
         Assert.Throws<ArgumentNullException>(() => WalkDetailSummary.From(null!));
 }

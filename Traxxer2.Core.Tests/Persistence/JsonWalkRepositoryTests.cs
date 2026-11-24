@@ -152,6 +152,62 @@ public class JsonWalkRepositoryTests
     }
 
     [TestMethod]
+    public async Task SaveAsync_ResumedWalk_WritesTheGapsAndReadsThemBack()
+    {
+        var points = new[]
+        {
+            LocationBuilder.At(40.0, -75.0),
+            LocationBuilder.At(40.001, -75.0),
+            LocationBuilder.At(40.1, -75.0),
+            LocationBuilder.At(40.101, -75.0),
+            LocationBuilder.At(40.2, -75.0),
+        };
+        var walk = WalkBuilder.Create(points: points, resumeIndexes: [2, 4]);
+
+        await _repository.SaveAsync(walk);
+
+        var json = await File.ReadAllTextAsync(PathFor(walk.Id));
+        Assert.IsTrue(json.Contains("\"resumeIndexes\"", StringComparison.Ordinal));
+
+        var loaded = await _repository.GetAsync(walk.Id);
+        Assert.IsNotNull(loaded);
+        CollectionAssert.AreEqual(new[] { 2, 4 }, loaded.ResumeIndexes.ToArray());
+    }
+
+    [TestMethod]
+    public async Task SaveAsync_WalkThatWasNeverResumed_WritesNoResumeIndexes()
+    {
+        var walk = WalkBuilder.Create();
+
+        await _repository.SaveAsync(walk);
+
+        var json = await File.ReadAllTextAsync(PathFor(walk.Id));
+        Assert.IsFalse(json.Contains("resumeIndexes", StringComparison.OrdinalIgnoreCase));
+
+        var loaded = await _repository.GetAsync(walk.Id);
+        Assert.IsNotNull(loaded);
+        Assert.IsEmpty(loaded.ResumeIndexes);
+    }
+
+    [TestMethod]
+    public async Task SaveAsync_ResumingAWalk_ReplacesTheStoredWalkAndItsGaps()
+    {
+        var earlier = WalkBuilder.Create();
+        await _repository.SaveAsync(earlier);
+        var resumed = WalkBuilder.Create(
+            id: earlier.Id,
+            points: [.. earlier.Points, LocationBuilder.At(40.1, -75.0), LocationBuilder.At(40.101, -75.0)],
+            resumeIndexes: [earlier.Points.Count]);
+
+        await _repository.SaveAsync(resumed);
+
+        var loaded = await _repository.GetAsync(earlier.Id);
+        Assert.IsNotNull(loaded);
+        Assert.HasCount(4, loaded.Points);
+        CollectionAssert.AreEqual(new[] { 2 }, loaded.ResumeIndexes.ToArray());
+    }
+
+    [TestMethod]
     public async Task SaveAsync_OmitsSensorValuesThatAreUnknown()
     {
         var walk = WalkBuilder.Create(points: [LocationBuilder.At(40.0, -75.0)]);

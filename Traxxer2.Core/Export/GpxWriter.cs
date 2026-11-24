@@ -48,24 +48,29 @@ public static class GpxWriter
             writer.WriteStartElement("trk", GpxNamespace);
             if (name is not null)
                 writer.WriteElementString("name", GpxNamespace, name);
-            writer.WriteStartElement("trkseg", GpxNamespace);
-
-            foreach (var point in walk.Points)
+            // Each stretch between resumes is its own segment, so GPX apps do not join them with a line the user never walked.
+            foreach (var section in TrackSections.Split(walk.Points, walk.ResumeIndexes).Walked)
             {
-                writer.WriteStartElement("trkpt", GpxNamespace);
-                writer.WriteAttributeString("lat", point.Latitude.ToString("0.0#######", CultureInfo.InvariantCulture));
-                writer.WriteAttributeString("lon", point.Longitude.ToString("0.0#######", CultureInfo.InvariantCulture));
+                writer.WriteStartElement("trkseg", GpxNamespace);
 
-                if (point.Altitude is { } altitude && double.IsFinite(altitude))
-                    writer.WriteElementString("ele", GpxNamespace, altitude.ToString("0.0#", CultureInfo.InvariantCulture));
+                foreach (var point in section)
+                {
+                    writer.WriteStartElement("trkpt", GpxNamespace);
+                    writer.WriteAttributeString("lat", point.Latitude.ToString("0.0#######", CultureInfo.InvariantCulture));
+                    writer.WriteAttributeString("lon", point.Longitude.ToString("0.0#######", CultureInfo.InvariantCulture));
 
-                if (point.Timestamp != default)
-                    writer.WriteElementString("time", GpxNamespace, FormatTime(point.Timestamp));
+                    if (point.Altitude is { } altitude && double.IsFinite(altitude))
+                        writer.WriteElementString("ele", GpxNamespace, altitude.ToString("0.0#", CultureInfo.InvariantCulture));
+
+                    if (point.Timestamp != default)
+                        writer.WriteElementString("time", GpxNamespace, FormatTime(point.Timestamp));
+
+                    writer.WriteEndElement();
+                }
 
                 writer.WriteEndElement();
             }
 
-            writer.WriteEndElement();
             writer.WriteEndElement();
             writer.WriteEndElement();
             writer.WriteEndDocument();

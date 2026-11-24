@@ -683,4 +683,346 @@ public class TrackingSessionTests
         Assert.IsEmpty(_session.Stops);
         Assert.IsFalse(_session.IsStopped);
     }
+
+    // ---------------------------------------------------------------- Resume
+
+    static WalkSummary EarlierWalk(IReadOnlyList<WalkStop>? stops = null) =>
+        WalkBuilder.Create(
+            distanceMeters: 500,
+            points:
+            [
+                LocationBuilder.At(40.0, -75.0, accuracy: 5),
+                LocationBuilder.At(40.004, -75.0, accuracy: 5),
+            ],
+            stops: stops);
+
+    // About 11 km from where the earlier walk ended.
+    static Location FarAway() => LocationBuilder.At(40.1, -75.0, accuracy: 5);
+
+    [TestMethod]
+    public void Resume_ContinuesTheEarlierWalkFromTheResumeLocation()
+    {
+        var earlier = EarlierWalk();
+        var here = FarAway();
+
+        _session.Resume(earlier, here);
+
+        Assert.IsTrue(_session.IsActive);
+        Assert.AreEqual(earlier.Id, _session.Id);
+        Assert.AreEqual(earlier.StartedAt, _session.StartedAt);
+        Assert.HasCount(3, _session.Points);
+        Assert.AreSame(earlier.Points[0], _session.Points[0]);
+        Assert.AreSame(earlier.Points[1], _session.Points[1]);
+        Assert.AreSame(here, _session.Points[2]);
+    }
+
+    [TestMethod]
+    public void Resume_DoesNotCountTheWayToTheResumeLocation()
+    {
+        _session.Resume(EarlierWalk(), FarAway());
+
+        Assert.AreEqual(500, _session.TotalMeters);
+    }
+
+    [TestMethod]
+    public void Resume_DoesNotCountTheTimeSinceTheWalkEnded()
+    {
+        var earlier = EarlierWalk();
+        _time.Advance(TimeSpan.FromHours(3));
+
+        _session.Resume(earlier, FarAway());
+
+        Assert.AreEqual(earlier.Duration, _session.Elapsed);
+
+        _time.Advance(TimeSpan.FromMinutes(2));
+
+        Assert.AreEqual(earlier.Duration + TimeSpan.FromMinutes(2), _session.Elapsed);
+    }
+
+    [TestMethod]
+    public void Resume_ThenProcess_AddsOnlyTheNewDistance()
+    {
+        var here = FarAway();
+        _session.Resume(EarlierWalk(), here);
+
+        var decision = _session.Process(here.MetersNorthOf(30, accuracy: 5, secondsLater: 20));
+
+        Assert.AreEqual(LocationDecision.AddToTrack, decision);
+        Assert.HasCount(4, _session.Points);
+        Assert.AreEqual(530, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Resume_ThenStop_ReturnsTheWholeWalkUnderTheSameId()
+    {
+        var earlier = EarlierWalk();
+        var here = FarAway();
+        _session.Resume(earlier, here);
+        var next = here.MetersNorthOf(30, accuracy: 5, secondsLater: 20);
+        _session.Process(next);
+        _time.Advance(TimeSpan.FromMinutes(5));
+
+        var summary = _session.Stop();
+
+        Assert.AreEqual(earlier.Id, summary.Id);
+        Assert.AreEqual(earlier.StartedAt, summary.StartedAt);
+        Assert.AreEqual(earlier.Duration + TimeSpan.FromMinutes(5), summary.Duration);
+        Assert.AreEqual(530, summary.DistanceMeters, DistanceTolerance);
+        Assert.HasCount(4, summary.Points);
+        Assert.AreSame(next, summary.Points[3]);
+    }
+
+    [TestMethod]
+    public void Resume_ThenStop_KeepsTheNameOfTheEarlierWalk()
+    {
+        var earlier = EarlierWalk() with { Name = "Lakeside loop", NameIsAutomatic = false, NamePending = false };
+        _session.Resume(earlier, FarAway());
+
+        var summary = _session.Stop();
+
+        Assert.AreEqual("Lakeside loop", summary.Name);
+        Assert.IsFalse(summary.NameIsAutomatic);
+        Assert.IsFalse(summary.NamePending);
+    }
+
+    [TestMethod]
+    public void Resume_ThenStop_KeepsAnAutomaticNameThatIsStillPending()
+    {
+        var earlier = EarlierWalk() with { Name = "Morning walk", NameIsAutomatic = true, NamePending = true };
+        _session.Resume(earlier, FarAway());
+
+        var summary = _session.Stop();
+
+        Assert.AreEqual("Morning walk", summary.Name);
+        Assert.IsTrue(summary.NameIsAutomatic);
+        Assert.IsTrue(summary.NamePending);
+    }
+
+    [TestMethod]
+    public void Resume_ThenStop_QueuesAnAutomaticNameToBeChosenAgain()
+    {
+        var earlier = EarlierWalk() with { Name = "Elm Street", NameIsAutomatic = true, NamePending = false };
+        _session.Resume(earlier, FarAway());
+
+        var summary = _session.Stop();
+
+        Assert.AreEqual("Elm Street", summary.Name);
+        Assert.IsTrue(summary.NameIsAutomatic);
+        Assert.IsTrue(summary.NamePending);
+    }
+
+    [TestMethod]
+    public void Resume_KeepsTheStopsOfTheEarlierWalk()
+    {
+        var earlierStop = new WalkStop(LocationBuilder.At(40.002, -75.0), DateTimeOffset.UnixEpoch, TimeSpan.FromMinutes(3));
+        _session.Resume(EarlierWalk([earlierStop]), FarAway());
+
+        Assert.HasCount(1, _session.Stops);
+        Assert.AreEqual(earlierStop, _session.Stops[0]);
+        Assert.HasCount(1, _session.Stop().Stops);
+    }
+
+    [TestMethod]
+    public void Resume_StandingStillAtTheResumeLocation_AddsAStopAfterTheEarlierOnes()
+    {
+        var earlierStop = new WalkStop(LocationBuilder.At(40.002, -75.0), DateTimeOffset.UnixEpoch, TimeSpan.FromMinutes(3));
+        var here = FarAway();
+        _session.Resume(EarlierWalk([earlierStop]), here);
+
+        StandStill(here, 65);
+
+        Assert.HasCount(2, _session.Stops);
+        Assert.AreEqual(earlierStop, _session.Stops[0]);
+        Assert.IsLessThan(2, _session.Stops[1].Location.DistanceMetersTo(here));
+        Assert.AreEqual(500, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Resume_StandingStill_NeverTakesBackTheEarlierTrack()
+    {
+        var here = FarAway();
+        var later = here.Timestamp.AddHours(1);
+        var earlier = WalkBuilder.Create(
+            distanceMeters: 500,
+            points:
+            [
+                LocationBuilder.At(40.0, -75.0, accuracy: 5, timestamp: later),
+                LocationBuilder.At(40.004, -75.0, accuracy: 5, timestamp: later),
+            ]);
+        _session.Resume(earlier, here);
+
+        StandStill(here, 65);
+
+        Assert.HasCount(1, _session.Stops);
+        Assert.HasCount(3, _session.Points);
+        Assert.AreEqual(500, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Resume_TheResumeLocationIsNeverTakenForASpike()
+    {
+        var earlier = EarlierWalk();
+        var here = earlier.Points[1].MetersNorthOf(100, accuracy: 5);
+        _session.Resume(earlier, here);
+
+        // Back near where the earlier walk ended: from the earlier walk's last point, the resume location looks like a detour.
+        var decision = _session.Process(earlier.Points[1].MetersNorthOf(5, accuracy: 5, secondsLater: 30));
+
+        Assert.AreEqual(LocationDecision.AddToTrack, decision);
+        Assert.HasCount(4, _session.Points);
+        Assert.AreSame(here, _session.Points[2]);
+    }
+
+    [TestMethod]
+    public void Resume_ChangesTheVersion()
+    {
+        var before = _session.Version;
+
+        _session.Resume(EarlierWalk(), FarAway());
+
+        Assert.AreNotEqual(before, _session.Version);
+    }
+
+    [TestMethod]
+    public void Resume_WhenAlreadyActive_Throws()
+    {
+        _session.Start(LocationBuilder.At());
+
+        Assert.Throws<InvalidOperationException>(() => _session.Resume(EarlierWalk(), FarAway()));
+    }
+
+    [TestMethod]
+    public void Resume_NullArguments_Throw()
+    {
+        Assert.Throws<ArgumentNullException>(() => _session.Resume(null!, FarAway()));
+        Assert.Throws<ArgumentNullException>(() => _session.Resume(EarlierWalk(), null!));
+    }
+
+    [TestMethod]
+    public void Start_HasNoGaps()
+    {
+        _session.Start(LocationBuilder.At());
+
+        Assert.IsEmpty(_session.ResumeIndexes);
+        Assert.IsEmpty(_session.Stop().ResumeIndexes);
+    }
+
+    [TestMethod]
+    public void Resume_MarksTheResumeLocationAsTheEndOfAGap()
+    {
+        var here = FarAway();
+
+        _session.Resume(EarlierWalk(), here);
+
+        CollectionAssert.AreEqual(new[] { 2 }, _session.ResumeIndexes.ToArray());
+        Assert.AreSame(here, _session.Points[2]);
+    }
+
+    [TestMethod]
+    public void Resume_ThenStop_ReturnsTheGapWithTheWalk()
+    {
+        var here = FarAway();
+        _session.Resume(EarlierWalk(), here);
+        _session.Process(here.MetersNorthOf(30, accuracy: 5, secondsLater: 20));
+
+        var summary = _session.Stop();
+
+        CollectionAssert.AreEqual(new[] { 2 }, summary.ResumeIndexes.ToArray());
+        Assert.HasCount(4, summary.Points);
+    }
+
+    [TestMethod]
+    public void Resume_KeepsTheGapsOfTheEarlierWalkAndAddsOne()
+    {
+        var earlier = WalkBuilder.Create(
+            distanceMeters: 500,
+            points:
+            [
+                LocationBuilder.At(40.0, -75.0, accuracy: 5),
+                LocationBuilder.At(40.004, -75.0, accuracy: 5),
+                LocationBuilder.At(40.05, -75.0, accuracy: 5),
+            ],
+            resumeIndexes: [2]);
+
+        _session.Resume(earlier, FarAway());
+
+        CollectionAssert.AreEqual(new[] { 2, 3 }, _session.ResumeIndexes.ToArray());
+    }
+
+    [TestMethod]
+    public void Resume_SeveralTimes_RecordsEveryGapInOrder()
+    {
+        var first = FarAway();
+        _session.Resume(EarlierWalk(), first);
+        _session.Process(first.MetersNorthOf(30, accuracy: 5, secondsLater: 20));
+        var afterFirstResume = _session.Stop();
+
+        var third = LocationBuilder.At(40.2, -75.0, accuracy: 5);
+        _session.Resume(afterFirstResume, third);
+        var summary = _session.Stop();
+
+        CollectionAssert.AreEqual(new[] { 2, 4 }, summary.ResumeIndexes.ToArray());
+        Assert.HasCount(5, summary.Points);
+        Assert.AreSame(third, summary.Points[4]);
+        Assert.AreEqual(530, summary.DistanceMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Resume_IgnoresGapsOfTheEarlierWalkThatJoinNoTwoPoints()
+    {
+        var earlier = EarlierWalk() with { ResumeIndexes = [0, 5, 1, 1, -3] };
+
+        _session.Resume(earlier, FarAway());
+
+        CollectionAssert.AreEqual(new[] { 1, 2 }, _session.ResumeIndexes.ToArray());
+    }
+
+    [TestMethod]
+    public void Resume_FromAWalkWithoutPoints_HasNoGap()
+    {
+        _session.Resume(WalkBuilder.Create(points: []), FarAway());
+
+        Assert.IsEmpty(_session.ResumeIndexes);
+        Assert.HasCount(1, _session.Points);
+    }
+
+    [TestMethod]
+    public void Resume_StandingStill_KeepsTheGapAtTheResumeLocation()
+    {
+        var here = FarAway();
+        _session.Resume(EarlierWalk(), here);
+
+        StandStill(here, 65);
+
+        CollectionAssert.AreEqual(new[] { 2 }, _session.ResumeIndexes.ToArray());
+        Assert.AreSame(here, _session.Points[2]);
+    }
+
+    [TestMethod]
+    public void Start_AfterAResumedWalk_HasNoGaps()
+    {
+        _session.Resume(EarlierWalk(), FarAway());
+        _session.Stop();
+
+        _session.Start(LocationBuilder.At());
+
+        Assert.IsEmpty(_session.ResumeIndexes);
+        Assert.IsEmpty(_session.Stop().ResumeIndexes);
+    }
+
+    [TestMethod]
+    public void Start_AfterAResumedWalk_StartsANewUnnamedWalk()
+    {
+        var earlier = EarlierWalk() with { Name = "Lakeside loop", NameIsAutomatic = false };
+        _session.Resume(earlier, FarAway());
+        _session.Stop();
+
+        _session.Start(LocationBuilder.At());
+        var summary = _session.Stop();
+
+        Assert.AreNotEqual(earlier.Id, summary.Id);
+        Assert.IsNull(summary.Name);
+        Assert.AreEqual(0, summary.DistanceMeters);
+        Assert.HasCount(1, summary.Points);
+    }
 }

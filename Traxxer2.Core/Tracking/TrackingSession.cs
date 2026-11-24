@@ -17,10 +17,18 @@ public sealed class TrackingSession
     readonly StopDetector _stopDetector;
     readonly List<Location> _points = [];
     readonly List<WalkStop> _stops = [];
+    readonly List<int> _resumeIndexes = [];
 
     Location? _lastAccepted;
     long? _runningSince;
     TimeSpan _accumulated;
+
+    // The walk this one continues, or null for a walk that started from scratch.
+    WalkSummary? _resumedFrom;
+
+    // How many points at the front of the track are never taken back: the start, or for a resumed walk everything it
+    // already had plus the point it was resumed at.
+    int _protectedPointCount;
 
     // True right after a stop begins: the track point the user stopped at is certainly real, so it is not tested as a
     // GPS spike when the user sets off again (a stop at the turning point of an out-and-back would look like one).
@@ -57,6 +65,12 @@ public sealed class TrackingSession
     /// </summary>
     public IReadOnlyList<WalkStop> Stops => _stops;
 
+    /// <summary>
+    /// Indexes into <see cref="Points"/> of the first point recorded after each time the walk was resumed, oldest first
+    /// (see <see cref="WalkSummary.ResumeIndexes"/>). Stays readable after <see cref="Stop"/>.
+    /// </summary>
+    public IReadOnlyList<int> ResumeIndexes => _resumeIndexes;
+
     /// <summary>True while the walk is active and the user is standing still or loitering; their motion then counts for nothing.</summary>
     public bool IsStopped => IsActive && _stopDetector.IsStopped;
 
@@ -79,16 +93,52 @@ public sealed class TrackingSession
     public void Start(Location startLocation)
     {
         ArgumentNullException.ThrowIfNull(startLocation);
+
+        Begin(startLocation, previous: null);
+    }
+
+    /// <summary>
+    /// Begins the walk again as the continuation of <paramref name="previous"/>. The walk keeps its id, start time, name,
+    /// track, stops, distance and elapsed time, and <paramref name="resumeLocation"/> is appended as the next track
+    /// point. The way from the walk's last point to <paramref name="resumeLocation"/>, and the time that passed in
+    /// between, count for nothing; that gap is recorded in <see cref="ResumeIndexes"/>. <see cref="Stop"/> then returns
+    /// the whole walk, so saving it replaces the earlier one. A name the user chose is kept, while an automatic one is
+    /// marked as pending so it is chosen again for the longer walk.
+    /// </summary>
+    public void Resume(WalkSummary previous, Location resumeLocation)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(resumeLocation);
+
+        Begin(resumeLocation, previous);
+    }
+
+    void Begin(Location startLocation, WalkSummary? previous)
+    {
         if (IsActive)
             throw new InvalidOperationException("The session is already active.");
 
-        Id = Guid.NewGuid();
-        StartedAt = _timeProvider.GetLocalNow();
+        Id = previous?.Id ?? Guid.NewGuid();
+        StartedAt = previous?.StartedAt ?? _timeProvider.GetLocalNow();
         ApplyLocalOffset(startLocation);
-        TotalMeters = 0;
-        _accumulated = TimeSpan.Zero;
+        TotalMeters = previous?.DistanceMeters ?? 0;
+        _accumulated = previous?.Duration ?? TimeSpan.Zero;
+        _resumedFrom = previous;
         _points.Clear();
         _stops.Clear();
+        _resumeIndexes.Clear();
+        if (previous is not null)
+        {
+            _points.AddRange(previous.Points);
+            _stops.AddRange(previous.Stops);
+            _resumeIndexes.AddRange(TrackSections.ValidIndexes(previous.Points.Count, previous.ResumeIndexes));
+
+            // The resume location is appended after the earlier points, so the segment joining them is the gap.
+            if (previous.Points.Count > 0)
+                _resumeIndexes.Add(previous.Points.Count);
+        }
+
+        _protectedPointCount = _points.Count + 1;
         _stopDetector.Reset();
         _lastPointConfirmed = false;
         Version++;
@@ -158,10 +208,10 @@ public sealed class TrackingSession
     }
 
     // The user has been going nowhere since stop.StartedAt, so whatever that wandering added to the track (GPS drift,
-    // tight circles) is taken back. The point the user arrived at stays; the start point (index 0) always does.
+    // tight circles) is taken back. The point the user arrived at stays; the protected points always do.
     void BeginStop(WalkStop stop)
     {
-        while (_points.Count > 1 && _points[^1].Timestamp > stop.StartedAt)
+        while (_points.Count > _protectedPointCount && _points[^1].Timestamp > stop.StartedAt)
         {
             TotalMeters -= _points[^2].DistanceMetersTo(_points[^1]);
             _points.RemoveAt(_points.Count - 1);
@@ -175,10 +225,11 @@ public sealed class TrackingSession
         Version++;
     }
 
-    // The start point (index 0) is never removed because a spike needs a point before it.
+    // The protected points are never removed: a spike needs a point before it, and the start (or the point a walk was
+    // resumed at) is the user's real position.
     void RemoveLastPointIfSpike(Location next)
     {
-        if (_points.Count < 2)
+        if (_points.Count <= _protectedPointCount)
             return;
 
         var a = _points[^2];
@@ -205,7 +256,13 @@ public sealed class TrackingSession
 
         return new WalkSummary(Id, StartedAt!.Value, _accumulated, TotalMeters, _points.ToArray())
         {
+            Name = _resumedFrom?.Name,
+            NameIsAutomatic = _resumedFrom?.NameIsAutomatic ?? false,
+
+            // An automatic name described the walk as it was before it grew, so it is looked up again; a name the user chose stays.
+            NamePending = _resumedFrom?.NameIsAutomatic ?? false,
             Stops = _stops.ToArray(),
+            ResumeIndexes = _resumeIndexes.ToArray(),
         };
     }
 

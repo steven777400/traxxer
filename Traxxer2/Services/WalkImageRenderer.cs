@@ -26,10 +26,12 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
     const double FitMarginFraction = 0.15;
     const float Padding = 48;
     const float RouteWidth = 8;
+    const float GapWidthFraction = 0.6f;
     const float FlagSize = 64;
     static readonly TimeSpan TileTimeout = TimeSpan.FromSeconds(15);
 
     static readonly SKColor RouteColor = new(33, 150, 243);
+    static readonly SKColor GapColor = new(128, 128, 128);
     static readonly SKColor TextColor = new(33, 33, 33);
     static readonly SKColor SecondaryTextColor = new(117, 117, 117);
     static readonly SKColor MapBackground = new(229, 227, 223);
@@ -49,7 +51,7 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
             var canvas = surface.Canvas;
             canvas.Clear(SKColors.White);
 
-            DrawMap(canvas, view, tiles, walk.Points, walk.Stops, UTurnDetector.Find(walk.Points, walk.Stops));
+            DrawMap(canvas, view, tiles, walk.Points, walk.ResumeIndexes, walk.Stops, UTurnDetector.Find(walk.Points, walk.Stops));
             DrawBand(canvas, walk, detail, MapHeight);
 
             using var image = surface.Snapshot();
@@ -100,6 +102,7 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
         MapView view,
         List<Tile> tiles,
         IReadOnlyList<Location> points,
+        IReadOnlyList<int> resumeIndexes,
         IReadOnlyList<WalkStop> stops,
         IReadOnlyList<Location> uTurns)
     {
@@ -120,11 +123,7 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
 
         if (points.Count >= 2)
         {
-            using var path = new SKPath();
-            var first = view.ToPixel(points[0]);
-            path.MoveTo(first);
-            for (var i = 1; i < points.Count; i++)
-                path.LineTo(view.ToPixel(points[i]));
+            var sections = TrackSections.Split(points, resumeIndexes);
 
             using var routePaint = new SKPaint
             {
@@ -135,7 +134,33 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
                 StrokeJoin = SKStrokeJoin.Round,
                 IsAntialias = true,
             };
-            canvas.DrawPath(path, routePaint);
+
+            // The gaps are not walked: they are dashed, gray and thinner, as on the map in the app.
+            using var gapDash = SKPathEffect.CreateDash([RouteWidth * 2, RouteWidth * 1.5f], 0);
+            using var gapPaint = new SKPaint
+            {
+                Color = GapColor,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = RouteWidth * GapWidthFraction,
+                StrokeCap = SKStrokeCap.Butt,
+                IsAntialias = true,
+                PathEffect = gapDash,
+            };
+
+            foreach (var walked in sections.Walked)
+            {
+                if (walked.Count < 2)
+                    continue;
+
+                using var path = ToPath(view, walked);
+                canvas.DrawPath(path, routePaint);
+            }
+
+            foreach (var gap in sections.Gaps)
+            {
+                using var path = ToPath(view, gap);
+                canvas.DrawPath(path, gapPaint);
+            }
         }
 
         DrawCenteredIcons(canvas, view, FlagIcons.StopResource, stops.Select(stop => stop.Location).ToList());
@@ -143,6 +168,16 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
         DrawFlags(canvas, view, points);
         DrawAttribution(canvas);
         canvas.Restore();
+    }
+
+    static SKPath ToPath(MapView view, IReadOnlyList<Location> points)
+    {
+        var path = new SKPath();
+        path.MoveTo(view.ToPixel(points[0]));
+        for (var i = 1; i < points.Count; i++)
+            path.LineTo(view.ToPixel(points[i]));
+
+        return path;
     }
 
     /// <summary>

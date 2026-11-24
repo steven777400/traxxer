@@ -17,6 +17,7 @@ using LineString = NetTopologySuite.Geometries.LineString;
 using MapColor = Mapsui.Styles.Color;
 using MapsuiMap = Mapsui.Map;
 using Pen = Mapsui.Styles.Pen;
+using PenStyle = Mapsui.Styles.PenStyle;
 using VectorStyle = Mapsui.Styles.VectorStyle;
 
 namespace Traxxer2.Services;
@@ -31,6 +32,7 @@ public sealed class MapsuiMapService : IMapService
     const double FitMarginFraction = 0.15;
     const double MinFitExtentMeters = 50;
     const double TrackLineWidth = 6;
+    const double GapLineWidth = 4;
     const double ReturnRouteLineWidth = 6;
     const double ReturnRouteOutlineWidth = 10;
     const double MinPanPixels = 0.1;
@@ -40,9 +42,15 @@ public sealed class MapsuiMapService : IMapService
     static readonly MapColor DarkMapBackground = MapColor.FromArgb(255, 30, 27, 21);
 
     readonly IPersistentCache<byte[]> _tileCache;
-    readonly MemoryLayer _trackLayer = new("Track")
+    readonly MemoryLayer _trackLayer = new("Track") { Style = null };
+    readonly VectorStyle _trackStyle = new() { Line = new Pen(MapColor.FromArgb(255, 33, 150, 243), TrackLineWidth) };
+
+    // Where a resumed walk jumps from where it ended to where it started again: not walked, so a thinner, dashed gray line
+    // that reads on light and dark maps alike.
+    readonly VectorStyle _gapStyle = new()
     {
-        Style = new VectorStyle { Line = new Pen(MapColor.FromArgb(255, 33, 150, 243), TrackLineWidth) },
+        Outline = null,
+        Line = new Pen(MapColor.FromArgb(255, 128, 128, 128), GapLineWidth) { PenStyle = PenStyle.Dash },
     };
 
     readonly MemoryLayer _returnRouteLayer = new("Return route") { Style = null };
@@ -302,9 +310,10 @@ public sealed class MapsuiMapService : IMapService
         MoveProgrammatically(navigator => navigator.ZoomToBox(box, MBoxFit.Fit, duration: 0));
     }
 
-    public void SetTrack(IReadOnlyList<Location> points, bool showFinish)
+    public void SetTrack(IReadOnlyList<Location> points, IReadOnlyList<int> resumeIndexes, bool showFinish)
     {
         ArgumentNullException.ThrowIfNull(points);
+        ArgumentNullException.ThrowIfNull(resumeIndexes);
 
         if (points.Count < 2)
         {
@@ -312,6 +321,28 @@ public sealed class MapsuiMapService : IMapService
             return;
         }
 
+        var sections = TrackSections.Split(points, resumeIndexes);
+        var features = new List<IFeature>(sections.Walked.Count + sections.Gaps.Count);
+        foreach (var walked in sections.Walked)
+        {
+            // A stretch of a single point (the walk was stopped right after being resumed) has no line to draw.
+            if (walked.Count >= 2)
+                features.Add(new GeometryFeature(ToLineString(walked)) { Styles = [_trackStyle] });
+        }
+
+        foreach (var gap in sections.Gaps)
+            features.Add(new GeometryFeature(ToLineString(gap)) { Styles = [_gapStyle] });
+
+        _trackLayer.Features = features;
+        _trackLayer.DataHasChanged();
+
+        _startFlagPoint = ToMapPoint(points[0]);
+        _finishFlagPoint = showFinish ? ToMapPoint(points[^1]) : null;
+        UpdateFlags(force: true);
+    }
+
+    static LineString ToLineString(IReadOnlyList<Location> points)
+    {
         var coordinates = new Coordinate[points.Count];
         for (var i = 0; i < coordinates.Length; i++)
         {
@@ -319,12 +350,7 @@ public sealed class MapsuiMapService : IMapService
             coordinates[i] = new Coordinate(point.X, point.Y);
         }
 
-        _trackLayer.Features = [new GeometryFeature(new LineString(coordinates))];
-        _trackLayer.DataHasChanged();
-
-        _startFlagPoint = new MPoint(coordinates[0].X, coordinates[0].Y);
-        _finishFlagPoint = showFinish ? new MPoint(coordinates[^1].X, coordinates[^1].Y) : null;
-        UpdateFlags(force: true);
+        return new LineString(coordinates);
     }
 
     public void SetStops(IReadOnlyList<WalkStop> stops)

@@ -58,6 +58,51 @@ public class GpxWriterTests
     }
 
     [TestMethod]
+    public void Write_WalkThatWasNeverResumed_WritesOneTrackSegment()
+    {
+        var walk = Walk(null,
+            Point(45.1, -93.2, null, Start),
+            Point(45.2, -93.3, null, Start.AddSeconds(5)));
+
+        var doc = XDocument.Parse(GpxWriter.Write(walk));
+
+        Assert.AreEqual(1, doc.Descendants(Gpx + "trkseg").Count());
+        Assert.AreEqual(2, doc.Descendants(Gpx + "trkseg").Single().Elements(Gpx + "trkpt").Count());
+    }
+
+    [TestMethod]
+    public void Write_ResumedWalk_StartsANewTrackSegmentAfterEachGap()
+    {
+        var walk = Walk(null,
+            Point(45.1, -93.2, null, Start),
+            Point(45.2, -93.2, null, Start.AddSeconds(5)),
+            Point(45.5, -93.2, null, Start.AddSeconds(10)),
+            Point(45.6, -93.2, null, Start.AddSeconds(15)),
+            Point(45.9, -93.2, null, Start.AddSeconds(20)))
+            with { ResumeIndexes = [2, 4] };
+
+        var segments = XDocument.Parse(GpxWriter.Write(walk)).Descendants(Gpx + "trkseg").ToArray();
+
+        Assert.HasCount(3, segments);
+        CollectionAssert.AreEqual(new[] { 2, 2, 1 }, segments.Select(s => s.Elements(Gpx + "trkpt").Count()).ToArray());
+        Assert.AreEqual("45.5", segments[1].Elements(Gpx + "trkpt").First().Attribute("lat")!.Value);
+    }
+
+    [TestMethod]
+    public void Write_ResumeIndexesOutsideTheTrack_AreIgnored()
+    {
+        var walk = Walk(null,
+            Point(45.1, -93.2, null, Start),
+            Point(45.2, -93.3, null, Start.AddSeconds(5)))
+            with { ResumeIndexes = [0, 7] };
+
+        var doc = XDocument.Parse(GpxWriter.Write(walk));
+
+        Assert.AreEqual(1, doc.Descendants(Gpx + "trkseg").Count());
+        Assert.AreEqual(2, doc.Descendants(Gpx + "trkpt").Count());
+    }
+
+    [TestMethod]
     public void Write_EscapesName()
     {
         var walk = Walk("Tom & Jerry's <Loop>", Point(45, -93, null, Start));

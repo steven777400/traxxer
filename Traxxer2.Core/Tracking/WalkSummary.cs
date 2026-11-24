@@ -23,4 +23,11 @@ public sealed record WalkSummary(
 
     /// <summary>The places where the user stood still or loitered; empty for walks saved before stops existed.</summary>
     public IReadOnlyList<WalkStop> Stops { get; init; } = [];
+
+    /// <summary>
+    /// Indexes into <see cref="Points"/> of the first point recorded after each time the walk was resumed, oldest first.
+    /// The segment from the point before it is a gap the user did not walk: it is no part of the distance or time.
+    /// Empty for a walk that was never resumed, including walks saved before resuming existed.
+    /// </summary>
+    public IReadOnlyList<int> ResumeIndexes { get; init; } = [];
 }

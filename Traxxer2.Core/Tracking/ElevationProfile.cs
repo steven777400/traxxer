@@ -51,40 +51,46 @@ public sealed record ElevationProfile(
 
     /// <summary>
     /// Builds the profile of a track. Points without an altitude (or with a non-finite one) are skipped, but the
-    /// distance they cover still counts. Returns <see cref="Empty"/> when fewer than <see cref="MinSamples"/>
-    /// points have an altitude.
+    /// distance they cover still counts. The gaps of a resumed walk (see <see cref="WalkSummary.ResumeIndexes"/>) cover
+    /// no distance: the elevation just steps where the walk picks up again, and neither side of a gap is smoothed into
+    /// the other. Returns <see cref="Empty"/> when fewer than <see cref="MinSamples"/> points have an altitude.
     /// </summary>
-    public static ElevationProfile From(IReadOnlyList<Location> points)
+    public static ElevationProfile From(IReadOnlyList<Location> points, IReadOnlyList<int>? resumeIndexes = null)
     {
         ArgumentNullException.ThrowIfNull(points);
 
         var distances = new List<double>();
-        var elevations = new List<double>();
-
+        var smoothed = new List<double>();
         var traveled = 0.0;
-        Location? previous = null;
 
-        foreach (var point in points)
+        foreach (var section in TrackSections.Split(points, resumeIndexes).Walked)
         {
-            if (previous is not null)
-                traveled += previous.DistanceMetersTo(point);
+            var sectionElevations = new List<double>();
+            Location? previous = null;
 
-            previous = point;
-
-            if (point.Altitude is { } altitude && double.IsFinite(altitude))
+            foreach (var point in section)
             {
-                distances.Add(traveled);
-                elevations.Add(altitude);
+                if (previous is not null)
+                    traveled += previous.DistanceMetersTo(point);
+
+                previous = point;
+
+                if (point.Altitude is { } altitude && double.IsFinite(altitude))
+                {
+                    distances.Add(traveled);
+                    sectionElevations.Add(altitude);
+                }
             }
+
+            smoothed.AddRange(Smooth(sectionElevations));
         }
 
-        if (elevations.Count < MinSamples)
+        if (smoothed.Count < MinSamples)
             return Empty;
 
-        var smoothed = Smooth(elevations);
         var originDistance = distances[0];
 
-        var indices = SampleIndices(smoothed.Length);
+        var indices = SampleIndices(smoothed.Count);
         var samples = new ElevationSample[indices.Length];
         var min = double.PositiveInfinity;
         var max = double.NegativeInfinity;

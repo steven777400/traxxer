@@ -248,6 +248,177 @@ public class TrackingServiceTests
         Assert.AreEqual(TrackingState.Tracking, _service.State);
     }
 
+    // ---------------------------------------------------------------- ResumeAsync
+
+    [TestMethod]
+    public async Task ResumeAsync_AccurateFix_ContinuesTheEarlierWalkFromTheFix()
+    {
+        var earlier = WalkBuilder.Create(distanceMeters: 500);
+        var fix = AccurateFix();
+        _location.EnqueueLocations(fix);
+
+        var result = await _service.ResumeAsync(earlier);
+
+        Assert.AreEqual(StartResult.Started, result);
+        Assert.AreEqual(TrackingState.Tracking, _service.State);
+        Assert.IsTrue(_service.Session.IsActive);
+        Assert.AreEqual(earlier.Id, _service.Session.Id);
+        Assert.AreEqual(500, _service.Session.TotalMeters);
+        Assert.HasCount(earlier.Points.Count + 1, _service.Session.Points);
+        Assert.AreSame(fix, _service.Session.Points[^1]);
+        Assert.IsTrue(_location.IsListening);
+        Assert.IsTrue(_screenWake.KeepScreenOn);
+    }
+
+    [TestMethod]
+    public async Task ResumeAsync_Success_RaisesEventsInOrderWithTheTrackAnnouncedOnce()
+    {
+        _location.EnqueueLocations(AccurateFix());
+
+        await _service.ResumeAsync(WalkBuilder.Create());
+
+        CollectionAssert.AreEqual(
+            new[] { "State:Locating", "StartLocationConfirmed", "TrackUpdated", "State:Tracking" },
+            _log);
+    }
+
+    [TestMethod]
+    public async Task ResumeAsync_Success_AnnouncesTheTrackOnlyOnceItHoldsTheEarlierWalk()
+    {
+        var earlier = WalkBuilder.Create();
+        var pointCounts = new List<int>();
+        _service.TrackUpdated += (_, _) => pointCounts.Add(_service.Session.Points.Count);
+        _location.EnqueueLocations(AccurateFix());
+
+        await _service.ResumeAsync(earlier);
+
+        CollectionAssert.AreEqual(new[] { earlier.Points.Count + 1 }, pointCounts);
+    }
+
+    [TestMethod]
+    public async Task ResumeAsync_ThenMoving_ExtendsTheEarlierWalk()
+    {
+        var earlier = WalkBuilder.Create(distanceMeters: 500);
+        var fix = AccurateFix();
+        _location.EnqueueLocations(fix);
+        await _service.ResumeAsync(earlier);
+
+        _location.RaiseLocation(fix.MetersNorthOf(20, accuracy: 5));
+
+        Assert.AreEqual(520, _service.Session.TotalMeters, 0.1);
+        Assert.HasCount(earlier.Points.Count + 2, _service.Session.Points);
+    }
+
+    [TestMethod]
+    public async Task ResumeAsync_ThenStop_ReportsTheWholeWalkUnderTheSameId()
+    {
+        var earlier = WalkBuilder.Create(distanceMeters: 500) with { Name = "Lakeside loop", NameIsAutomatic = false };
+        var fix = AccurateFix();
+        _location.EnqueueLocations(fix);
+        await _service.ResumeAsync(earlier);
+        _location.RaiseLocation(fix.MetersNorthOf(20, accuracy: 5));
+        _time.Advance(TimeSpan.FromMinutes(2));
+
+        _service.Stop();
+
+        Assert.HasCount(1, _finishedWalks);
+        var summary = _finishedWalks[0];
+        Assert.AreEqual(earlier.Id, summary.Id);
+        Assert.AreEqual("Lakeside loop", summary.Name);
+        Assert.AreEqual(520, summary.DistanceMeters, 0.1);
+        Assert.AreEqual(earlier.Duration + TimeSpan.FromMinutes(2), summary.Duration);
+        Assert.HasCount(earlier.Points.Count + 2, summary.Points);
+    }
+
+    [TestMethod]
+    public async Task ResumeAsync_ThenStop_ReportsTheGapBetweenTheEarlierWalkAndTheResumeFix()
+    {
+        var earlier = WalkBuilder.Create(distanceMeters: 500);
+        _location.EnqueueLocations(AccurateFix());
+        await _service.ResumeAsync(earlier);
+
+        _service.Stop();
+
+        CollectionAssert.AreEqual(new[] { earlier.Points.Count }, _finishedWalks[0].ResumeIndexes.ToArray());
+    }
+
+    [TestMethod]
+    public async Task ResumeAsync_ResumingAWalkThatWasResumedBefore_ReportsEveryGap()
+    {
+        var earlier = WalkBuilder.Create(distanceMeters: 500);
+        var firstFix = AccurateFix();
+        _location.EnqueueLocations(firstFix);
+        await _service.ResumeAsync(earlier);
+        _location.RaiseLocation(firstFix.MetersNorthOf(20, accuracy: 5));
+        _service.Stop();
+
+        _location.EnqueueLocations(AccurateFix());
+        await _service.ResumeAsync(_finishedWalks[0]);
+        _service.Stop();
+
+        var summary = _finishedWalks[1];
+        Assert.AreEqual(earlier.Id, summary.Id);
+        Assert.HasCount(earlier.Points.Count + 3, summary.Points);
+        CollectionAssert.AreEqual(
+            new[] { earlier.Points.Count, earlier.Points.Count + 2 },
+            summary.ResumeIndexes.ToArray());
+    }
+
+    [TestMethod]
+    public async Task ResumeAsync_ThenStop_QueuesAnAutomaticNameToBeChosenAgain()
+    {
+        var earlier = WalkBuilder.Create() with { Name = "Elm Street", NameIsAutomatic = true, NamePending = false };
+        _location.EnqueueLocations(AccurateFix());
+        await _service.ResumeAsync(earlier);
+
+        _service.Stop();
+
+        Assert.AreEqual("Elm Street", _finishedWalks[0].Name);
+        Assert.IsTrue(_finishedWalks[0].NamePending);
+    }
+
+    [TestMethod]
+    public async Task ResumeAsync_NoFixWithinTimeout_ReturnsLocationNotConfirmedAndLeavesNothingRunning()
+    {
+        _location.DefaultLocation = null;
+
+        var result = await AdvanceUntilCompleteAsync(_service.ResumeAsync(WalkBuilder.Create()));
+
+        Assert.AreEqual(StartResult.LocationNotConfirmed, result);
+        AssertReturnedToIdle();
+        Assert.IsFalse(_service.Session.IsActive);
+        Assert.IsEmpty(_finishedWalks);
+        CollectionAssert.AreEqual(new[] { "State:Locating", "State:Idle" }, _log);
+    }
+
+    [TestMethod]
+    public async Task ResumeAsync_ListeningCannotStart_ReturnsListeningFailedToStartAndCleansUp()
+    {
+        _location.StartListeningResult = false;
+        _location.EnqueueLocations(AccurateFix());
+
+        var result = await _service.ResumeAsync(WalkBuilder.Create());
+
+        Assert.AreEqual(StartResult.ListeningFailedToStart, result);
+        AssertReturnedToIdle();
+        Assert.IsFalse(_service.Session.IsActive);
+        Assert.IsEmpty(_finishedWalks);
+    }
+
+    [TestMethod]
+    public async Task ResumeAsync_WhenAlreadyTracking_Throws()
+    {
+        await StartTrackingAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ResumeAsync(WalkBuilder.Create()));
+
+        Assert.AreEqual(TrackingState.Tracking, _service.State);
+    }
+
+    [TestMethod]
+    public void ResumeAsync_NullWalk_Throws() =>
+        Assert.Throws<ArgumentNullException>(() => _ = _service.ResumeAsync(null!));
+
     // ---------------------------------------------------------------- Location updates while tracking
 
     [TestMethod]

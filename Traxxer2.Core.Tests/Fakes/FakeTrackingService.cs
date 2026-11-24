@@ -45,6 +45,14 @@ public sealed class FakeTrackingService : ITrackingService
 
     public int StartCalls { get; private set; }
 
+    public int ResumeCalls { get; private set; }
+
+    /// <summary>The walk passed to the latest <see cref="ResumeAsync"/> call.</summary>
+    public WalkSummary? ResumedWalk { get; private set; }
+
+    /// <summary>Runs inside <see cref="ResumeAsync"/>, so a test can raise the events the real service raises while resuming.</summary>
+    public Action<WalkSummary>? OnResume { get; set; }
+
     public int StopCalls { get; private set; }
 
     /// <summary>True while any view model handler is still attached to any event.</summary>
@@ -71,6 +79,18 @@ public sealed class FakeTrackingService : ITrackingService
     public Task<StartResult> StartAsync(CancellationToken cancellationToken = default)
     {
         StartCalls++;
+
+        return StartException is { } exception
+            ? Task.FromException<StartResult>(exception)
+            : Task.FromResult(NextStartResult);
+    }
+
+    /// <summary>Scripted like <see cref="StartAsync"/>: it returns <see cref="NextStartResult"/> or throws <see cref="StartException"/>.</summary>
+    public Task<StartResult> ResumeAsync(WalkSummary walk, CancellationToken cancellationToken = default)
+    {
+        ResumeCalls++;
+        ResumedWalk = walk;
+        OnResume?.Invoke(walk);
 
         return StartException is { } exception
             ? Task.FromException<StartResult>(exception)
