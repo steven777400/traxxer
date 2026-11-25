@@ -81,6 +81,7 @@ public sealed class MapsuiMapService : IMapService
     Location? _lastLocation;
     double? _heading;
     ViewState _lastView;
+    MRect? _fitBox;
     bool _isMovingProgrammatically;
 
     public MapsuiMapService(IPersistentCache<byte[]> tileCache) => _tileCache = tileCache;
@@ -307,7 +308,16 @@ public sealed class MapsuiMapService : IMapService
         var marginY = Math.Max(height, MinFitExtentMeters) * FitMarginFraction;
         var box = new MRect(minX - marginX, minY - marginY, maxX + marginX, maxY + marginY);
 
-        MoveProgrammatically(navigator => navigator.ZoomToBox(box, MBoxFit.Fit, duration: 0));
+        FitBox(box);
+    }
+
+    void FitBox(MRect box)
+    {
+        if (_map is null)
+            return;
+
+        _fitBox = box;
+        MoveProgrammatically(navigator => navigator.ZoomToBox(box, MBoxFit.Fit, duration: 0), retainFitBox: true);
     }
 
     public void SetTrack(IReadOnlyList<Location> points, IReadOnlyList<int> resumeIndexes, bool showFinish)
@@ -527,10 +537,13 @@ public sealed class MapsuiMapService : IMapService
     /// Runs a navigator move made by this service. These must stay non-animated so the viewport change is raised
     /// inside the call, otherwise they would be mistaken for user pans.
     /// </summary>
-    void MoveProgrammatically(Action<Navigator> move)
+    void MoveProgrammatically(Action<Navigator> move, bool retainFitBox = false)
     {
         if (_map is null)
             return;
+
+        if (!retainFitBox)
+            _fitBox = null;
 
         _isMovingProgrammatically = true;
         try
@@ -552,6 +565,16 @@ public sealed class MapsuiMapService : IMapService
         var previous = _lastView;
         var current = CaptureView(_map);
         _lastView = current;
+
+        if (!_isMovingProgrammatically && previous.Size != current.Size
+            && _fitBox is { } box && current.Width > 0 && current.Height > 0)
+        {
+            FitBox(box);
+            return;
+        }
+
+        if (!_isMovingProgrammatically && current != previous)
+            _fitBox = null;
 
         if (_heading is not null)
             ApplyHeading();
@@ -581,7 +604,7 @@ public sealed class MapsuiMapService : IMapService
     static ViewState CaptureView(MapsuiMap map)
     {
         var viewport = map.Navigator.Viewport;
-        return new ViewState(viewport.CenterX, viewport.CenterY, viewport.Resolution, viewport.Rotation);
+        return new ViewState(viewport.CenterX, viewport.CenterY, viewport.Resolution, viewport.Rotation, viewport.Width, viewport.Height);
     }
 
     static MPoint ToMapPoint(Location location)
@@ -590,5 +613,8 @@ public sealed class MapsuiMapService : IMapService
         return new MPoint(x, y);
     }
 
-    readonly record struct ViewState(double CenterX, double CenterY, double Resolution, double Rotation);
+    readonly record struct ViewState(double CenterX, double CenterY, double Resolution, double Rotation, double Width, double Height)
+    {
+        public (double Width, double Height) Size => (Width, Height);
+    }
 }
