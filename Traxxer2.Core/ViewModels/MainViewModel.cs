@@ -1029,7 +1029,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
     void RefreshElevation()
     {
-        // While locating, the session is still the previous walk's; it is replaced once the start fix is confirmed.
+        // While locating there is no track yet.
         var profile = State == TrackingState.Locating
             ? ElevationProfile.Empty
             : ElevationProfile.From(_tracking.Session.Points, _tracking.Session.ResumeIndexes);

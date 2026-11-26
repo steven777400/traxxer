@@ -63,6 +63,9 @@ public sealed class TrackingService : ITrackingService
         if (State != TrackingState.Idle)
             throw new InvalidOperationException($"Cannot start while {State}.");
 
+        // Replaced before Locating is announced, so nothing of the previous walk is shown while the fix is awaited.
+        Session = CreateSession();
+
         SetState(TrackingState.Locating);
 
         var started = false;
@@ -73,8 +76,6 @@ public sealed class TrackingService : ITrackingService
                 return StartResult.LocationNotConfirmed;
 
             StartLocationConfirmed?.Invoke(this, startLocation);
-
-            Session = CreateSession();
 
             // A resumed walk keeps its track on the map; it is announced once the session holds it.
             if (resumeFrom is null)

@@ -128,6 +128,59 @@ public class TrackingServiceTests
         Assert.HasCount(1, _service.Session.Points);
     }
 
+    [TestMethod]
+    public async Task StartAsync_AfterPreviousWalk_ReplacesTheSessionBeforeLocatingIsAnnounced()
+    {
+        var start = await StartTrackingAsync();
+        _location.RaiseLocation(start.MetersNorthOf(50, accuracy: 5));
+        _time.Advance(TimeSpan.FromMinutes(1));
+        _service.Stop();
+        var previousSession = _service.Session;
+        Assert.IsGreaterThan(0, previousSession.TotalMeters);
+        Assert.IsGreaterThan(TimeSpan.Zero, previousSession.Elapsed);
+
+        // The session goes on to become the new walk's, so what it shows is read at the moment Locating is announced.
+        TrackingSession? sessionWhileLocating = null;
+        var metersWhileLocating = -1.0;
+        var elapsedWhileLocating = TimeSpan.MaxValue;
+        var pointsWhileLocating = -1;
+        _service.StateChanged += (_, _) =>
+        {
+            if (_service.State != TrackingState.Locating)
+                return;
+
+            sessionWhileLocating = _service.Session;
+            metersWhileLocating = sessionWhileLocating.TotalMeters;
+            elapsedWhileLocating = sessionWhileLocating.Elapsed;
+            pointsWhileLocating = sessionWhileLocating.Points.Count;
+        };
+
+        await StartTrackingAsync();
+
+        Assert.IsNotNull(sessionWhileLocating);
+        Assert.AreNotSame(previousSession, sessionWhileLocating);
+        Assert.AreEqual(0, metersWhileLocating);
+        Assert.AreEqual(TimeSpan.Zero, elapsedWhileLocating);
+        Assert.AreEqual(0, pointsWhileLocating);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_AfterPreviousWalk_LocationNotConfirmed_LeavesAnEmptySession()
+    {
+        var start = await StartTrackingAsync();
+        _location.RaiseLocation(start.MetersNorthOf(50, accuracy: 5));
+        _service.Stop();
+        var previousSession = _service.Session;
+        _location.DefaultLocation = null;
+
+        var result = await AdvanceUntilCompleteAsync(_service.StartAsync());
+
+        Assert.AreEqual(StartResult.LocationNotConfirmed, result);
+        Assert.AreNotSame(previousSession, _service.Session);
+        Assert.AreEqual(0, _service.Session.TotalMeters);
+        Assert.IsEmpty(_service.Session.Points);
+    }
+
     // ---------------------------------------------------------------- StartAsync: confirming the start fix
 
     [TestMethod]
