@@ -2,6 +2,20 @@ using Microsoft.Maui.Devices.Sensors;
 
 namespace Traxxer2.Core.Tracking;
 
+/*
+ * AI eval of KnotDetector and StopDetector: should they be merged, or is a larger StopRadiusMeters enough?
+ *Should these two commits be replaced by a larger StopRadiusMeters?
+No, a larger radius wouldn't replace either one. I couldn't read the diffs in this mode, so this is based on the current StopDetector, KnotDetector, TrackingSession and their tests.
+Why a larger radius causes problems: A stop needs 60 seconds of fixes within the radius of their centre. That means anyone moving slower than about 2 × radius ÷ 60 s counts as stopped.
+•	At 10 m, that's about 0.33 m/s, which matches StationarySpeedMetersPerSecond.
+•	At 30 m, it's about 1 m/s, which is a slow walk. Dawdling walkers would get stops, and BeginStop would delete their real track.
+•	It also hides the first radius-worth of track when the user leaves, and UTurnDetector would skip more real U-turns near stops.
+Merge nearby stops is justified. It makes it hard to start a stop (10 m for 60 s) but easy to continue one (within 30 m and 15 s of the last). It also looks back after the fact: leaving is still noticed at 10 m, and stops are joined only if the user settles again nearby. One radius can't do both. Chained drift (the 0 → 14 → 28 m test) would need an even bigger radius.
+•	Simpler option: a separate, larger radius for leaving a stop. You'd lose quick departure detection and the stop's centre couldn't move.
+The knot detector solves a different problem. It triggers on distance travelled along the track (60 m inside a 10 m radius), not on time. Pauses shorter than 60 seconds (the 35-second test) never become stops at any radius. Catching them as stops would mean lowering StopMinDuration, which would add stop markers at every crosswalk.
+•	Possible cleanup: KnotDetector repeats some of StopDetector's logic: the within-radius-of-centre check and the two-fixes-outside rule for leaving. Those could be shared.
+*/
+
 /// <summary>
 /// Spots a knot at the end of the track: a stretch that winds about a small area, far longer along the track than anyone
 /// passing through that area would walk. GPS jitter scribbles such knots while the user stands about for less than a
