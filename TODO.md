@@ -41,6 +41,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] When tapped on a stop or U-turn map marker, show the elapsed time and cumulative distance to that point, plus an "Open in maps" action for the system map app. Stops also show their duration (`IMapService.MarkerTapped`, `MapsuiMapService`, `MapPointDetail`, and the marker card on `MainPage`).
 - [ ] Heat map of how many walks in each area
 - [x] When walk completed, after the history page is closed, the walk still shows on the map.  Clear it automatically so it doesn't show at all after the history closed.
+- [ ] Distance legend
 
 ## Settings
 - [ ] Settings page with groups (e.g., Tracking, Display, Export) and options and a reset-to-defaults button
