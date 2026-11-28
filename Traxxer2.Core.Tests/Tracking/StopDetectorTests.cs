@@ -156,6 +156,111 @@ public class StopDetectorTests
         Assert.IsGreaterThan(firstStop.StartedAt, _detector.Current.StartedAt);
     }
 
+    /// <summary>Standing still <paramref name="eastMeters"/> east of the origin, with the same jitter as <see cref="Jittery"/>.</summary>
+    static Location JitteryAt(double eastMeters, double seconds) =>
+        Fix(eastMeters + (seconds % 2 == 0 ? 3 : -3), seconds % 3 == 0 ? 2 : -2, seconds);
+
+    void FeedJitterAt(double eastMeters, double firstSecond, double lastSecond)
+    {
+        for (var second = firstSecond; second <= lastSecond; second++)
+            _detector.Add(JitteryAt(eastMeters, second));
+    }
+
+    [TestMethod]
+    public void ShufflingOutOfTheRadius_ContinuesTheStopInsteadOfStartingAnother()
+    {
+        FeedJitterAt(0, 0, 65);
+        var firstStop = _detector.Current!;
+
+        // 15 m along: the first stop ends, but the user stays put again at once.
+        FeedJitterAt(15, 66, 130);
+
+        Assert.IsTrue(_detector.IsStopped);
+        Assert.IsTrue(_detector.ContinuesPreviousStop);
+        var stop = _detector.Current!;
+        Assert.AreEqual(firstStop.StartedAt, stop.StartedAt);
+        Assert.AreEqual(TimeSpan.FromSeconds(130), stop.Duration);
+
+        // Between the two places, nearer the first where the user stayed longer.
+        var distanceToFirst = stop.Location.DistanceMetersTo(Fix(0, 0, 0));
+        Assert.IsGreaterThan(5, distanceToFirst);
+        Assert.IsLessThan(8.5, distanceToFirst);
+    }
+
+    [TestMethod]
+    public void ContinuedStop_KeepsGrowingAndEndsWhenTheUserLeaves()
+    {
+        FeedJitterAt(0, 0, 65);
+        FeedJitterAt(15, 66, 130);
+
+        FeedJitterAt(15, 131, 200);
+        Assert.AreEqual(TimeSpan.FromSeconds(200), _detector.Current!.Duration);
+
+        _detector.Add(Fix(100, 0, 201));
+        _detector.Add(Fix(101, 0, 202));
+
+        Assert.IsFalse(_detector.IsStopped);
+        Assert.IsFalse(_detector.ContinuesPreviousStop);
+    }
+
+    [TestMethod]
+    public void SeveralNeighbouringStops_BecomeOne()
+    {
+        FeedJitterAt(0, 0, 65);
+        FeedJitterAt(14, 66, 130);
+        FeedJitterAt(28, 131, 195);
+
+        Assert.IsTrue(_detector.IsStopped);
+        Assert.AreEqual(Start, _detector.Current!.StartedAt);
+        Assert.AreEqual(TimeSpan.FromSeconds(195), _detector.Current.Duration);
+    }
+
+    [TestMethod]
+    public void NextStopFarAway_IsANewStop()
+    {
+        FeedJitterAt(0, 0, 65);
+        var firstStop = _detector.Current!;
+
+        FeedJitterAt(50, 66, 130);
+
+        Assert.IsTrue(_detector.IsStopped);
+        Assert.IsFalse(_detector.ContinuesPreviousStop);
+        Assert.IsGreaterThan(firstStop.StartedAt, _detector.Current!.StartedAt);
+        Assert.IsLessThan(70, _detector.Current.Duration.TotalSeconds);
+    }
+
+    [TestMethod]
+    public void NextStopNearbyButMuchLater_IsANewStop()
+    {
+        FeedJitterAt(0, 0, 65);
+        var firstStop = _detector.Current!;
+
+        // Two fixes beyond the radius end the stop, then nothing for 33 s before the user stays put again nearby.
+        _detector.Add(JitteryAt(15, 66));
+        _detector.Add(JitteryAt(15, 67));
+        FeedJitterAt(15, 100, 160);
+
+        Assert.IsTrue(_detector.IsStopped);
+        Assert.IsFalse(_detector.ContinuesPreviousStop);
+        Assert.IsGreaterThan(firstStop.StartedAt, _detector.Current!.StartedAt);
+    }
+
+    [TestMethod]
+    public void Reset_ForgetsTheStopThatEndedSoItIsNotContinued()
+    {
+        FeedJitterAt(0, 0, 65);
+        _detector.Add(JitteryAt(15, 66));
+        _detector.Add(JitteryAt(15, 67));
+        Assert.IsFalse(_detector.IsStopped);
+
+        _detector.Reset();
+        FeedJitterAt(15, 68, 130);
+
+        Assert.IsTrue(_detector.IsStopped);
+        Assert.IsFalse(_detector.ContinuesPreviousStop);
+        Assert.AreEqual(Start.AddSeconds(68), _detector.Current!.StartedAt);
+    }
+
     [TestMethod]
     public void GapInFixes_ForgetsWhatCameBefore()
     {

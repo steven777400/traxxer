@@ -657,6 +657,47 @@ public class TrackingSessionTests
     }
 
     [TestMethod]
+    public void Process_ShufflingAboutASpot_RecordsOneLongStopInsteadOfSeveralNeighbouringOnes()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        StandStill(start, 65);
+        Assert.HasCount(1, _session.Stops);
+
+        // The user drifts out of the first stop's radius and stays put again 15 m on.
+        StandStill(start.MetersNorthOf(15, accuracy: 5, secondsLater: 65), 65);
+
+        Assert.HasCount(1, _session.Stops);
+        Assert.IsTrue(_session.IsStopped);
+        var stop = _session.Stops[0];
+        Assert.AreEqual(start.Timestamp, stop.StartedAt);
+        Assert.AreEqual(TimeSpan.FromSeconds(130), stop.Duration);
+
+        // What the user did in between is not walking: the track and distance are taken back to where they arrived.
+        Assert.HasCount(1, _session.Points);
+        Assert.AreSame(start, _session.Points[0]);
+        Assert.AreEqual(0, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Process_ShufflingAboutASpot_ThenLeaving_KeepsOneStopAndExtendsTheTrackAgain()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        StandStill(start, 65);
+        var shuffled = start.MetersNorthOf(15, accuracy: 5, secondsLater: 65);
+        StandStill(shuffled, 65);
+
+        for (var k = 1; k <= 10; k++)
+            _session.Process(shuffled.MetersNorthOf(4 * k, accuracy: 5, secondsLater: 65 + k));
+
+        Assert.IsFalse(_session.IsStopped);
+        Assert.HasCount(1, _session.Stops);
+        Assert.IsGreaterThan(30, _session.TotalMeters);
+        Assert.IsGreaterThan(1, _session.Points.Count);
+    }
+
+    [TestMethod]
     public void Stop_ReturnsTheStopsOfTheWalk()
     {
         var start = LocationBuilder.At(accuracy: 5);

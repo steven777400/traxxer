@@ -184,7 +184,7 @@ public sealed class TrackingSession
             if (wasStopped)
                 _stops[^1] = stop;
             else
-                BeginStop(stop);
+                BeginStop(stop, _stopDetector.ContinuesPreviousStop);
 
             return LocationDecision.UpdatePositionOnly;
         }
@@ -208,8 +208,9 @@ public sealed class TrackingSession
     }
 
     // The user has been going nowhere since stop.StartedAt, so whatever that wandering added to the track (GPS drift,
-    // tight circles) is taken back. The point the user arrived at stays; the protected points always do.
-    void BeginStop(WalkStop stop)
+    // tight circles) is taken back. The point the user arrived at stays; the protected points always do. A stop that
+    // continues the previous one starts where that one did, so the wandering in between goes too.
+    void BeginStop(WalkStop stop, bool continuesPrevious)
     {
         while (_points.Count > _protectedPointCount && _points[^1].Timestamp > stop.StartedAt)
         {
@@ -221,7 +222,11 @@ public sealed class TrackingSession
         _lastAccepted = _points[^1];
         _lastPointConfirmed = true;
 
-        _stops.Add(stop);
+        if (continuesPrevious)
+            _stops[^1] = stop;
+        else
+            _stops.Add(stop);
+
         Version++;
     }
 

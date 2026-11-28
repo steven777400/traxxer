@@ -57,6 +57,19 @@ public sealed record TrackingOptions
     public TimeSpan StopMinDuration { get; init; } = TimeSpan.FromSeconds(60);
 
     /// <summary>
+    /// A stop that begins within this distance (in meters) of the one that just ended, and no more than
+    /// <see cref="StopMergeMaxGap"/> after it, continues that stop instead of being a new one. Someone shuffling about
+    /// a spot drifts out of the stop's radius now and then; that is one long stop, not several neighbouring ones.
+    /// </summary>
+    public double StopMergeDistanceMeters { get; init; } = 30;
+
+    /// <summary>
+    /// The longest time between the end of a stop and the start of the next one for the two to count as one stop (see
+    /// <see cref="StopMergeDistanceMeters"/>).
+    /// </summary>
+    public TimeSpan StopMergeMaxGap { get; init; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
     /// How far (in meters, along the track) the user must walk out before a U-turn, and back after it, for the turning
     /// point to be marked. Shorter turnarounds and GPS wobble are ignored.
     /// </summary>
