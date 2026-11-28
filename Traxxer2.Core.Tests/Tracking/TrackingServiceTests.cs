@@ -543,29 +543,6 @@ public class TrackingServiceTests
         Assert.AreEqual(1, _trackUpdates);
     }
 
-    [TestMethod]
-    public async Task LocationChanged_FixClosingAKnot_RaisesTrackUpdatedOnceAndThenNoMore()
-    {
-        // Each jitter fix adds 4 m to the track, until there is enough of it to be a knot.
-        var knotSecond = (int)Math.Ceiling(_options.KnotMinPathMeters / 4);
-        var start = await StartTrackingAsync();
-        for (var second = 1; second < knotSecond; second++)
-            _location.RaiseLocation(start.MetersNorthOf(StillWobble(second), accuracy: 5, secondsLater: second));
-        Assert.HasCount(knotSecond, _service.Session.Points);
-        _trackUpdates = 0;
-
-        _location.RaiseLocation(start.MetersNorthOf(StillWobble(knotSecond), accuracy: 5, secondsLater: knotSecond));
-
-        Assert.AreEqual(1, _trackUpdates);
-        Assert.HasCount(1, _service.Session.Points);
-        Assert.IsEmpty(_service.Session.Stops);
-
-        _location.RaiseLocation(start.MetersNorthOf(StillWobble(knotSecond + 1), accuracy: 5, secondsLater: knotSecond + 1));
-        _location.RaiseLocation(start.MetersNorthOf(StillWobble(knotSecond + 2), accuracy: 5, secondsLater: knotSecond + 2));
-
-        Assert.AreEqual(1, _trackUpdates);
-    }
-
     // A person standing still: GPS jitter of up to 4 m either side of where they are.
     static double StillWobble(int second) => (second % 4) switch { 1 => 4, 3 => -4, _ => 0 };
 

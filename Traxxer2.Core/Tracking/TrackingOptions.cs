@@ -70,20 +70,6 @@ public sealed record TrackingOptions
     public TimeSpan StopMergeMaxGap { get; init; } = TimeSpan.FromSeconds(15);
 
     /// <summary>
-    /// The radius (in meters) of the small area a knot winds about (see <see cref="KnotMinPathMeters"/>).
-    /// </summary>
-    public double KnotRadiusMeters { get; init; } = 10;
-
-    /// <summary>
-    /// A stretch at the end of the track whose points all lie within <see cref="KnotRadiusMeters"/> of their center is a
-    /// knot, taken back to where the user arrived, once it is at least this long (in meters) along the track. GPS jitter
-    /// scribbles such knots while the user stands about for less than a stop. Walking across that area covers at most
-    /// twice the radius, and going in and turning back at most four times, so the default of six times the radius
-    /// leaves real paths alone. 0 turns knot removal off.
-    /// </summary>
-    public double KnotMinPathMeters { get; init; } = 60;
-
-    /// <summary>
     /// How far (in meters, along the track) the user must walk out before a U-turn, and back after it, for the turning
     /// point to be marked. Shorter turnarounds and GPS wobble are ignored.
     /// </summary>
