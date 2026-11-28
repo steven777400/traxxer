@@ -550,7 +550,7 @@ public class TrackingSessionTests
     }
 
     [TestMethod]
-    public void Process_StandingStillForLessThanAMinute_IsNotAStop()
+    public void Process_StandingStillForLessThanAMinute_IsNotAStopButTheJitterIsTakenBack()
     {
         var start = LocationBuilder.At(accuracy: 5);
         _session.Start(start);
@@ -559,7 +559,102 @@ public class TrackingSessionTests
 
         Assert.IsEmpty(_session.Stops);
         Assert.IsFalse(_session.IsStopped);
-        Assert.IsGreaterThan(50, _session.TotalMeters);
+
+        // The jitter winds back and forth far more than a real path could within a few meters: it is a knot.
+        Assert.HasCount(1, _session.Points);
+        Assert.AreEqual(0, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Process_DawdlingBrieflyOnAWalk_TakesBackTheKnotAndCarriesOnFromWhereTheUserArrived()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        var arrival = start;
+        for (var i = 1; i <= 10; i++)
+        {
+            arrival = start.MetersNorthOf(4.2 * i, accuracy: 5, secondsLater: 3 * i);
+            _session.Process(arrival);
+        }
+
+        StandStill(arrival, 35);
+        for (var k = 1; k <= 10; k++)
+            _session.Process(arrival.MetersNorthOf(4.2 * k, accuracy: 5, secondsLater: 35 + 3 * k));
+
+        Assert.IsEmpty(_session.Stops);
+        Assert.AreEqual(84, _session.TotalMeters, DistanceTolerance);
+
+        // None of the jitter is left: the track heads north all the way.
+        for (var i = 1; i < _session.Points.Count; i++)
+            Assert.IsGreaterThan(_session.Points[i - 1].Latitude, _session.Points[i].Latitude);
+    }
+
+    [TestMethod]
+    public void Process_TurningBackOnAPath_KeepsTheWholeTurn()
+    {
+        // 100 m up a path and back down its other side, 4 m between fixes.
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        var otherSide = start.Longitude + 1.5 / (111_194.93 * Math.Cos(start.Latitude * Math.PI / 180));
+        for (var i = 1; i <= 25; i++)
+            _session.Process(start.MetersNorthOf(4 * i, accuracy: 5, secondsLater: 3 * i));
+        for (var i = 24; i >= 0; i--)
+        {
+            var back = start.MetersNorthOf(4 * i, accuracy: 5, secondsLater: 3 * (50 - i));
+            _session.Process(LocationBuilder.At(back.Latitude, otherSide, accuracy: 5, timestamp: back.Timestamp));
+        }
+
+        Assert.HasCount(51, _session.Points);
+        Assert.IsEmpty(_session.Stops);
+    }
+
+    [TestMethod]
+    public void Process_DawdlingJustAfterAStop_DoesNotTakeBackThePointTheStopBeganAt()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        var arrival = start;
+        for (var i = 1; i <= 10; i++)
+        {
+            arrival = start.MetersNorthOf(4 * i, accuracy: 5, secondsLater: 3 * i);
+            _session.Process(arrival);
+        }
+
+        StandStill(arrival, 65);
+        Assert.IsTrue(_session.IsStopped);
+        var pointsAtStop = _session.Points.Count;
+        var stopPoint = _session.Points[^1];
+
+        // Back the way they came, then dawdling among the points of the approach to the stop.
+        var left = arrival;
+        for (var k = 1; k <= 4; k++)
+        {
+            left = arrival.MetersNorthOf(-4 * k, accuracy: 5, secondsLater: 65 + k);
+            _session.Process(left);
+        }
+
+        StandStill(left, 40);
+
+        Assert.IsFalse(_session.IsStopped);
+        Assert.HasCount(1, _session.Stops);
+        Assert.HasCount(pointsAtStop, _session.Points);
+        Assert.AreSame(stopPoint, _session.Points[^1]);
+    }
+
+    [TestMethod]
+    public void Process_WithKnotRemovalTurnedOff_KeepsTheJitter()
+    {
+        var options = new TrackingOptions { KnotMinPathMeters = 0 };
+        var pipeline = new LocationFilterPipeline([new AccuracyFilter(options), new MinMovementFilter(options)]);
+        var session = new TrackingSession(pipeline, _time, options);
+        var start = LocationBuilder.At(accuracy: 5);
+        session.Start(start);
+
+        for (var second = 1; second <= 40; second++)
+            session.Process(start.MetersNorthOf(Wobble(second), accuracy: 5, secondsLater: second));
+
+        Assert.HasCount(41, session.Points);
+        Assert.AreEqual(160, session.TotalMeters, DistanceTolerance);
     }
 
     [TestMethod]
@@ -791,6 +886,20 @@ public class TrackingSessionTests
         Assert.AreEqual(LocationDecision.AddToTrack, decision);
         Assert.HasCount(4, _session.Points);
         Assert.AreEqual(530, _session.TotalMeters, DistanceTolerance);
+    }
+
+    [TestMethod]
+    public void Resume_ThenDawdlingWhereTheEarlierWalkEnded_KeepsTheResumeLocation()
+    {
+        var earlier = EarlierWalk();
+        var here = earlier.Points[^1].MetersNorthOf(3, accuracy: 5);
+        _session.Resume(earlier, here);
+
+        StandStill(here, 40);
+
+        Assert.HasCount(earlier.Points.Count + 1, _session.Points);
+        Assert.AreSame(here, _session.Points[^1]);
+        Assert.AreEqual(500, _session.TotalMeters, DistanceTolerance);
     }
 
     [TestMethod]

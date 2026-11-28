@@ -15,6 +15,7 @@ public sealed class TrackingSession
     readonly TrackingOptions _options;
     readonly SpeedEstimator _speed;
     readonly StopDetector _stopDetector;
+    readonly KnotDetector _knotDetector;
     readonly List<Location> _points = [];
     readonly List<WalkStop> _stops = [];
     readonly List<int> _resumeIndexes = [];
@@ -29,6 +30,10 @@ public sealed class TrackingSession
     // How many points at the front of the track are never taken back: the start, or for a resumed walk everything it
     // already had plus the point it was resumed at.
     int _protectedPointCount;
+
+    // The earliest track point a knot can start at: it is kept, and nothing before it is taken back. It is the last
+    // protected point, or the point the latest stop began at, so a knot never reaches back past either.
+    int _knotFloor;
 
     // True right after a stop begins: the track point the user stopped at is certainly real, so it is not tested as a
     // GPS spike when the user sets off again (a stop at the turning point of an out-and-back would look like one).
@@ -45,6 +50,7 @@ public sealed class TrackingSession
         _options = options ?? new TrackingOptions();
         _speed = new SpeedEstimator(_options, _timeProvider);
         _stopDetector = new StopDetector(_options);
+        _knotDetector = new KnotDetector(_options);
     }
 
     public Guid Id { get; private set; }
@@ -139,7 +145,9 @@ public sealed class TrackingSession
         }
 
         _protectedPointCount = _points.Count + 1;
+        _knotFloor = _protectedPointCount - 1;
         _stopDetector.Reset();
+        _knotDetector.Reset();
         _lastPointConfirmed = false;
         Version++;
 
@@ -159,6 +167,9 @@ public sealed class TrackingSession
     /// When the user has stayed in a limited area long enough to count as a stop (see <see cref="StopDetector"/>), the
     /// track points and distance gathered since arriving are taken back and a <see cref="WalkStop"/> is recorded; for
     /// as long as the stop lasts, fixes only move the position marker (<see cref="LocationDecision.UpdatePositionOnly"/>).
+    /// When the end of the track winds about a small area far more than any real path would (see
+    /// <see cref="KnotDetector"/>), that knot of GPS jitter is taken back the same way, without marking a stop, and fixes
+    /// only move the position marker until the user leaves it.
     /// Returns <see cref="LocationDecision.Reject"/> when the session is not active.
     /// </summary>
     public LocationDecision Process(Location location)
@@ -189,6 +200,9 @@ public sealed class TrackingSession
             return LocationDecision.UpdatePositionOnly;
         }
 
+        if (_knotDetector.IsInKnot && _knotDetector.Absorb(location))
+            return LocationDecision.UpdatePositionOnly;
+
         if (decision == LocationDecision.AddToTrack)
         {
             if (_lastPointConfirmed)
@@ -202,9 +216,25 @@ public sealed class TrackingSession
             _lastAccepted = location;
             _points.Add(location);
             Version++;
+
+            if (TakeBackKnot())
+                return LocationDecision.UpdatePositionOnly;
         }
 
         return decision;
+    }
+
+    // When the track now ends in a knot, the user has been going round in a small area since its first point, so the
+    // rest of it (the new point included) is taken back, as when a stop begins. The first point stays, and is not tested
+    // as a spike when the user leaves, for the same reason as a stop's.
+    bool TakeBackKnot()
+    {
+        var start = _knotDetector.Find(_points, _knotFloor);
+        if (start < 0)
+            return false;
+
+        TakeBackTo(start);
+        return true;
     }
 
     // The user has been going nowhere since stop.StartedAt, so whatever that wandering added to the track (GPS drift,
@@ -212,7 +242,29 @@ public sealed class TrackingSession
     // continues the previous one starts where that one did, so the wandering in between goes too.
     void BeginStop(WalkStop stop, bool continuesPrevious)
     {
-        while (_points.Count > _protectedPointCount && _points[^1].Timestamp > stop.StartedAt)
+        var keep = _points.Count - 1;
+        while (keep >= _protectedPointCount && _points[keep].Timestamp > stop.StartedAt)
+            keep--;
+
+        TakeBackTo(keep);
+
+        // The stop takes over from any knot the user was in, and a later knot does not reach back past where it began.
+        _knotDetector.Reset();
+        _knotFloor = _points.Count - 1;
+
+        if (continuesPrevious)
+            _stops[^1] = stop;
+        else
+            _stops.Add(stop);
+
+        Version++;
+    }
+
+    // Removes the track points after index keep, and their distance; the point at keep becomes the last one, not to be
+    // tested as a spike when the next point arrives.
+    void TakeBackTo(int keep)
+    {
+        while (_points.Count - 1 > keep)
         {
             TotalMeters -= _points[^2].DistanceMetersTo(_points[^1]);
             _points.RemoveAt(_points.Count - 1);
@@ -221,13 +273,6 @@ public sealed class TrackingSession
         TotalMeters = Math.Max(0, TotalMeters);
         _lastAccepted = _points[^1];
         _lastPointConfirmed = true;
-
-        if (continuesPrevious)
-            _stops[^1] = stop;
-        else
-            _stops.Add(stop);
-
-        Version++;
     }
 
     // The protected points are never removed: a spike needs a point before it, and the start (or the point a walk was
@@ -258,6 +303,7 @@ public sealed class TrackingSession
         IsActive = false;
         _speed.Clear();
         _stopDetector.Reset();
+        _knotDetector.Reset();
 
         return new WalkSummary(Id, StartedAt!.Value, _accumulated, TotalMeters, _points.ToArray())
         {
