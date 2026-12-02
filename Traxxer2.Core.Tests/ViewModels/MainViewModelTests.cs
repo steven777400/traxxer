@@ -20,7 +20,7 @@ namespace Traxxer2.Core.Tests.ViewModels;
 public class MainViewModelTests
 {
     readonly FakeTimeProvider _time = new(new DateTimeOffset(2025, 1, 15, 8, 30, 0, TimeSpan.Zero));
-    readonly TrackingOptions _options = new();
+    readonly TrackingOptions _options = new() { StopMinDuration = TimeSpan.FromSeconds(60) };
     readonly TrackingSession _session;
     readonly FakeTrackingService _tracking;
     readonly FakeUiTicker _ticker = new();
@@ -35,7 +35,7 @@ public class MainViewModelTests
     public MainViewModelTests()
     {
         var pipeline = new LocationFilterPipeline([new AccuracyFilter(_options), new MinMovementFilter(_options)]);
-        _session = new TrackingSession(pipeline, _time);
+        _session = new TrackingSession(pipeline, _time, _options);
         _tracking = new FakeTrackingService(_session) { CurrentLocation = _home };
 
         _permissions.RequestLocationWhenInUseAsync().Returns(true);

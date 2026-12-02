@@ -12,13 +12,13 @@ public class TrackingSessionTests
     const double DistanceTolerance = 0.1;
 
     readonly FakeTimeProvider _time = new(new DateTimeOffset(2025, 1, 15, 8, 30, 0, TimeSpan.Zero));
-    readonly TrackingOptions _options = new();
+    readonly TrackingOptions _options = new() { StopMinDuration = TimeSpan.FromSeconds(60) };
     readonly TrackingSession _session;
 
     public TrackingSessionTests()
     {
         var pipeline = new LocationFilterPipeline([new AccuracyFilter(_options), new MinMovementFilter(_options)]);
-        _session = new TrackingSession(pipeline, _time);
+        _session = new TrackingSession(pipeline, _time, _options);
     }
 
     [TestMethod]
@@ -224,7 +224,7 @@ public class TrackingSessionTests
     {
         var pipeline = new LocationFilterPipeline(
             [new TimestampOrderFilter(), new AccuracyFilter(_options), new MinMovementFilter(_options)]);
-        return new TrackingSession(pipeline, _time);
+        return new TrackingSession(pipeline, _time, _options);
     }
 
     [TestMethod]

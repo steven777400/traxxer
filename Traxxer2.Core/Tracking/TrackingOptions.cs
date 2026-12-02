@@ -53,8 +53,9 @@ public sealed record TrackingOptions
     /// </summary>
     public double StopRadiusMeters { get; init; } = 10;
 
-    /// <summary>How long the user must stay within <see cref="StopRadiusMeters"/> before a stop is marked.</summary>
-    public TimeSpan StopMinDuration { get; init; } = TimeSpan.FromSeconds(60);
+    /// <summary>How long the user must stay within <see cref="StopRadiusMeters"/> before a stop is marked. Note:
+    /// Due to stop radius, the actual stop might be shorter, since time within the radius is all counted.</summary>
+    public TimeSpan StopMinDuration { get; init; } = TimeSpan.FromSeconds(120);
 
     /// <summary>
     /// A stop that begins within this distance (in meters) of the one that just ended, and no more than

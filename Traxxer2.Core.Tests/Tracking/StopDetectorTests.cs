@@ -14,7 +14,7 @@ public class StopDetectorTests
 
     static readonly DateTimeOffset Start = new(2025, 1, 15, 8, 30, 0, TimeSpan.Zero);
 
-    readonly TrackingOptions _options = new();
+    readonly TrackingOptions _options = new() { StopMinDuration = TimeSpan.FromSeconds(60) };
     readonly StopDetector _detector;
 
     public StopDetectorTests() => _detector = new StopDetector(_options);
@@ -42,6 +42,21 @@ public class StopDetectorTests
     {
         Assert.IsFalse(_detector.IsStopped);
         Assert.IsNull(_detector.Current);
+    }
+
+    [TestMethod]
+    public void DefaultOptions_RequireTwoMinutesBeforeStopping()
+    {
+        var detector = new StopDetector(new TrackingOptions());
+        for (var second = 0; second < 120; second++)
+            detector.Add(Jittery(second));
+
+        Assert.IsFalse(detector.IsStopped);
+
+        detector.Add(Jittery(120));
+
+        Assert.IsTrue(detector.IsStopped);
+        Assert.AreEqual(TimeSpan.FromSeconds(120), detector.Current!.Duration);
     }
 
     [TestMethod]

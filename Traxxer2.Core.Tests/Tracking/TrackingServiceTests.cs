@@ -17,7 +17,7 @@ public class TrackingServiceTests
     readonly FakeLocationService _location = new();
     readonly IScreenWakeService _screenWake = Substitute.For<IScreenWakeService>();
     readonly IBackgroundTrackingService _background = Substitute.For<IBackgroundTrackingService>();
-    readonly TrackingOptions _options = new();
+    readonly TrackingOptions _options = new() { StopMinDuration = TimeSpan.FromSeconds(60) };
     readonly TrackingService _service;
 
     readonly List<string> _log = [];
