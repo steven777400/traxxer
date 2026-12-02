@@ -15,7 +15,7 @@ public sealed class MauiPermissionService : IPermissionService
 
     /// <summary>Only Android 13+ requires a runtime permission to show the tracking notification.</summary>
     public Task<bool> RequestNotificationsAsync() =>
-#if ANDROID
+
         RequestPostNotificationsAsync();
 
     static async Task<bool> RequestPostNotificationsAsync()
@@ -26,7 +26,5 @@ public sealed class MauiPermissionService : IPermissionService
 
         return status == PermissionStatus.Granted;
     }
-#else
-        Task.FromResult(true);
-#endif
+
 }

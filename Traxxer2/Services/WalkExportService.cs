@@ -57,11 +57,8 @@ public sealed class WalkExportService(IWalkImageRenderer renderer, IPhotoLibrary
     // On Android the share sheet first copies the file to a location other apps can read, on the calling thread, then
     // starts the chooser as a new task, which works from any thread. Other platforms must show it from the UI thread.
     static Task ShareFileAsync(ShareFileRequest request) =>
-#if ANDROID
         Task.Run(() => Share.Default.RequestAsync(request));
-#else
-        Share.Default.RequestAsync(request);
-#endif
+
 
     static string Title(WalkSummary walk) => string.IsNullOrWhiteSpace(walk.Name) ? "Walk" : walk.Name;
 
