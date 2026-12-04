@@ -62,6 +62,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     bool _notificationWarningShown;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StartStopText))]
     [NotifyCanExecuteChangedFor(nameof(StartStopCommand))]
     [NotifyCanExecuteChangedFor(nameof(RecenterCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResumeWalkCommand))]
@@ -267,6 +268,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     {
         TrackingState.Locating => "Locating...",
         TrackingState.Tracking => "Stop",
+        _ when !IsInitialized => "Initializing...",
         _ => "Start",
     };
 

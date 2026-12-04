@@ -79,7 +79,7 @@ public class MainViewModelTests
         Assert.IsFalse(_vm.IsTracking);
         Assert.IsFalse(_vm.IsStatsVisible);
         Assert.IsFalse(_vm.IsInitialized);
-        Assert.AreEqual("Start", _vm.StartStopText);
+        Assert.AreEqual("Initializing...", _vm.StartStopText);
         Assert.AreEqual("00:00:00", _vm.ElapsedText);
         Assert.AreEqual(DistanceFormatter.Format(0), _vm.DistanceText);
         Assert.AreEqual(SpeedFormatter.NoSpeedText, _vm.SpeedText);
@@ -123,15 +123,19 @@ public class MainViewModelTests
     {
         var startStopChanged = 0;
         var recenterChanged = 0;
+        var changed = new List<string?>();
         _vm.StartStopCommand.CanExecuteChanged += (_, _) => startStopChanged++;
         _vm.RecenterCommand.CanExecuteChanged += (_, _) => recenterChanged++;
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
         await _vm.InitializeAsync();
 
         Assert.IsTrue(_vm.StartStopCommand.CanExecute(null));
         Assert.IsTrue(_vm.RecenterCommand.CanExecute(null));
+        Assert.AreEqual("Start", _vm.StartStopText);
         Assert.IsGreaterThan(0, startStopChanged);
         Assert.IsGreaterThan(0, recenterChanged);
+        CollectionAssert.Contains(changed, nameof(MainViewModel.StartStopText));
     }
 
     [TestMethod]
@@ -142,6 +146,7 @@ public class MainViewModelTests
         await _vm.InitializeAsync();
 
         Assert.IsFalse(_vm.IsInitialized);
+        Assert.AreEqual("Initializing...", _vm.StartStopText);
         Assert.AreEqual(0, _tracking.GetCurrentLocationCalls);
         VerifyAlert(LocationErrorMessages.PermissionRequired);
         _map.DidNotReceiveWithAnyArgs().ShowMyLocation(default!);
@@ -664,8 +669,9 @@ public class MainViewModelTests
     }
 
     [TestMethod]
-    public void StateChanged_BackToIdle_ShowsStartAndStopsTheTicker()
+    public async Task StateChanged_BackToIdle_ShowsStartAndStopsTheTicker()
     {
+        await InitializeAsync();
         BeginWalk();
 
         _session.Stop();
