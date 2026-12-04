@@ -90,6 +90,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] If data/cellular signal is lost, ensure the app still works even though map tiles may not load, and the app should still be able to record the walk and save it for later viewing when the data signal is restored.
 - [ ] Review if the spike detection is ok.  If not, consider an alternative approach which looks at the percent by which AB and BC exceed AC , and if that percent exceeds a threshold, then consider it a spike.  This would be more robust to GPS noise and would not require a fixed distance threshold.
 - [ ] A crash handler to report bugs automatically.  This might be handled by Google Analytics and Firebase Crashlytics.
+- [ ] There are a few issues noted at the bottom of architecture.md, clean them up
 
 ## Release preparation
 
