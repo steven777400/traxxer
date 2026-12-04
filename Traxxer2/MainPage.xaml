@@ -300,14 +300,25 @@
                            Completed="OnWalkNameUnfocused"
                            SemanticProperties.Description="Walk name" />
 
-                    <ImageButton Grid.Column="1"
-                                 Source="{AppThemeBinding Light=trash, Dark=trash_dark}"
-                                 WidthRequest="36"
-                                 HeightRequest="36"
-                                 Padding="8"
-                                 BackgroundColor="Transparent"
-                                 Command="{Binding DeleteWalkCommand}"
-                                 SemanticProperties.Description="Delete this walk" />
+                    <HorizontalStackLayout Grid.Column="1"
+                                           Spacing="4"
+                                           VerticalOptions="Center">
+                        <ImageButton Source="{AppThemeBinding Light=resume, Dark=resume_dark}"
+                                     WidthRequest="36"
+                                     HeightRequest="36"
+                                     Padding="8"
+                                     BackgroundColor="Transparent"
+                                     Command="{Binding ResumeWalkCommand}"
+                                     SemanticProperties.Description="Resume this walk"
+                                     SemanticProperties.Hint="Continue recording this walk from your current location" />
+                        <ImageButton Source="{AppThemeBinding Light=trash, Dark=trash_dark}"
+                                     WidthRequest="36"
+                                     HeightRequest="36"
+                                     Padding="8"
+                                     BackgroundColor="Transparent"
+                                     Command="{Binding DeleteWalkCommand}"
+                                     SemanticProperties.Description="Delete this walk" />
+                    </HorizontalStackLayout>
                 </Grid>
 
                 <Label Text="{Binding WalkDetail.DateText}"
@@ -356,16 +367,6 @@
                            HorizontalTextAlignment="Center" />
                 </VerticalStackLayout>
             </Grid>
-
-            <Button Text="Resume"
-                    FontSize="20"
-                    FontAttributes="Bold"
-                    TextColor="White"
-                    BackgroundColor="#2E7D32"
-                    CornerRadius="28"
-                    HeightRequest="56"
-                    Command="{Binding ResumeWalkCommand}"
-                    SemanticProperties.Hint="Continue recording this walk from your current location" />
 
             <Label Text="{x:Static services:BuildInfo.DisplayText}"
                    FontSize="10"
