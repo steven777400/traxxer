@@ -15,6 +15,8 @@ public sealed class FakeTrackingService : ITrackingService
 
     public TrackingSession Session { get; }
 
+    public bool AutoStopOnReturn { get; set; } = true;
+
     public event EventHandler? StateChanged;
 
     public event EventHandler<Location>? StartLocationConfirmed;
@@ -26,6 +28,8 @@ public sealed class FakeTrackingService : ITrackingService
     public event EventHandler<GeolocationError>? ListeningFailed;
 
     public event EventHandler<WalkSummary>? WalkFinished;
+
+    public event EventHandler<WalkSummary>? AutoStopped;
 
     /// <summary>Returned by <see cref="GetCurrentLocationAsync"/> (null simulates "no location available").</summary>
     public Location? CurrentLocation { get; set; }
@@ -62,7 +66,8 @@ public sealed class FakeTrackingService : ITrackingService
         || PositionUpdated is not null
         || TrackUpdated is not null
         || ListeningFailed is not null
-        || WalkFinished is not null;
+        || WalkFinished is not null
+        || AutoStopped is not null;
 
     public async Task<Location?> GetCurrentLocationAsync(CancellationToken cancellationToken = default)
     {
@@ -115,4 +120,6 @@ public sealed class FakeTrackingService : ITrackingService
     public void RaiseListeningFailed(GeolocationError error) => ListeningFailed?.Invoke(this, error);
 
     public void RaiseWalkFinished(WalkSummary walk) => WalkFinished?.Invoke(this, walk);
+
+    public void RaiseAutoStopped(WalkSummary walk) => AutoStopped?.Invoke(this, walk);
 }

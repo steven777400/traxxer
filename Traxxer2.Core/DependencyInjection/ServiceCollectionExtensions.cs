@@ -23,8 +23,9 @@ public static class ServiceCollectionExtensions
     /// <c>IReadOnlyList&lt;AppMenuItem&gt;</c> first) and <see cref="CalendarPageViewModel"/> (the full-page calendar opened from the menu).
     /// The host must still register the platform services (<c>ILocationService</c>, <c>IPermissionService</c>,
     /// <c>IDialogService</c>, <c>IMapService</c>, <c>IScreenWakeService</c>, <c>IBackgroundTrackingService</c>,
-    /// <c>IUiTicker</c>, <c>IUserNotificationService</c>, <c>INavigationService</c>, <c>IGeocoding</c>, <c>IConnectivity</c>,
-    /// an <c>HttpClient</c> for the map feature lookups) and <see cref="IWalkRepository"/>.
+    /// <c>IUiTicker</c>, <c>IUserNotificationService</c>, <c>IVibrationService</c>, <c>INavigationService</c>,
+    /// <c>IGeocoding</c>, <c>IConnectivity</c>, an <c>HttpClient</c> for the map feature lookups) and
+    /// <see cref="IWalkRepository"/>.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="options">Tracking thresholds; the defaults are used when omitted.</param>

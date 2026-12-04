@@ -27,6 +27,7 @@ public class ServiceCollectionExtensionsTests
         services.AddSingleton(Substitute.For<IBackgroundTrackingService>());
         services.AddSingleton<IUiTicker>(new FakeUiTicker());
         services.AddSingleton(Substitute.For<IUserNotificationService>());
+        services.AddSingleton(Substitute.For<IVibrationService>());
         services.AddSingleton(Substitute.For<INavigationService>());
         services.AddSingleton(Substitute.For<IWalkRepository>());
         services.AddSingleton(Substitute.For<Microsoft.Maui.Devices.Sensors.IGeocoding>());

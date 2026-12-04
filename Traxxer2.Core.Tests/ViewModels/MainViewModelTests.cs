@@ -3141,4 +3141,106 @@ public class MainViewModelTests
 
         Assert.AreEqual(before, _vm.ScaleBar);
     }
+
+    // ---------------------------------------------------------------- Auto-stop on return to start
+
+    [TestMethod]
+    public void IsAutoStopOnReturnEnabled_DefaultsToTrueAndForwardsChangesToTrackingService()
+    {
+        Assert.IsTrue(_vm.IsAutoStopOnReturnEnabled);
+        Assert.IsTrue(_tracking.AutoStopOnReturn);
+
+        _vm.IsAutoStopOnReturnEnabled = false;
+
+        Assert.IsFalse(_tracking.AutoStopOnReturn);
+
+        _vm.IsAutoStopOnReturnEnabled = true;
+
+        Assert.IsTrue(_tracking.AutoStopOnReturn);
+    }
+
+    [TestMethod]
+    public void StateChanged_SyncsIsAutoStopOnReturnEnabledFromTrackingService()
+    {
+        _vm.IsAutoStopOnReturnEnabled = false;
+        Assert.IsFalse(_tracking.AutoStopOnReturn);
+
+        // The real service resets AutoStopOnReturn to true whenever a new walk starts.
+        _tracking.AutoStopOnReturn = true;
+        _tracking.RaiseStateChanged(TrackingState.Tracking);
+
+        Assert.IsTrue(_vm.IsAutoStopOnReturnEnabled);
+    }
+
+    [TestMethod]
+    public void AutoStopped_BuzzesAndPostsNotificationWithoutShowingAlertWhenNotificationSucceeds()
+    {
+        _vm.Dispose();
+        var notifications = Substitute.For<IUserNotificationService>();
+        var vibration = Substitute.For<IVibrationService>();
+        notifications.TryNotify(WalkMessages.AutoStopped, Arg.Any<int>()).Returns(true);
+        using var vm = new MainViewModel(
+            _tracking, _permissions, _dialogs, _map, _ticker, _saved,
+            notifications: notifications, vibration: vibration);
+
+        _tracking.RaiseAutoStopped(SavedWalk());
+
+        vibration.Received(1).Vibrate(Arg.Is<TimeSpan>(d => d > TimeSpan.Zero));
+        notifications.Received(1).TryNotify(WalkMessages.AutoStopped, Arg.Any<int>());
+        VerifyNoAlert();
+    }
+
+    [TestMethod]
+    public void AutoStopped_NotificationUnavailable_StillBuzzesAndFallsBackToAlert()
+    {
+        _vm.Dispose();
+        var notifications = Substitute.For<IUserNotificationService>();
+        var vibration = Substitute.For<IVibrationService>();
+        notifications.TryNotify(Arg.Any<UserMessage>(), Arg.Any<int>()).Returns(false);
+        using var vm = new MainViewModel(
+            _tracking, _permissions, _dialogs, _map, _ticker, _saved,
+            notifications: notifications, vibration: vibration);
+
+        _tracking.RaiseAutoStopped(SavedWalk());
+
+        vibration.Received(1).Vibrate(Arg.Is<TimeSpan>(d => d > TimeSpan.Zero));
+        notifications.Received(1).TryNotify(WalkMessages.AutoStopped, Arg.Any<int>());
+        VerifyAlert(WalkMessages.AutoStopped);
+    }
+
+    [TestMethod]
+    public void AutoStopped_VibrationThrows_StillShowsNotification()
+    {
+        _vm.Dispose();
+        var notifications = Substitute.For<IUserNotificationService>();
+        var vibration = Substitute.For<IVibrationService>();
+        vibration.When(v => v.Vibrate(Arg.Any<TimeSpan>())).Do(_ => throw new InvalidOperationException("no motor"));
+        notifications.TryNotify(WalkMessages.AutoStopped, Arg.Any<int>()).Returns(true);
+        using var vm = new MainViewModel(
+            _tracking, _permissions, _dialogs, _map, _ticker, _saved,
+            notifications: notifications, vibration: vibration);
+
+        _tracking.RaiseAutoStopped(SavedWalk());
+
+        notifications.Received(1).TryNotify(WalkMessages.AutoStopped, Arg.Any<int>());
+        VerifyNoAlert();
+    }
+
+    [TestMethod]
+    public void AutoStopped_NotificationThrows_FallsBackToAlert()
+    {
+        _vm.Dispose();
+        var notifications = Substitute.For<IUserNotificationService>();
+        var vibration = Substitute.For<IVibrationService>();
+        notifications.When(n => n.TryNotify(Arg.Any<UserMessage>(), Arg.Any<int>()))
+            .Do(_ => throw new InvalidOperationException("boom"));
+        using var vm = new MainViewModel(
+            _tracking, _permissions, _dialogs, _map, _ticker, _saved,
+            notifications: notifications, vibration: vibration);
+
+        _tracking.RaiseAutoStopped(SavedWalk());
+
+        vibration.Received(1).Vibrate(Arg.Is<TimeSpan>(d => d > TimeSpan.Zero));
+        VerifyAlert(WalkMessages.AutoStopped);
+    }
 }

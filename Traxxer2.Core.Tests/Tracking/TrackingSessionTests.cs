@@ -1175,4 +1175,97 @@ public class TrackingSessionTests
         Assert.AreEqual(0, summary.DistanceMeters);
         Assert.HasCount(1, summary.Points);
     }
+
+    // ---------------------------------------------------------------- Return to start
+
+    [TestMethod]
+    public void Process_LeavingAndReturningToStart_SetsHasReturnedToStartIncludingStationaryConfirmation()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        Assert.IsFalse(_session.HasReturnedToStart);
+
+        _session.Process(start.MetersNorthOf(60, accuracy: 5, secondsLater: 30));
+        _session.Process(start.MetersNorthOf(70, accuracy: 5, secondsLater: 40));
+        Assert.IsFalse(_session.HasReturnedToStart);
+
+        // First fix back at the start extends the track; the second is stationary (UpdatePositionOnly) and confirms arrival.
+        var arrived = start.MetersNorthOf(10, accuracy: 5, secondsLater: 80);
+        Assert.AreEqual(LocationDecision.AddToTrack, _session.Process(arrived));
+        Assert.IsFalse(_session.HasReturnedToStart);
+
+        var stillThere = arrived.MetersNorthOf(0.5, accuracy: 5, secondsLater: 81);
+        Assert.AreEqual(LocationDecision.UpdatePositionOnly, _session.Process(stillThere));
+        Assert.IsTrue(_session.HasReturnedToStart);
+    }
+
+    [TestMethod]
+    public void Process_InaccurateFixesDoNotArmOrTriggerReturnToStart()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+
+        _session.Process(start.MetersNorthOf(100, accuracy: 100, secondsLater: 10));
+        _session.Process(start.MetersNorthOf(110, accuracy: 100, secondsLater: 20));
+        _session.Process(start.MetersNorthOf(5, accuracy: 5, secondsLater: 30));
+        _session.Process(start.MetersNorthOf(5, accuracy: 5, secondsLater: 31));
+
+        Assert.IsFalse(_session.HasReturnedToStart);
+    }
+
+    [TestMethod]
+    public void Stop_ClearsHasReturnedToStart()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        _session.Process(start.MetersNorthOf(60, accuracy: 5, secondsLater: 30));
+        _session.Process(start.MetersNorthOf(70, accuracy: 5, secondsLater: 40));
+        _session.Process(start.MetersNorthOf(10, accuracy: 5, secondsLater: 80));
+        _session.Process(start.MetersNorthOf(5, accuracy: 5, secondsLater: 81));
+        Assert.IsTrue(_session.HasReturnedToStart);
+
+        _session.Stop();
+
+        Assert.IsFalse(_session.HasReturnedToStart);
+    }
+
+    [TestMethod]
+    public void Resume_AtTheOriginalStart_StartsUnarmedUntilTheUserLeavesAgain()
+    {
+        var start = LocationBuilder.At(40.0, -75.0, accuracy: 5);
+        var earlier = WalkBuilder.Create(
+            distanceMeters: 200,
+            points: [start, start.MetersNorthOf(100, accuracy: 5), start.MetersNorthOf(5, accuracy: 5)]);
+
+        _session.Resume(earlier, start.MetersNorthOf(3, accuracy: 5, secondsLater: 10));
+        _session.Process(start.MetersNorthOf(4, accuracy: 5, secondsLater: 11));
+        _session.Process(start.MetersNorthOf(2, accuracy: 5, secondsLater: 12));
+
+        Assert.IsFalse(_session.HasReturnedToStart);
+
+        // Leaving again and returning arms and detects the return.
+        _session.Process(start.MetersNorthOf(60, accuracy: 5, secondsLater: 40));
+        _session.Process(start.MetersNorthOf(70, accuracy: 5, secondsLater: 50));
+        _session.Process(start.MetersNorthOf(10, accuracy: 5, secondsLater: 90));
+        _session.Process(start.MetersNorthOf(5, accuracy: 5, secondsLater: 91));
+
+        Assert.IsTrue(_session.HasReturnedToStart);
+    }
+
+    [TestMethod]
+    public void Resume_FarFromOriginalStart_DetectsReturnToOriginalStart()
+    {
+        var start = LocationBuilder.At(40.0, -75.0, accuracy: 5);
+        var earlier = WalkBuilder.Create(
+            distanceMeters: 100,
+            points: [start, start.MetersNorthOf(100, accuracy: 5)]);
+
+        var resumeAt = start.MetersNorthOf(120, accuracy: 5, secondsLater: 60);
+        _session.Resume(earlier, resumeAt);
+        _session.Process(start.MetersNorthOf(100, accuracy: 5, secondsLater: 70));
+        _session.Process(start.MetersNorthOf(10, accuracy: 5, secondsLater: 120));
+        _session.Process(start.MetersNorthOf(5, accuracy: 5, secondsLater: 121));
+
+        Assert.IsTrue(_session.HasReturnedToStart);
+    }
 }

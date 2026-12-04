@@ -253,6 +253,19 @@
                 </VerticalStackLayout>
             </Grid>
 
+            <HorizontalStackLayout HorizontalOptions="Center"
+                                   Spacing="6"
+                                   IsVisible="{Binding IsTracking}">
+                <Label Text="Auto-stop at start"
+                       FontSize="13"
+                       VerticalOptions="Center"
+                       TextColor="{AppThemeBinding Light=#555555, Dark=#CCCCCC}" />
+                <Switch IsToggled="{Binding IsAutoStopOnReturnEnabled, Mode=TwoWay}"
+                        VerticalOptions="Center"
+                        Scale="0.85"
+                        SemanticProperties.Description="Auto-stop track when returning to start" />
+            </HorizontalStackLayout>
+
             <Button Text="{Binding StartStopText}"
                     FontSize="20"
                     FontAttributes="Bold"

@@ -35,12 +35,15 @@ public sealed class TrackingService : ITrackingService
 
     public TrackingSession Session { get; private set; }
 
+    public bool AutoStopOnReturn { get; set; } = true;
+
     public event EventHandler? StateChanged;
     public event EventHandler<Location>? StartLocationConfirmed;
     public event EventHandler<Location>? PositionUpdated;
     public event EventHandler? TrackUpdated;
     public event EventHandler<GeolocationError>? ListeningFailed;
     public event EventHandler<WalkSummary>? WalkFinished;
+    public event EventHandler<WalkSummary>? AutoStopped;
 
     public async Task<Location?> GetCurrentLocationAsync(CancellationToken cancellationToken = default)
     {
@@ -99,6 +102,7 @@ public sealed class TrackingService : ITrackingService
 
             _screenWake.KeepScreenOn = true;
             _background.Start();
+            AutoStopOnReturn = true;
 
             started = true;
             SetState(TrackingState.Tracking);
@@ -175,6 +179,22 @@ public sealed class TrackingService : ITrackingService
         // A stop beginning takes points back off the track without adding any, so the decision alone is not enough.
         if (decision == LocationDecision.AddToTrack || Session.Version != versionBefore)
             TrackUpdated?.Invoke(this, EventArgs.Empty);
+
+        if (AutoStopOnReturn && Session.HasReturnedToStart)
+            AutoStop();
+    }
+
+    void AutoStop()
+    {
+        if (!Session.IsActive)
+            return;
+
+        var summary = Session.Stop();
+
+        Teardown();
+
+        WalkFinished?.Invoke(this, summary);
+        AutoStopped?.Invoke(this, summary);
     }
 
     void OnListeningFailed(object? sender, GeolocationError error)

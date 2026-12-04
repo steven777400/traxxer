@@ -120,4 +120,16 @@ public sealed record TrackingOptions
     /// the track this close count as the same spot. 0 joins only where the track really crosses itself.
     /// </summary>
     public double ReturnRouteJoinMeters { get; init; } = 5;
+
+    /// <summary>
+    /// How close (in meters) to the walk's starting point counts as having returned to it and automatically stops
+    /// tracking (once the user has left by <see cref="AutoStopDepartureMeters"/>). 0 turns auto-stop off.
+    /// </summary>
+    public double AutoStopArrivalRadiusMeters { get; init; } = 20;
+
+    /// <summary>
+    /// How far (in meters) from the walk's starting point the user must go before returning to it can automatically
+    /// stop the walk, so hovering around the start never stops a walk that has barely begun.
+    /// </summary>
+    public double AutoStopDepartureMeters { get; init; } = 50;
 }

@@ -43,7 +43,8 @@ public sealed class AndroidUserNotificationService : IUserNotificationService
     {
         var channel = new NotificationChannel(ChannelId, "Walk alerts", NotificationImportance.High)
         {
-            Description = "Tells you when something goes wrong with a walk, such as it not being saved.",
+            Description = "Tells you about important walk events, such as when a walk stops automatically or cannot be saved.",
+            LockscreenVisibility = NotificationVisibility.Public,
         };
 
         manager.CreateNotificationChannel(channel);
@@ -57,8 +58,8 @@ public sealed class AndroidUserNotificationService : IUserNotificationService
             .SetContentText(message.Body)
             .SetStyle(new Notification.BigTextStyle().BigText(message.Body))
             .SetAutoCancel(true)
-            .SetCategory(Notification.CategoryError)
-            .SetVisibility(NotificationVisibility.Private);
+            .SetCategory(Notification.CategoryStatus)
+            .SetVisibility(NotificationVisibility.Public);
 
         if (context.PackageName is { } packageName
             && context.PackageManager?.GetLaunchIntentForPackage(packageName) is { } launchIntent)

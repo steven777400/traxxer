@@ -23,6 +23,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 {
     const DistanceUnit DisplayUnit = TrackingStatusFormatter.DisplayUnit;
     static readonly TimeSpan StatsRefreshInterval = TimeSpan.FromSeconds(1);
+    static readonly TimeSpan AutoStopVibrationDuration = TimeSpan.FromMilliseconds(500);
+    const int AutoStopNotificationId = 1002;
     const double MinRotationDegrees = 1;
     const string NoReturnText = "--";
 
@@ -36,6 +38,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     readonly ICompassService? _compass;
     readonly IWalkExportService? _export;
     readonly IWalkRepository? _repository;
+    readonly IUserNotificationService? _notifications;
+    readonly IVibrationService? _vibration;
     bool _isCompassRunning;
     bool _isDeletingWalk;
     WalkSummary? _shownWalk;
@@ -177,10 +181,25 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [ObservableProperty]
     string _walkNameDraft = string.Empty;
 
+    bool _isAutoStopOnReturnEnabled = true;
     MapPointDetail? _selectedMapPoint;
     MapScaleBar _scaleBar = MapScaleBar.Empty;
 
     bool _isSavingWalkName;
+
+    /// <summary>
+    /// True while returning to the walk's start point will stop tracking automatically for the current walk.
+    /// Resets to on whenever a walk starts or is resumed.
+    /// </summary>
+    public bool IsAutoStopOnReturnEnabled
+    {
+        get => _isAutoStopOnReturnEnabled;
+        set
+        {
+            if (SetProperty(ref _isAutoStopOnReturnEnabled, value))
+                _tracking.AutoStopOnReturn = value;
+        }
+    }
 
     public MapPointDetail? SelectedMapPoint
     {
@@ -217,10 +236,14 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         IWalkNamedSource? walkNamed = null,
         ICompassService? compass = null,
         IWalkExportService? export = null,
-        IWalkRepository? repository = null)
+        IWalkRepository? repository = null,
+        IUserNotificationService? notifications = null,
+        IVibrationService? vibration = null)
     {
         _export = export;
         _repository = repository;
+        _notifications = notifications;
+        _vibration = vibration;
         _tracking = tracking;
         _permissions = permissions;
         _dialogs = dialogs;
@@ -229,12 +252,14 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _walkSaved = walkSaved;
 
         _state = tracking.State;
+        _isAutoStopOnReturnEnabled = tracking.AutoStopOnReturn;
 
         _tracking.StateChanged += OnStateChanged;
         _tracking.StartLocationConfirmed += OnStartLocationConfirmed;
         _tracking.PositionUpdated += OnPositionUpdated;
         _tracking.TrackUpdated += OnTrackUpdated;
         _tracking.ListeningFailed += OnListeningFailed;
+        _tracking.AutoStopped += OnAutoStopped;
         _ticker.Tick += OnTick;
         _map.UserMovedMap += OnUserMovedMap;
         _map.MarkerTapped += OnMarkerTapped;
@@ -746,6 +771,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     {
         State = _tracking.State;
         IsLocationLocked = State == TrackingState.Tracking;
+        IsAutoStopOnReturnEnabled = _tracking.AutoStopOnReturn;
 
         if (State != TrackingState.Tracking)
         {
@@ -1084,6 +1110,47 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     async void OnListeningFailed(object? sender, GeolocationError error) =>
         await ShowAsync(LocationErrorMessages.TrackingStopped(error));
 
+    async void OnAutoStopped(object? sender, WalkSummary walk)
+    {
+        try
+        {
+            _vibration?.Vibrate(AutoStopVibrationDuration);
+        }
+        catch (Exception)
+        {
+            // Adapters must not throw, but a vibration failure must not prevent the notification.
+        }
+
+        var message = WalkMessages.AutoStopped;
+        if (TryNotify(message, AutoStopNotificationId))
+            return;
+
+        try
+        {
+            await ShowAsync(message);
+        }
+        catch (Exception)
+        {
+            // Runs from an event handler: never let an alert failure escape.
+        }
+    }
+
+    bool TryNotify(UserMessage message, int notificationId)
+    {
+        if (_notifications is null)
+            return false;
+
+        try
+        {
+            return _notifications.TryNotify(message, notificationId);
+        }
+        catch (Exception)
+        {
+            // Adapters must not throw, but fall back to the alert rather than drop the notice.
+            return false;
+        }
+    }
+
     void OnTick(object? sender, EventArgs e) => RefreshStats();
 
     void RefreshStats()
@@ -1111,6 +1178,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _tracking.PositionUpdated -= OnPositionUpdated;
         _tracking.TrackUpdated -= OnTrackUpdated;
         _tracking.ListeningFailed -= OnListeningFailed;
+        _tracking.AutoStopped -= OnAutoStopped;
         _ticker.Tick -= OnTick;
         _map.UserMovedMap -= OnUserMovedMap;
         _map.MarkerTapped -= OnMarkerTapped;

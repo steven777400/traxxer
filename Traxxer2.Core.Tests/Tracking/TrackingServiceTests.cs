@@ -23,6 +23,7 @@ public class TrackingServiceTests
     readonly List<string> _log = [];
     readonly List<Location> _positions = [];
     readonly List<WalkSummary> _finishedWalks = [];
+    readonly List<WalkSummary> _autoStoppedWalks = [];
     readonly List<GeolocationError> _failures = [];
     int _trackUpdates;
 
@@ -39,7 +40,16 @@ public class TrackingServiceTests
             _log.Add("TrackUpdated");
         };
         _service.PositionUpdated += (_, location) => _positions.Add(location);
-        _service.WalkFinished += (_, summary) => _finishedWalks.Add(summary);
+        _service.WalkFinished += (_, summary) =>
+        {
+            _finishedWalks.Add(summary);
+            _log.Add("WalkFinished");
+        };
+        _service.AutoStopped += (_, summary) =>
+        {
+            _autoStoppedWalks.Add(summary);
+            _log.Add("AutoStopped");
+        };
         _service.ListeningFailed += (_, error) => _failures.Add(error);
     }
 
@@ -783,6 +793,130 @@ public class TrackingServiceTests
         _location.RaiseListeningFailed(GeolocationError.PositionUnavailable);
 
         _background.Received(1).Stop();
+    }
+
+    // ---------------------------------------------------------------- Auto-stop on return to start
+
+    [TestMethod]
+    public async Task LocationChanged_ReturningToStart_AutoStopsAndRaisesWalkFinishedThenAutoStopped()
+    {
+        var start = await StartTrackingAsync();
+        _location.RaiseLocation(start.MetersNorthOf(60, accuracy: 5, secondsLater: 30));
+        _location.RaiseLocation(start.MetersNorthOf(70, accuracy: 5, secondsLater: 40));
+        _location.RaiseLocation(start.MetersNorthOf(10, accuracy: 5, secondsLater: 80));
+        Assert.AreEqual(TrackingState.Tracking, _service.State);
+
+        _log.Clear();
+        _background.ClearReceivedCalls();
+        var finalFix = start.MetersNorthOf(5, accuracy: 5, secondsLater: 81);
+        _location.RaiseLocation(finalFix);
+
+        AssertReturnedToIdle();
+        Assert.IsFalse(_service.Session.IsActive);
+        _background.Received(1).Stop();
+        Assert.HasCount(1, _finishedWalks);
+        Assert.HasCount(1, _autoStoppedWalks);
+        Assert.AreSame(_finishedWalks[0], _autoStoppedWalks[0]);
+        Assert.AreSame(finalFix, _finishedWalks[0].Points[^1]);
+        CollectionAssert.AreEqual(
+            new[] { "TrackUpdated", "State:Idle", "WalkFinished", "AutoStopped" },
+            _log);
+    }
+
+    [TestMethod]
+    public async Task LocationChanged_ReturningToStartWithAutoStopDisabled_KeepsTracking()
+    {
+        var start = await StartTrackingAsync();
+        _service.AutoStopOnReturn = false;
+
+        _location.RaiseLocation(start.MetersNorthOf(60, accuracy: 5, secondsLater: 30));
+        _location.RaiseLocation(start.MetersNorthOf(70, accuracy: 5, secondsLater: 40));
+        _location.RaiseLocation(start.MetersNorthOf(10, accuracy: 5, secondsLater: 80));
+        _location.RaiseLocation(start.MetersNorthOf(5, accuracy: 5, secondsLater: 81));
+
+        Assert.AreEqual(TrackingState.Tracking, _service.State);
+        Assert.IsEmpty(_finishedWalks);
+        Assert.IsEmpty(_autoStoppedWalks);
+    }
+
+    [TestMethod]
+    public async Task StartAsync_ResetsAutoStopOnReturnBackToTrueForTheNewWalk()
+    {
+        await StartTrackingAsync();
+        _service.AutoStopOnReturn = false;
+        _service.Stop();
+
+        var start = await StartTrackingAsync();
+
+        Assert.IsTrue(_service.AutoStopOnReturn);
+        _location.RaiseLocation(start.MetersNorthOf(60, accuracy: 5, secondsLater: 30));
+        _location.RaiseLocation(start.MetersNorthOf(70, accuracy: 5, secondsLater: 40));
+        _location.RaiseLocation(start.MetersNorthOf(10, accuracy: 5, secondsLater: 80));
+        _location.RaiseLocation(start.MetersNorthOf(5, accuracy: 5, secondsLater: 81));
+
+        Assert.AreEqual(TrackingState.Idle, _service.State);
+        Assert.HasCount(1, _autoStoppedWalks);
+    }
+
+    [TestMethod]
+    public async Task LocationChanged_PassingStartWhileDisabledThenReenablingAwayFromStart_AutoStopsOnlyOnNextReturn()
+    {
+        var start = await StartTrackingAsync();
+        _location.RaiseLocation(start.MetersNorthOf(60, accuracy: 5, secondsLater: 30));
+        _location.RaiseLocation(start.MetersNorthOf(70, accuracy: 5, secondsLater: 40));
+        _service.AutoStopOnReturn = false;
+
+        // Pass through the start on lap 1.
+        _location.RaiseLocation(start.MetersNorthOf(10, accuracy: 5, secondsLater: 80));
+        _location.RaiseLocation(start.MetersNorthOf(5, accuracy: 5, secondsLater: 81));
+        Assert.AreEqual(TrackingState.Tracking, _service.State);
+
+        // Head out on lap 2 and turn auto-stop back on.
+        _location.RaiseLocation(start.MetersNorthOf(40, accuracy: 5, secondsLater: 110));
+        _service.AutoStopOnReturn = true;
+        _location.RaiseLocation(start.MetersNorthOf(60, accuracy: 5, secondsLater: 120));
+        Assert.AreEqual(TrackingState.Tracking, _service.State);
+
+        // Returning at the end of lap 2 stops the walk.
+        _location.RaiseLocation(start.MetersNorthOf(10, accuracy: 5, secondsLater: 160));
+        _location.RaiseLocation(start.MetersNorthOf(5, accuracy: 5, secondsLater: 161));
+
+        Assert.AreEqual(TrackingState.Idle, _service.State);
+        Assert.HasCount(1, _autoStoppedWalks);
+    }
+
+    [TestMethod]
+    public async Task ResumeAsync_AfterAutoStopAtStart_DoesNotImmediatelyStopAgain()
+    {
+        var start = await StartTrackingAsync();
+        _location.RaiseLocation(start.MetersNorthOf(60, accuracy: 5, secondsLater: 30));
+        _location.RaiseLocation(start.MetersNorthOf(70, accuracy: 5, secondsLater: 40));
+        _location.RaiseLocation(start.MetersNorthOf(10, accuracy: 5, secondsLater: 80));
+        _location.RaiseLocation(start.MetersNorthOf(5, accuracy: 5, secondsLater: 81));
+        var stopped = _autoStoppedWalks.Single();
+        _service.AutoStopOnReturn = false;
+
+        _location.EnqueueLocations(start.MetersNorthOf(4, accuracy: 5, secondsLater: 100));
+        var result = await _service.ResumeAsync(stopped);
+
+        Assert.AreEqual(StartResult.Started, result);
+        Assert.IsTrue(_service.AutoStopOnReturn);
+        _location.RaiseLocation(start.MetersNorthOf(6, accuracy: 5, secondsLater: 101));
+        _location.RaiseLocation(start.MetersNorthOf(3, accuracy: 5, secondsLater: 102));
+        Assert.AreEqual(TrackingState.Tracking, _service.State);
+        Assert.HasCount(1, _autoStoppedWalks);
+    }
+
+    [TestMethod]
+    public async Task Stop_AndListeningFailed_DoNotRaiseAutoStopped()
+    {
+        await StartTrackingAsync();
+        _service.Stop();
+
+        await StartTrackingAsync();
+        _location.RaiseListeningFailed(GeolocationError.PositionUnavailable);
+
+        Assert.IsEmpty(_autoStoppedWalks);
     }
 
     // ---------------------------------------------------------------- helpers

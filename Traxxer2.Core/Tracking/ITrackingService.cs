@@ -13,6 +13,12 @@ public interface ITrackingService
     /// <summary>The current (or most recent) session. Never null; replaced with a fresh one on each start.</summary>
     TrackingSession Session { get; }
 
+    /// <summary>
+    /// When true, returning to the walk's starting point stops tracking automatically. Reset to true at the start of
+    /// each walk (and each resumed walk), so turning it off affects only the walk in progress.
+    /// </summary>
+    bool AutoStopOnReturn { get; set; }
+
     event EventHandler? StateChanged;
 
     /// <summary>Raised once an accurate starting fix has been obtained, before updates are started.</summary>
@@ -29,6 +35,12 @@ public interface ITrackingService
 
     /// <summary>Raised whenever a walk ends, however it ends. Subscribe here to persist or export walks.</summary>
     event EventHandler<WalkSummary>? WalkFinished;
+
+    /// <summary>
+    /// Raised right after <see cref="WalkFinished"/> when the walk was stopped automatically because the user returned
+    /// to the start. Tracking has already been stopped.
+    /// </summary>
+    event EventHandler<WalkSummary>? AutoStopped;
 
     /// <summary>One-off "where am I": a fresh fix, falling back to the last known location.</summary>
     /// <exception cref="Microsoft.Maui.ApplicationModel.FeatureNotSupportedException"/>

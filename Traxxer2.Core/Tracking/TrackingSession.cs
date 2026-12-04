@@ -16,6 +16,7 @@ public sealed class TrackingSession
     readonly SpeedEstimator _speed;
     readonly StopDetector _stopDetector;
     readonly KnotDetector _knotDetector;
+    readonly ReturnToStartDetector _returnToStartDetector;
     readonly List<Location> _points = [];
     readonly List<WalkStop> _stops = [];
     readonly List<int> _resumeIndexes = [];
@@ -51,6 +52,7 @@ public sealed class TrackingSession
         _speed = new SpeedEstimator(_options, _timeProvider);
         _stopDetector = new StopDetector(_options);
         _knotDetector = new KnotDetector(_options);
+        _returnToStartDetector = new ReturnToStartDetector(_options);
     }
 
     public Guid Id { get; private set; }
@@ -79,6 +81,12 @@ public sealed class TrackingSession
 
     /// <summary>True while the walk is active and the user is standing still or loitering; their motion then counts for nothing.</summary>
     public bool IsStopped => IsActive && _stopDetector.IsStopped;
+
+    /// <summary>
+    /// True while the walk is active and the user has walked away from the start and returned to it (see
+    /// <see cref="ReturnToStartDetector"/>).
+    /// </summary>
+    public bool HasReturnedToStart => IsActive && _returnToStartDetector.HasReturned;
 
     /// <summary>
     /// Changes whenever the track or the stops change (a point was added or removed, or a stop began), so callers
@@ -155,6 +163,9 @@ public sealed class TrackingSession
         _points.Add(startLocation);
         _speed.Reset(startLocation);
         _stopDetector.Add(startLocation);
+        _returnToStartDetector.Start(_points[0]);
+        if (previous is not null && previous.Points.Count > 0)
+            _returnToStartDetector.Add(startLocation);
 
         _runningSince = _timeProvider.GetTimestamp();
         IsActive = true;
@@ -186,6 +197,7 @@ public sealed class TrackingSession
 
         // Fixes that only move the marker (standing still) still tell us how fast the user is going.
         _speed.Add(location);
+        _returnToStartDetector.Add(location);
 
         var wasStopped = _stopDetector.IsStopped;
         _stopDetector.Add(location);
@@ -304,6 +316,7 @@ public sealed class TrackingSession
         _speed.Clear();
         _stopDetector.Reset();
         _knotDetector.Reset();
+        _returnToStartDetector.Reset();
 
         return new WalkSummary(Id, StartedAt!.Value, _accumulated, TotalMeters, _points.ToArray())
         {
