@@ -78,7 +78,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] When first start, start button is grayed out.  Should say initializing then show button
 - [ ] On history, show over the elevation graph: diff, total up, and total down
 - [ ] While tracking, when in compass mode, over the elevation graph in bigger font, show the current elevation and an icon for the recent trend, e.g. up or down or steady
-- [ ] On image export, map font is very small compared to the equivalent on screen even through the extent is the same.
+- [x] On image export, map font is very small compared to the equivalent on screen even through the extent is the same.
 - [x] Long track names wrap on the history page (good), but truncate on the export image (bad).  Should wrap on the image too.
 - [x] The resume button should be a small icon button next to the trash can delete icon button
 

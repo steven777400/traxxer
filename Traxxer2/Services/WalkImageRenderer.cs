@@ -23,9 +23,6 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
     const int MapHeight = 1080;
     const int BandHeight = 600;
     const int TitleLineHeight = 64;
-    const int TileSize = 256;
-    const double MaxZoom = 18;
-    const double FitMarginFraction = 0.15;
     const float Padding = 48;
     const float RouteWidth = 8;
     const float GapWidthFraction = 0.6f;
@@ -43,7 +40,7 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
         ArgumentNullException.ThrowIfNull(walk);
         ArgumentNullException.ThrowIfNull(detail);
 
-        var view = MapView.Fit(walk.Points, ImageWidth, MapHeight);
+        var view = ExportMapView.Fit(walk.Points, ImageWidth, MapHeight);
         var tiles = await FetchTilesAsync(view, cancellationToken);
 
         try
@@ -77,16 +74,16 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
         finally
         {
             foreach (var tile in tiles)
-                tile.Bitmap?.Dispose();
+                tile.Image?.Dispose();
         }
     }
 
-    async Task<List<Tile>> FetchTilesAsync(MapView view, CancellationToken cancellationToken)
+    async Task<List<Tile>> FetchTilesAsync(ExportMapView view, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TileTimeout);
 
-        var tiles = view.VisibleTiles().ToList();
+        var tiles = view.VisibleTiles().Select(coord => new Tile(coord.X, coord.Y)).ToList();
         var count = 1 << view.TileZoom;
         await Task.WhenAll(tiles.Select(async tile =>
         {
@@ -102,7 +99,7 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
                     tileCache.Add(index, bytes);
                 }
 
-                tile.Bitmap = SKBitmap.Decode(bytes);
+                tile.Image = SKImage.FromEncodedData(bytes);
             }
             catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
             {
@@ -115,7 +112,7 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
 
     static void DrawMap(
         SKCanvas canvas,
-        MapView view,
+        ExportMapView view,
         List<Tile> tiles,
         IReadOnlyList<Location> points,
         IReadOnlyList<int> resumeIndexes,
@@ -126,15 +123,15 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
         canvas.ClipRect(new SKRect(0, 0, ImageWidth, MapHeight));
         canvas.Clear(MapBackground);
 
-        using (var tilePaint = new SKPaint())
+        // Tiles are scaled up to match screen density, so draw with linear filtering rather than nearest-neighbor.
+        var tileSampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
+        foreach (var tile in tiles)
         {
-            foreach (var tile in tiles)
-            {
-                if (tile.Bitmap is null)
-                    continue;
+            if (tile.Image is null)
+                continue;
 
-                canvas.DrawBitmap(tile.Bitmap, view.TileRect(tile.X, tile.Y), tilePaint);
-            }
+            var (left, top, right, bottom) = view.TileBounds(tile.X, tile.Y);
+            canvas.DrawImage(tile.Image, new SKRect(left, top, right, bottom), tileSampling);
         }
 
         if (points.Count >= 2)
@@ -186,21 +183,27 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
         canvas.Restore();
     }
 
-    static SKPath ToPath(MapView view, IReadOnlyList<Location> points)
+    static SKPath ToPath(ExportMapView view, IReadOnlyList<Location> points)
     {
         var path = new SKPath();
-        path.MoveTo(view.ToPixel(points[0]));
+        path.MoveTo(ToPoint(view, points[0]));
         for (var i = 1; i < points.Count; i++)
-            path.LineTo(view.ToPixel(points[i]));
+            path.LineTo(ToPoint(view, points[i]));
 
         return path;
+    }
+
+    static SKPoint ToPoint(ExportMapView view, Location location)
+    {
+        var (x, y) = view.ToPixel(location);
+        return new SKPoint(x, y);
     }
 
     /// <summary>
     /// Draws an icon centered on each location: the pause icon where the user stood still, or the U-turn icon where
     /// the track turned back on itself. Both go under the flags.
     /// </summary>
-    static void DrawCenteredIcons(SKCanvas canvas, MapView view, string resource, IReadOnlyList<Location> locations)
+    static void DrawCenteredIcons(SKCanvas canvas, ExportMapView view, string resource, IReadOnlyList<Location> locations)
     {
         if (locations.Count == 0)
             return;
@@ -213,7 +216,7 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
         var scale = FlagSize / (float)FlagIcons.Size;
         foreach (var location in locations)
         {
-            var center = view.ToPixel(location);
+            var center = ToPoint(view, location);
             canvas.Save();
             canvas.Translate(center.X - FlagSize / 2, center.Y - FlagSize / 2);
             canvas.Scale(scale);
@@ -226,14 +229,14 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
     /// Draws the start flag on the first point and the finish flag on the last. When the two would overlap the finish
     /// flag hangs upside down from its point, so both stay on their exact points and can be seen.
     /// </summary>
-    static void DrawFlags(SKCanvas canvas, MapView view, IReadOnlyList<Location> points)
+    static void DrawFlags(SKCanvas canvas, ExportMapView view, IReadOnlyList<Location> points)
     {
         if (points.Count < 2)
             return;
 
         var scale = FlagSize / (float)FlagIcons.Size;
-        var start = view.ToPixel(points[0]);
-        var end = view.ToPixel(points[^1]);
+        var start = ToPoint(view, points[0]);
+        var end = ToPoint(view, points[^1]);
         var hang = FlagPlacement.Overlaps((start.X, start.Y), (end.X, end.Y), FlagSize, FlagSize);
 
         DrawFlag(canvas, FlagIcons.StartResource, start, scale, hanging: false);
@@ -444,97 +447,6 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
     {
         public int X { get; } = x;
         public int Y { get; } = y;
-        public SKBitmap? Bitmap { get; set; }
-    }
-
-    /// <summary>
-    /// A Web Mercator view of the walk: world coordinates are normalized to 0..1, and <see cref="WorldPixels"/> is
-    /// the width of the whole world in image pixels at the (fractional) zoom chosen to fit the route.
-    /// </summary>
-    sealed class MapView
-    {
-        double _left;
-        double _top;
-        int _width;
-        int _height;
-
-        public double WorldPixels { get; private set; }
-        public int TileZoom { get; private set; }
-
-        public static MapView Fit(IReadOnlyList<Location> points, int width, int height)
-        {
-            double minX = 0.5, maxX = 0.5, minY = 0.5, maxY = 0.5;
-            if (points.Count > 0)
-            {
-                (minX, minY) = Normalize(points[0]);
-                (maxX, maxY) = (minX, minY);
-                foreach (var point in points)
-                {
-                    var (x, y) = Normalize(point);
-                    minX = Math.Min(minX, x);
-                    maxX = Math.Max(maxX, x);
-                    minY = Math.Min(minY, y);
-                    maxY = Math.Max(maxY, y);
-                }
-            }
-
-            var spanX = (maxX - minX) * (1 + 2 * FitMarginFraction);
-            var spanY = (maxY - minY) * (1 + 2 * FitMarginFraction);
-            var maxWorld = TileSize * Math.Pow(2, MaxZoom);
-            var world = Math.Min(
-                spanX > 0 ? width / spanX : maxWorld,
-                spanY > 0 ? height / spanY : maxWorld);
-            world = Math.Clamp(world, TileSize, maxWorld);
-
-            var zoom = Math.Log2(world / TileSize);
-            var centerX = (minX + maxX) / 2;
-            var centerY = (minY + maxY) / 2;
-
-            return new MapView
-            {
-                WorldPixels = world,
-                TileZoom = (int)Math.Clamp(Math.Ceiling(zoom - 1e-9), 0, MaxZoom),
-                _left = centerX - width / 2.0 / world,
-                _top = centerY - height / 2.0 / world,
-                _width = width,
-                _height = height,
-            };
-        }
-
-        public IEnumerable<Tile> VisibleTiles()
-        {
-            var count = 1 << TileZoom;
-            var firstX = (int)Math.Floor(_left * count);
-            var lastX = (int)Math.Floor((_left + _width / WorldPixels) * count);
-            var firstY = Math.Max(0, (int)Math.Floor(_top * count));
-            var lastY = Math.Min(count - 1, (int)Math.Floor((_top + _height / WorldPixels) * count));
-
-            for (var y = firstY; y <= lastY; y++)
-                for (var x = firstX; x <= lastX; x++)
-                    yield return new Tile(x, y);
-        }
-
-        public SKRect TileRect(int x, int y)
-        {
-            var count = 1 << TileZoom;
-            var size = (float)(WorldPixels / count);
-            var left = (float)((x / (double)count - _left) * WorldPixels);
-            var top = (float)((y / (double)count - _top) * WorldPixels);
-            return new SKRect(left, top, left + size, top + size);
-        }
-
-        public SKPoint ToPixel(Location location)
-        {
-            var (x, y) = Normalize(location);
-            return new SKPoint((float)((x - _left) * WorldPixels), (float)((y - _top) * WorldPixels));
-        }
-
-        static (double X, double Y) Normalize(Location location)
-        {
-            var latitude = Math.Clamp(location.Latitude, -85.05112878, 85.05112878) * Math.PI / 180;
-            var x = (location.Longitude + 180) / 360;
-            var y = (1 - Math.Log(Math.Tan(latitude) + 1 / Math.Cos(latitude)) / Math.PI) / 2;
-            return (x, y);
-        }
+        public SKImage? Image { get; set; }
     }
 }
