@@ -54,7 +54,6 @@ namespace Traxxer2
             // MAUI Essentials entry points the adapters depend on.
             services.TryAddSingleton<IGeolocation>(_ => Geolocation.Default);
             services.TryAddSingleton<IDeviceDisplay>(_ => DeviceDisplay.Current);
-            services.TryAddSingleton<IVibration>(_ => Vibration.Default);
             services.TryAddSingleton<IGeocoding>(_ => Geocoding.Default);
             services.TryAddSingleton<IConnectivity>(_ => Connectivity.Current);
 
@@ -84,7 +83,7 @@ namespace Traxxer2
             services.AddSingleton<IUiTicker, DispatcherUiTicker>();
 
             services.AddSingleton<IUserNotificationService, AndroidUserNotificationService>();
-            services.AddSingleton<IVibrationService, MauiVibrationService>();
+            services.AddSingleton<IVibrationService, AndroidVibrationService>();
 
 
             // Finished walks are stored as one JSON file each in the app's private data directory. It is looked up on
