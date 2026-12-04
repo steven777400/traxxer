@@ -34,6 +34,15 @@
                                    SpeedText="{Binding WholeSpeedText}"
                                    IsVisible="{Binding IsCompassOverlayVisible}" />
 
+        <!-- Distance legend in the bottom-left above the map attribution; shown while tracking and on history. -->
+        <controls:ScaleBarView Grid.Row="0"
+                               HorizontalOptions="Start"
+                               VerticalOptions="End"
+                               Margin="8,0,0,36"
+                               InputTransparent="True"
+                               ScaleBar="{Binding ScaleBar}"
+                               IsVisible="{Binding IsScaleBarVisible}" />
+
         <ImageButton Grid.Row="0"
                      Source="{AppThemeBinding Light=fit_walk, Dark=fit_walk_dark}"
                      HorizontalOptions="End"

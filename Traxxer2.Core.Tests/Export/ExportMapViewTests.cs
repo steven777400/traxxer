@@ -1,5 +1,6 @@
 using Microsoft.Maui.Devices.Sensors;
 using Traxxer2.Core.Export;
+using Traxxer2.Core.Tracking;
 
 namespace Traxxer2.Core.Tests.Export;
 
@@ -174,6 +175,35 @@ public class ExportMapViewTests
 
         Assert.IsGreaterThanOrEqualTo(0, view.TileZoom);
         Assert.IsLessThanOrEqualTo(ExportMapView.DefaultMaxZoom, view.TileZoom);
+    }
+
+    [TestMethod]
+    public void MetersPerPixel_AtEquator_MatchesWorldCircumferenceDividedByWorldPixels()
+    {
+        var points = HorizontalWalk(1000);
+        var view = ExportMapView.Fit(points, ExportSize, ExportSize);
+
+        Assert.AreEqual(WorldMeters / view.WorldPixels, view.MetersPerPixel, 1e-6);
+    }
+
+    [TestMethod]
+    public void MetersPerPixel_AtMidLatitude_AccountsForMercatorLatitudeDistortion()
+    {
+        const double lat = 47.6205;
+        var a = new Location(lat, -122.3550);
+        var b = new Location(lat, -122.3400);
+        var view = ExportMapView.Fit([a, b], ExportSize, ExportSize);
+
+        var (ax, _) = view.ToPixel(a);
+        var (bx, _) = view.ToPixel(b);
+        var pixelSpan = Math.Abs(bx - ax);
+        var groundMeters = a.DistanceMetersTo(b);
+
+        // Spherical Mercator vs WGS84 ellipsoid differs by < 0.5% at mid-latitudes.
+        Assert.AreEqual(groundMeters / pixelSpan, view.MetersPerPixel, groundMeters / pixelSpan * 0.005);
+
+        var equatorialEquivalent = WorldMeters / view.WorldPixels;
+        Assert.AreEqual(equatorialEquivalent * Math.Cos(lat * Math.PI / 180.0), view.MetersPerPixel, 1e-4);
     }
 
     [TestMethod]

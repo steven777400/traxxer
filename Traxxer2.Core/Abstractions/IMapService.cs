@@ -23,10 +23,22 @@ public interface IMapService
     event EventHandler? MapTapped;
 
     /// <summary>
+    /// Raised when the map's ground scale changes (e.g. zoom, resize, or panning to a different latitude), carrying
+    /// the new true ground meters per logical pixel (DIP), or null when the map has no valid viewport yet.
+    /// </summary>
+    event EventHandler<double?>? ScaleChanged;
+
+    /// <summary>
     /// The center of the visible map, which need not be the user's location; null when no map is attached or it has
     /// not been laid out yet.
     /// </summary>
     Location? Center { get; }
+
+    /// <summary>
+    /// True ground meters per logical pixel (DIP) at the center of the visible map, accounting for the Web Mercator
+    /// projection at the current latitude; null when no map is attached or it has not been laid out yet.
+    /// </summary>
+    double? MetersPerPixel { get; }
 
     /// <summary>Moves the "my location" marker.</summary>
     void ShowMyLocation(Location location);

@@ -6,6 +6,7 @@ using SkiaSharp;
 using Svg.Skia;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Export;
+using Traxxer2.Core.Formatting;
 using Traxxer2.Core.Mapping;
 using Traxxer2.Core.Tracking;
 using Traxxer2.Core.ViewModels;
@@ -28,6 +29,7 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
     const float RouteWidth = 8;
     const float GapWidthFraction = 0.6f;
     const float FlagSize = 64;
+    const double ScaleBarMaxPixels = 280;
     static readonly TimeSpan TileTimeout = TimeSpan.FromSeconds(15);
 
     static readonly SKColor RouteColor = new(33, 150, 243);
@@ -68,7 +70,7 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
             var canvas = surface.Canvas;
             canvas.Clear(SKColors.White);
 
-            DrawMap(canvas, view, tiles, walk.Points, walk.ResumeIndexes, walk.Stops, UTurnDetector.Find(walk.Points, walk.Stops));
+            DrawMap(canvas, view, tiles, walk.Points, walk.ResumeIndexes, walk.Stops, UTurnDetector.Find(walk.Points, walk.Stops), bold);
             DrawBand(canvas, detail, MapHeight, bandHeight, bold, regular, titleFont, titleLines, titleLineHeight, dateText);
 
             using var image = surface.Snapshot();
@@ -121,7 +123,8 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
         IReadOnlyList<Location> points,
         IReadOnlyList<int> resumeIndexes,
         IReadOnlyList<WalkStop> stops,
-        IReadOnlyList<Location> uTurns)
+        IReadOnlyList<Location> uTurns,
+        SKTypeface bold)
     {
         canvas.Save();
         canvas.ClipRect(new SKRect(0, 0, ImageWidth, MapHeight));
@@ -183,6 +186,7 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
         DrawCenteredIcons(canvas, view, FlagIcons.StopResource, stops.Select(stop => stop.Location).ToList());
         DrawCenteredIcons(canvas, view, FlagIcons.UTurnResource, uTurns);
         DrawFlags(canvas, view, points);
+        DrawScaleBar(canvas, view, bold);
         DrawAttribution(canvas);
         canvas.Restore();
     }
@@ -260,6 +264,64 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
         canvas.Scale(scale);
         canvas.DrawPicture(picture);
         canvas.Restore();
+    }
+
+    static void DrawScaleBar(SKCanvas canvas, ExportMapView view, SKTypeface bold)
+    {
+        var scaleBar = MapScaleBar.Calculate(view.MetersPerPixel, ScaleBarMaxPixels, TrackingStatusFormatter.DisplayUnit);
+        if (!scaleBar.HasData)
+            return;
+
+        const float margin = 20;
+        const float paddingX = 18;
+        const float paddingTop = 10;
+        const float paddingBottom = 14;
+        const float cornerRadius = 10;
+        const float fontSize = 26;
+        const float labelGap = 8;
+        const float tickHeight = 12;
+        const float strokeWidth = 4;
+
+        using var font = new SKFont(bold, fontSize);
+        var textWidth = font.MeasureText(scaleBar.Label);
+        var barWidth = (float)scaleBar.WidthPixels;
+        var contentWidth = Math.Max(barWidth, textWidth);
+
+        var boxWidth = contentWidth + 2 * paddingX;
+        var boxHeight = paddingTop + fontSize + labelGap + tickHeight + paddingBottom;
+        var box = new SKRect(margin, MapHeight - margin - boxHeight, margin + boxWidth, MapHeight - margin);
+
+        using var background = new SKPaint { Color = SKColors.White.WithAlpha(200), IsAntialias = true };
+        canvas.DrawRoundRect(box, cornerRadius, cornerRadius, background);
+
+        var barLeft = box.Left + paddingX;
+        var barRight = barLeft + barWidth;
+        var barY = box.Bottom - paddingBottom;
+        var tickTop = barY - tickHeight;
+
+        using var barPath = new SKPath();
+        barPath.MoveTo(barLeft, tickTop);
+        barPath.LineTo(barLeft, barY);
+        barPath.LineTo(barRight, barY);
+        barPath.LineTo(barRight, tickTop);
+
+        using var barPaint = new SKPaint
+        {
+            Color = TextColor,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = strokeWidth,
+            StrokeCap = SKStrokeCap.Square,
+            StrokeJoin = SKStrokeJoin.Miter,
+            IsAntialias = true,
+        };
+        canvas.DrawPath(barPath, barPaint);
+
+        using var textPaint = new SKPaint { Color = TextColor, IsAntialias = true };
+        var labelY = tickTop - labelGap;
+        if (textWidth <= barWidth)
+            canvas.DrawText(scaleBar.Label, barLeft + barWidth / 2f, labelY, SKTextAlign.Center, font, textPaint);
+        else
+            canvas.DrawText(scaleBar.Label, barLeft, labelY, SKTextAlign.Left, font, textPaint);
     }
 
     static void DrawAttribution(SKCanvas canvas)

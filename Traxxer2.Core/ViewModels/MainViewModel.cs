@@ -76,6 +76,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [NotifyPropertyChangedFor(nameof(IsStatsVisible))]
     [NotifyPropertyChangedFor(nameof(IsCompassOverlayVisible))]
     [NotifyPropertyChangedFor(nameof(IsReturnInfoVisible))]
+    [NotifyPropertyChangedFor(nameof(IsScaleBarVisible))]
     [NotifyCanExecuteChangedFor(nameof(ToggleOrientationCommand))]
     [NotifyCanExecuteChangedFor(nameof(ToggleReturnToStartCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResumeWalkCommand))]
@@ -156,6 +157,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [NotifyPropertyChangedFor(nameof(IsLivePanelVisible))]
     [NotifyPropertyChangedFor(nameof(CanZoomToWalk))]
     [NotifyPropertyChangedFor(nameof(CanExport))]
+    [NotifyPropertyChangedFor(nameof(IsScaleBarVisible))]
     [NotifyCanExecuteChangedFor(nameof(SaveImageCommand))]
     [NotifyCanExecuteChangedFor(nameof(ShareCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResumeWalkCommand))]
@@ -176,6 +178,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     string _walkNameDraft = string.Empty;
 
     MapPointDetail? _selectedMapPoint;
+    MapScaleBar _scaleBar = MapScaleBar.Empty;
 
     bool _isSavingWalkName;
 
@@ -186,6 +189,17 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         {
             if (SetProperty(ref _selectedMapPoint, value))
                 OnPropertyChanged(nameof(IsMapPointVisible));
+        }
+    }
+
+    /// <summary>The distance scale bar for the current map projection and zoom level; empty when the map scale is unknown.</summary>
+    public MapScaleBar ScaleBar
+    {
+        get => _scaleBar;
+        private set
+        {
+            if (SetProperty(ref _scaleBar, value))
+                OnPropertyChanged(nameof(IsScaleBarVisible));
         }
     }
 
@@ -225,12 +239,14 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _map.UserMovedMap += OnUserMovedMap;
         _map.MarkerTapped += OnMarkerTapped;
         _map.MapTapped += OnMapTapped;
+        _map.ScaleChanged += OnMapScaleChanged;
         _walkSaved.WalkSaved += OnWalkSaved;
         _walkNamed = walkNamed;
         if (_walkNamed is not null)
             _walkNamed.WalkNamed += OnWalkNamed;
         _compass = compass;
 
+        RefreshScaleBar(_map.MetersPerPixel);
         RefreshElevation();
         UpdateCompass();
     }
@@ -255,6 +271,12 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
     /// <summary>True while there is a live or saved walk that the map can fit on screen.</summary>
     public bool CanZoomToWalk => IsTracking || WalkDetail is not null;
+
+    /// <summary>
+    /// True while the map distance legend should be shown: during live tracking or while viewing a saved walk, once
+    /// the map has a known ground scale.
+    /// </summary>
+    public bool IsScaleBarVisible => (IsTracking || WalkDetail is not null) && ScaleBar.HasData;
 
     /// <summary>True when the walk on show can be saved or shared now.</summary>
     public bool CanExport => _export is not null && WalkDetail is not null && !IsExporting;
@@ -836,6 +858,13 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
     void OnUserMovedMap(object? sender, EventArgs e) => IsLocationLocked = false;
 
+    void OnMapScaleChanged(object? sender, double? metersPerPixel) => RefreshScaleBar(metersPerPixel);
+
+    void RefreshScaleBar(double? metersPerPixel) =>
+        ScaleBar = metersPerPixel is { } scale
+            ? MapScaleBar.Calculate(scale, MapScaleBar.DefaultMaxWidthPixels, DisplayUnit)
+            : MapScaleBar.Empty;
+
     // Tapping the map outside the point details closes them, like their close button.
     void OnMapTapped(object? sender, EventArgs e) => SelectedMapPoint = null;
 
@@ -1086,6 +1115,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _map.UserMovedMap -= OnUserMovedMap;
         _map.MarkerTapped -= OnMarkerTapped;
         _map.MapTapped -= OnMapTapped;
+        _map.ScaleChanged -= OnMapScaleChanged;
         _walkSaved.WalkSaved -= OnWalkSaved;
         if (_walkNamed is not null)
             _walkNamed.WalkNamed -= OnWalkNamed;

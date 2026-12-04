@@ -3016,4 +3016,129 @@ public class MainViewModelTests
         Assert.IsFalse(_vm.IsReturnToStartOn);
         Assert.IsFalse(_vm.IsReturnInfoVisible);
     }
+
+    // ---------------------------------------------------------------- Distance legend (scale bar)
+
+    void RaiseMapScale(double? metersPerPixel) =>
+        _map.ScaleChanged += Raise.Event<EventHandler<double?>>(_map, metersPerPixel);
+
+    [TestMethod]
+    public void ScaleBar_StartsEmptyAndHiddenWhenIdle()
+    {
+        Assert.AreEqual(MapScaleBar.Empty, _vm.ScaleBar);
+        Assert.IsFalse(_vm.IsScaleBarVisible);
+    }
+
+    [TestMethod]
+    public void ScaleBar_RemainsHiddenWhenIdleEvenAfterMapReportsScale()
+    {
+        RaiseMapScale(1.4);
+
+        Assert.IsTrue(_vm.ScaleBar.HasData);
+        Assert.IsFalse(_vm.IsScaleBarVisible);
+    }
+
+    [TestMethod]
+    public void ScaleBar_IsVisibleWhileTrackingOnceScaleIsKnown()
+    {
+        BeginWalk();
+        Assert.IsFalse(_vm.IsScaleBarVisible);
+
+        RaiseMapScale(1.4);
+
+        Assert.IsTrue(_vm.IsScaleBarVisible);
+        Assert.AreEqual(
+            MapScaleBar.Calculate(1.4, MapScaleBar.DefaultMaxWidthPixels, TrackingStatusFormatter.DisplayUnit),
+            _vm.ScaleBar);
+    }
+
+    [TestMethod]
+    public void ScaleBar_UpdatesAsMapZoomsInAndOut()
+    {
+        BeginWalk();
+        RaiseMapScale(1.4);
+        var zoomedIn = _vm.ScaleBar;
+
+        RaiseMapScale(15.0);
+        var zoomedOut = _vm.ScaleBar;
+
+        Assert.IsTrue(_vm.IsScaleBarVisible);
+        Assert.AreNotEqual(zoomedIn.Label, zoomedOut.Label);
+        Assert.IsGreaterThan(zoomedIn.DistanceMeters, zoomedOut.DistanceMeters);
+    }
+
+    [TestMethod]
+    public void ScaleBar_IsVisibleWhenViewingSavedWalkAndHidesOnClose()
+    {
+        RaiseMapScale(2.0);
+        Assert.IsFalse(_vm.IsScaleBarVisible);
+
+        _vm.ShowWalk(SavedWalk());
+        Assert.IsTrue(_vm.IsScaleBarVisible);
+
+        _vm.CloseWalkCommand.Execute(null);
+        Assert.IsFalse(_vm.IsScaleBarVisible);
+    }
+
+    [TestMethod]
+    public void ScaleBar_AdoptsExistingMapScaleInConstructor()
+    {
+        _map.MetersPerPixel.Returns(1.4);
+        using var vm = CreateViewModel();
+
+        Assert.IsTrue(vm.ScaleBar.HasData);
+        Assert.IsFalse(vm.IsScaleBarVisible);
+
+        vm.ShowWalk(SavedWalk());
+        Assert.IsTrue(vm.IsScaleBarVisible);
+    }
+
+    [TestMethod]
+    public void ScaleBar_HidesWhenScaleBecomesNull()
+    {
+        BeginWalk();
+        RaiseMapScale(1.4);
+        Assert.IsTrue(_vm.IsScaleBarVisible);
+
+        RaiseMapScale(null);
+
+        Assert.AreEqual(MapScaleBar.Empty, _vm.ScaleBar);
+        Assert.IsFalse(_vm.IsScaleBarVisible);
+    }
+
+    [TestMethod]
+    public void ScaleBar_NotShownWhileLocating()
+    {
+        RaiseMapScale(1.4);
+
+        _tracking.RaiseStateChanged(TrackingState.Locating);
+
+        Assert.IsFalse(_vm.IsScaleBarVisible);
+    }
+
+    [TestMethod]
+    public void ScaleBar_RaisesPropertyChangedWhenVisibilityOrScaleChanges()
+    {
+        var changed = new List<string?>();
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        RaiseMapScale(1.4);
+        BeginWalk();
+
+        CollectionAssert.Contains(changed, nameof(MainViewModel.ScaleBar));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.IsScaleBarVisible));
+    }
+
+    [TestMethod]
+    public void Dispose_StopsListeningForMapScaleChanges()
+    {
+        BeginWalk();
+        RaiseMapScale(1.4);
+        var before = _vm.ScaleBar;
+
+        _vm.Dispose();
+        RaiseMapScale(25.0);
+
+        Assert.AreEqual(before, _vm.ScaleBar);
+    }
 }

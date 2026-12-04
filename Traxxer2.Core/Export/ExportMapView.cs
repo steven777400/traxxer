@@ -1,4 +1,5 @@
 using Microsoft.Maui.Devices.Sensors;
+using Traxxer2.Core.Mapping;
 
 namespace Traxxer2.Core.Export;
 
@@ -26,6 +27,8 @@ public sealed class ExportMapView
     /// </summary>
     public const double DefaultTileScale = 2.7;
 
+    const double EarthCircumferenceMeters = 2 * Math.PI * 6_378_137.0;
+
     readonly double _left;
     readonly double _top;
     readonly int _width;
@@ -39,10 +42,20 @@ public sealed class ExportMapView
         _top = top;
         _width = width;
         _height = height;
+
+        var centerY = Math.Clamp(top + height / 2.0 / worldPixels, 0, 1);
+        var centerLatitude = Math.Atan(Math.Sinh(Math.PI * (1 - 2 * centerY))) * 180.0 / Math.PI;
+        MetersPerPixel = MapScaleBar.GroundMetersPerPixel(EarthCircumferenceMeters / worldPixels, centerLatitude);
     }
 
     public double WorldPixels { get; }
     public int TileZoom { get; }
+
+    /// <summary>
+    /// True ground meters per output image pixel at the center of the map, accounting for Web Mercator latitude
+    /// distortion.
+    /// </summary>
+    public double MetersPerPixel { get; }
 
     public static ExportMapView Fit(
         IReadOnlyList<Location> points,

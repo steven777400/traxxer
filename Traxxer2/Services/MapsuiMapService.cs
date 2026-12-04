@@ -37,6 +37,7 @@ public sealed class MapsuiMapService : IMapService
     const double ReturnRouteOutlineWidth = 10;
     const double MinPanPixels = 0.1;
     const double ChangeTolerance = 1e-9;
+    const double ScaleChangeTolerance = 1e-4;
 
     // What inverted OpenStreetMap land looks like, shown where dark tiles have not loaded yet.
     static readonly MapColor DarkMapBackground = MapColor.FromArgb(255, 30, 27, 21);
@@ -81,6 +82,7 @@ public sealed class MapsuiMapService : IMapService
     Location? _lastLocation;
     double? _heading;
     ViewState _lastView;
+    double? _lastMetersPerPixel;
     MRect? _fitBox;
     bool _isMovingProgrammatically;
 
@@ -89,6 +91,7 @@ public sealed class MapsuiMapService : IMapService
     public event EventHandler? UserMovedMap;
     public event EventHandler<MapMarker>? MarkerTapped;
     public event EventHandler? MapTapped;
+    public event EventHandler<double?>? ScaleChanged;
 
     public Location? Center
     {
@@ -106,6 +109,8 @@ public sealed class MapsuiMapService : IMapService
             return double.IsFinite(latitude) && double.IsFinite(longitude) ? new Location(latitude, longitude) : null;
         }
     }
+
+    public double? MetersPerPixel => _map is null ? null : ComputeMetersPerPixel(_map.Navigator.Viewport);
 
     /// <summary>
     /// Adds the base tiles and track layer to <paramref name="map"/> and starts driving it. When a different map
@@ -141,6 +146,7 @@ public sealed class MapsuiMapService : IMapService
         map.Navigator.RotationLock = true;
 
         _lastView = CaptureView(map);
+        NotifyScaleChanged();
         map.Navigator.ViewportChanged += OnViewportChanged;
         map.Tapped += OnMapTapped;
 
@@ -580,9 +586,39 @@ public sealed class MapsuiMapService : IMapService
             ApplyHeading();
 
         UpdateFlags(force: false);
+        NotifyScaleChanged();
 
         if (!_isMovingProgrammatically && IsUserPan(previous, current))
             UserMovedMap?.Invoke(this, EventArgs.Empty);
+    }
+
+    void NotifyScaleChanged()
+    {
+        var current = MetersPerPixel;
+        if (current is null && _lastMetersPerPixel is null)
+            return;
+
+        if (current is { } curr && _lastMetersPerPixel is { } prev
+            && Math.Abs(curr - prev) <= prev * ScaleChangeTolerance)
+        {
+            return;
+        }
+
+        _lastMetersPerPixel = current;
+        ScaleChanged?.Invoke(this, current);
+    }
+
+    static double? ComputeMetersPerPixel(Viewport viewport)
+    {
+        if (viewport.Width <= 0 || viewport.Height <= 0 || !double.IsFinite(viewport.Resolution) || viewport.Resolution <= 0)
+            return null;
+
+        var (_, latitude) = SphericalMercator.ToLonLat(viewport.CenterX, viewport.CenterY);
+        if (!double.IsFinite(latitude))
+            return null;
+
+        var metersPerPixel = MapScaleBar.GroundMetersPerPixel(viewport.Resolution, latitude);
+        return metersPerPixel > 0 ? metersPerPixel : null;
     }
 
     /// <summary>
