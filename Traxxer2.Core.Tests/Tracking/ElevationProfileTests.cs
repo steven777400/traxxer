@@ -25,6 +25,9 @@ public class ElevationProfileTests
     {
         Assert.IsFalse(ElevationProfile.Empty.HasData);
         Assert.AreEqual(0, ElevationProfile.Empty.Samples.Count);
+        Assert.AreEqual(0, ElevationProfile.Empty.GainMeters);
+        Assert.AreEqual(0, ElevationProfile.Empty.LossMeters);
+        Assert.AreEqual(0, ElevationProfile.Empty.NetChangeMeters);
     }
 
     [TestMethod]
@@ -301,5 +304,82 @@ public class ElevationProfileTests
 
         Assert.AreEqual(3, profile.Samples.Count);
         Assert.AreEqual(2 * StepMeters, profile.TotalDistanceMeters, 0.5);
+    }
+
+    // ---------------------------------------------------------------- Gain, loss and net change
+
+    [TestMethod]
+    public void From_FlatWalk_HasZeroGainLossAndNetChange()
+    {
+        var profile = ElevationProfile.From(Walk(100, 100, 100, 100));
+
+        Assert.AreEqual(0, profile.GainMeters, 1e-9);
+        Assert.AreEqual(0, profile.LossMeters, 1e-9);
+        Assert.AreEqual(0, profile.NetChangeMeters, 1e-9);
+    }
+
+    [TestMethod]
+    public void From_SteadyClimb_CountsAllChangeAsGain()
+    {
+        var profile = ElevationProfile.From(Walk(Altitudes(20, i => 100 + 2 * i)));
+        var expected = profile.Samples[^1].ElevationMeters - profile.Samples[0].ElevationMeters;
+
+        Assert.AreEqual(expected, profile.GainMeters, 1e-9);
+        Assert.AreEqual(0, profile.LossMeters, 1e-9);
+        Assert.AreEqual(expected, profile.NetChangeMeters, 1e-9);
+    }
+
+    [TestMethod]
+    public void From_SteadyDescent_CountsAllChangeAsLoss()
+    {
+        var profile = ElevationProfile.From(Walk(Altitudes(20, i => 200 - 2 * i)));
+        var expectedDrop = profile.Samples[0].ElevationMeters - profile.Samples[^1].ElevationMeters;
+
+        Assert.AreEqual(0, profile.GainMeters, 1e-9);
+        Assert.AreEqual(expectedDrop, profile.LossMeters, 1e-9);
+        Assert.AreEqual(-expectedDrop, profile.NetChangeMeters, 1e-9);
+    }
+
+    [TestMethod]
+    public void From_ClimbAndDescent_TracksGainAndLossSeparatelyWithMatchingNetChange()
+    {
+        // Up to a ridge, then down past the starting elevation.
+        // With the 5-point moving average, the profile starts at 105, peaks at 124 and ends at 90.
+        var altitudes = Walk(100, 105, 110, 115, 120, 125, 130, 125, 120, 115, 110, 105, 100, 95, 90, 85);
+
+        var profile = ElevationProfile.From(altitudes);
+
+        Assert.AreEqual(19, profile.GainMeters, 1e-9);
+        Assert.AreEqual(34, profile.LossMeters, 1e-9);
+        Assert.AreEqual(-15, profile.NetChangeMeters, 1e-9);
+        Assert.AreEqual(profile.Samples[^1].ElevationMeters - profile.Samples[0].ElevationMeters, profile.NetChangeMeters, 1e-9);
+    }
+
+    [TestMethod]
+    public void From_ResumedWalk_DoesNotCountTheElevationJumpAcrossTheGap()
+    {
+        var (points, resumeIndexes) = Resumed([0, 0, 0, 0], [100, 100, 100, 100]);
+
+        var profile = ElevationProfile.From(points, resumeIndexes);
+
+        Assert.AreEqual(0, profile.GainMeters, 1e-9);
+        Assert.AreEqual(0, profile.LossMeters, 1e-9);
+        Assert.AreEqual(0, profile.NetChangeMeters, 1e-9);
+    }
+
+    [TestMethod]
+    public void From_ResumedWalk_SumsGainAndLossFromEachWalkedStretch()
+    {
+        var stretch1 = Altitudes(10, i => 100 + 2 * i);
+        var stretch2 = Altitudes(10, i => 500 - 3 * i);
+        var (points, resumeIndexes) = Resumed(stretch1, stretch2);
+
+        var first = ElevationProfile.From(Walk(stretch1));
+        var second = ElevationProfile.From(Walk(stretch2));
+        var combined = ElevationProfile.From(points, resumeIndexes);
+
+        Assert.AreEqual(first.GainMeters + second.GainMeters, combined.GainMeters, 1e-9);
+        Assert.AreEqual(first.LossMeters + second.LossMeters, combined.LossMeters, 1e-9);
+        Assert.AreEqual(combined.GainMeters - combined.LossMeters, combined.NetChangeMeters, 1e-9);
     }
 }

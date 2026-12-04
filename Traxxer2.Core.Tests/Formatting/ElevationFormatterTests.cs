@@ -51,6 +51,55 @@ public class ElevationFormatterTests
     }
 
     [TestMethod]
+    public void FormatSigned_Positive_ShowsAPlusSign()
+    {
+        Assert.AreEqual("+328 ft", ElevationFormatter.FormatSigned(100, Invariant));
+    }
+
+    [TestMethod]
+    public void FormatSigned_Negative_ShowsAMinusSign()
+    {
+        Assert.AreEqual("-33 ft", ElevationFormatter.FormatSigned(-10, Invariant));
+    }
+
+    [TestMethod]
+    [DataRow(0.0)]
+    [DataRow(0.05)]
+    [DataRow(-0.05)]
+    public void FormatSigned_ZeroOrRoundsToZero_HasNoSign(double meters)
+    {
+        Assert.AreEqual("0 ft", ElevationFormatter.FormatSigned(meters, Invariant));
+    }
+
+    [TestMethod]
+    public void FormatSigned_UsesTheGivenCultureSigns()
+    {
+        var culture = (CultureInfo)Invariant.Clone();
+        culture.NumberFormat.PositiveSign = "^";
+        culture.NumberFormat.NegativeSign = "~";
+
+        Assert.AreEqual("^33 ft", ElevationFormatter.FormatSigned(10, culture));
+        Assert.AreEqual("~33 ft", ElevationFormatter.FormatSigned(-10, culture));
+    }
+
+    [TestMethod]
+    public void FormatSummary_FormatsNetGainAndLoss()
+    {
+        // -15.24 m = -50 ft, 36.576 m = 120 ft, 51.816 m = 170 ft.
+        Assert.AreEqual(
+            "Δ -50 ft · ↑ 120 ft · ↓ 170 ft",
+            ElevationFormatter.FormatSummary(-15.24, 36.576, 51.816, Invariant));
+    }
+
+    [TestMethod]
+    public void DescribeSummary_FormatsSpokenSummaryForScreenReaders()
+    {
+        Assert.AreEqual(
+            "Elevation change +50 ft, up 170 ft, down 120 ft.",
+            ElevationFormatter.DescribeSummary(15.24, 51.816, 36.576, Invariant));
+    }
+
+    [TestMethod]
     public void FormatOrPlaceholder_WithAnElevation_Formats()
     {
         Assert.AreEqual("328 ft", ElevationFormatter.FormatOrPlaceholder(100, Invariant));

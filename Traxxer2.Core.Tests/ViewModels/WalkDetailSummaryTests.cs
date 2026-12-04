@@ -75,6 +75,8 @@ public class WalkDetailSummaryTests
         Assert.IsTrue(summary.Elevation.HasData);
         Assert.AreEqual("328 ft", summary.MinElevationText);
         Assert.AreEqual("328 ft", summary.MaxElevationText);
+        Assert.AreEqual("Δ 0 ft · ↑ 0 ft · ↓ 0 ft", summary.ElevationSummaryText);
+        Assert.AreEqual("Elevation change 0 ft, up 0 ft, down 0 ft.", summary.ElevationSummaryDescription);
     }
 
     [TestMethod]
@@ -108,6 +110,8 @@ public class WalkDetailSummaryTests
         Assert.AreSame(ElevationProfile.Empty, summary.Elevation);
         Assert.AreEqual(ElevationFormatter.NoElevationText, summary.MinElevationText);
         Assert.AreEqual(ElevationFormatter.NoElevationText, summary.MaxElevationText);
+        Assert.AreEqual(string.Empty, summary.ElevationSummaryText);
+        Assert.AreEqual(string.Empty, summary.ElevationSummaryDescription);
     }
 
     [TestMethod]
@@ -141,6 +145,41 @@ public class WalkDetailSummaryTests
         Assert.IsTrue(summary.HasElevation);
         Assert.HasCount(4, summary.Elevation.Samples);
         Assert.AreEqual(20, summary.Elevation.TotalDistanceMeters, 0.5);
+        Assert.AreEqual(
+            ElevationFormatter.FormatSummary(
+                summary.Elevation.NetChangeMeters,
+                summary.Elevation.GainMeters,
+                summary.Elevation.LossMeters,
+                Invariant),
+            summary.ElevationSummaryText);
+    }
+
+    [TestMethod]
+    public void From_WalkWithClimbAndDescent_FormatsElevationSummary()
+    {
+        var origin = LocationBuilder.At(accuracy: 5, altitude: 100);
+        double[] altitudes = [100, 105, 110, 115, 120, 125, 130, 125, 120, 115, 110, 105, 100, 95, 90, 85];
+        var walk = WalkBuilder.Create(points:
+        [
+            .. altitudes.Select((altitude, i) => origin.MetersNorthOf(i * 10, accuracy: 5, altitude: altitude)),
+        ]);
+
+        var summary = WalkDetailSummary.From(walk, Invariant);
+
+        Assert.AreEqual(
+            ElevationFormatter.FormatSummary(
+                summary.Elevation.NetChangeMeters,
+                summary.Elevation.GainMeters,
+                summary.Elevation.LossMeters,
+                Invariant),
+            summary.ElevationSummaryText);
+        Assert.AreEqual(
+            ElevationFormatter.DescribeSummary(
+                summary.Elevation.NetChangeMeters,
+                summary.Elevation.GainMeters,
+                summary.Elevation.LossMeters,
+                Invariant),
+            summary.ElevationSummaryDescription);
     }
 
     [TestMethod]

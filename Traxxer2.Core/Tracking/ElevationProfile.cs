@@ -28,11 +28,15 @@ public readonly record struct ElevationSample(double DistanceMeters, double Elev
 /// <param name="MinMeters">The lowest smoothed elevation, in meters.</param>
 /// <param name="MaxMeters">The highest smoothed elevation, in meters.</param>
 /// <param name="TotalDistanceMeters">The distance walked between the first and the last sample, in meters.</param>
+/// <param name="GainMeters">The total smoothed ascent across the walked stretches, in meters.</param>
+/// <param name="LossMeters">The total smoothed descent across the walked stretches, in meters (non-negative).</param>
 public sealed record ElevationProfile(
     IReadOnlyList<ElevationSample> Samples,
     double MinMeters,
     double MaxMeters,
-    double TotalDistanceMeters)
+    double TotalDistanceMeters,
+    double GainMeters = 0,
+    double LossMeters = 0)
 {
     /// <summary>The fewest altitude readings needed to draw a profile.</summary>
     public const int MinSamples = 2;
@@ -49,11 +53,15 @@ public sealed record ElevationProfile(
     /// <summary>True when there are enough readings to draw a profile.</summary>
     public bool HasData => Samples.Count >= MinSamples;
 
+    /// <summary>The net elevation change across the walked stretches (<see cref="GainMeters"/> minus <see cref="LossMeters"/>), in meters.</summary>
+    public double NetChangeMeters => GainMeters - LossMeters;
+
     /// <summary>
     /// Builds the profile of a track. Points without an altitude (or with a non-finite one) are skipped, but the
     /// distance they cover still counts. The gaps of a resumed walk (see <see cref="WalkSummary.ResumeIndexes"/>) cover
-    /// no distance: the elevation just steps where the walk picks up again, and neither side of a gap is smoothed into
-    /// the other. Returns <see cref="Empty"/> when fewer than <see cref="MinSamples"/> points have an altitude.
+    /// no distance and contribute no gain or loss: the elevation just steps where the walk picks up again, and neither
+    /// side of a gap is smoothed into the other. Returns <see cref="Empty"/> when fewer than <see cref="MinSamples"/>
+    /// points have an altitude.
     /// </summary>
     public static ElevationProfile From(IReadOnlyList<Location> points, IReadOnlyList<int>? resumeIndexes = null)
     {
@@ -62,6 +70,8 @@ public sealed record ElevationProfile(
         var distances = new List<double>();
         var smoothed = new List<double>();
         var traveled = 0.0;
+        var gain = 0.0;
+        var loss = 0.0;
 
         foreach (var section in TrackSections.Split(points, resumeIndexes).Walked)
         {
@@ -82,7 +92,17 @@ public sealed record ElevationProfile(
                 }
             }
 
-            smoothed.AddRange(Smooth(sectionElevations));
+            var sectionSmoothed = Smooth(sectionElevations);
+            for (var i = 1; i < sectionSmoothed.Length; i++)
+            {
+                var delta = sectionSmoothed[i] - sectionSmoothed[i - 1];
+                if (delta > 0)
+                    gain += delta;
+                else if (delta < 0)
+                    loss -= delta;
+            }
+
+            smoothed.AddRange(sectionSmoothed);
         }
 
         if (smoothed.Count < MinSamples)
@@ -105,7 +125,7 @@ public sealed record ElevationProfile(
             max = Math.Max(max, elevation);
         }
 
-        return new ElevationProfile(samples, min, max, samples[^1].DistanceMeters);
+        return new ElevationProfile(samples, min, max, samples[^1].DistanceMeters, gain, loss);
     }
 
     /// <summary>A centered moving average; the window shrinks at both ends so the first and last samples stay anchored.</summary>

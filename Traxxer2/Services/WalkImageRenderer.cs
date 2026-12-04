@@ -22,6 +22,7 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
     const int ImageWidth = 1080;
     const int MapHeight = 1080;
     const int BandHeight = 600;
+    const int ElevationSummaryHeight = 46;
     const int TitleLineHeight = 64;
     const float Padding = 48;
     const float RouteWidth = 8;
@@ -57,7 +58,10 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
             var titleLines = TextWrapper.Wrap(titleText, maxTextWidth, s => MeasureWithFallback(s, titleFont));
             var titleLineHeight = Math.Max(TitleLineHeight, (int)MathF.Ceiling(titleFont.Spacing));
             var extraTitleHeight = Math.Max(0, titleLines.Count - 1) * titleLineHeight;
-            var bandHeight = BandHeight + extraTitleHeight;
+            var extraElevationHeight = detail.HasElevation && !string.IsNullOrEmpty(detail.ElevationSummaryText)
+                ? ElevationSummaryHeight
+                : 0;
+            var bandHeight = BandHeight + extraTitleHeight + extraElevationHeight;
 
             var info = new SKImageInfo(ImageWidth, MapHeight + bandHeight);
             using var surface = SKSurface.Create(info);
@@ -286,12 +290,13 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
     {
         using var dateFont = new SKFont(regular, 34);
         using var labelFont = new SKFont(regular, 32);
+        using var elevationSummaryFont = new SKFont(regular, 36);
         using var valueFont = new SKFont(bold, 48);
         using var text = new SKPaint { Color = TextColor, IsAntialias = true };
         using var secondary = new SKPaint { Color = SecondaryTextColor, IsAntialias = true };
 
         var maxTextWidth = ImageWidth - 2 * Padding;
-        var extraTitleHeight = bandHeight - BandHeight;
+        var extraTitleHeight = Math.Max(0, titleLines.Count - 1) * titleLineHeight;
         var y = top + Padding + 48;
         for (var i = 0; i < titleLines.Count; i++)
         {
@@ -310,7 +315,16 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
         var graphTop = top + 190 + extraTitleHeight;
         var graph = new SKRect(Padding, graphTop, ImageWidth - Padding, graphTop + 200);
         if (detail.HasElevation)
+        {
             DrawElevation(canvas, detail, graph, labelFont, secondary);
+
+            if (!string.IsNullOrEmpty(detail.ElevationSummaryText))
+            {
+                var summary = Ellipsize(detail.ElevationSummaryText, elevationSummaryFont, maxTextWidth);
+                var summaryWidth = MeasureWithFallback(summary, elevationSummaryFont);
+                DrawTextWithFallback(canvas, summary, (ImageWidth - summaryWidth) / 2, graph.Bottom + 46, elevationSummaryFont, text);
+            }
+        }
 
         var labelY = top + bandHeight - Padding - 64;
         var valueY = top + bandHeight - Padding;

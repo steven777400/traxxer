@@ -21,6 +21,28 @@ public static class ElevationFormatter
         return string.Create(provider ?? CultureInfo.CurrentCulture, $"{feet:0} ft");
     }
 
+    /// <summary>Formats a signed elevation difference as e.g. "+45 ft", "-50 ft", or "0 ft".</summary>
+    public static string FormatSigned(double meters, IFormatProvider? provider = null)
+    {
+        var culture = provider ?? CultureInfo.CurrentCulture;
+        var feet = Math.Round(MetersToFeet(meters)) + 0.0;
+        if (feet > 0)
+        {
+            var plus = NumberFormatInfo.GetInstance(culture).PositiveSign;
+            return string.Create(culture, $"{plus}{feet:0} ft");
+        }
+
+        return string.Create(culture, $"{feet:0} ft");
+    }
+
+    /// <summary>Formats net elevation change, total climb and total descent as e.g. "Δ -50 ft · ↑ 120 ft · ↓ 170 ft".</summary>
+    public static string FormatSummary(double netMeters, double gainMeters, double lossMeters, IFormatProvider? provider = null) =>
+        $"Δ {FormatSigned(netMeters, provider)} · ↑ {Format(gainMeters, provider)} · ↓ {Format(lossMeters, provider)}";
+
+    /// <summary>A spoken-style summary of net elevation change, total climb and total descent, for screen readers.</summary>
+    public static string DescribeSummary(double netMeters, double gainMeters, double lossMeters, IFormatProvider? provider = null) =>
+        $"Elevation change {FormatSigned(netMeters, provider)}, up {Format(gainMeters, provider)}, down {Format(lossMeters, provider)}.";
+
     /// <summary>Like <see cref="Format"/>, but returns <see cref="NoElevationText"/> when the elevation is unknown (null or not finite).</summary>
     public static string FormatOrPlaceholder(double? meters, IFormatProvider? provider = null) =>
         meters is { } value && double.IsFinite(value) ? Format(value, provider) : NoElevationText;

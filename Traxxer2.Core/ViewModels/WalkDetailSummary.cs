@@ -36,6 +36,12 @@ public sealed record WalkDetailSummary(
     /// <summary>The highest elevation of the walk, e.g. "412 ft".</summary>
     public string MaxElevationText { get; init; } = ElevationFormatter.NoElevationText;
 
+    /// <summary>The net elevation change, total climb and total descent, e.g. "Δ -50 ft · ↑ 120 ft · ↓ 170 ft", or empty when the walk has no elevation data.</summary>
+    public string ElevationSummaryText { get; init; } = string.Empty;
+
+    /// <summary>A spoken-style summary of <see cref="ElevationSummaryText"/> for screen readers, or empty when the walk has no elevation data.</summary>
+    public string ElevationSummaryDescription { get; init; } = string.Empty;
+
     /// <summary>True when the walk has enough altitude data to draw its elevation graph.</summary>
     public bool HasElevation => Elevation.HasData;
 
@@ -59,6 +65,12 @@ public sealed record WalkDetailSummary(
         var maxElevationText = elevation.HasData
             ? ElevationFormatter.Format(elevation.MaxMeters, provider)
             : ElevationFormatter.NoElevationText;
+        var elevationSummaryText = elevation.HasData
+            ? ElevationFormatter.FormatSummary(elevation.NetChangeMeters, elevation.GainMeters, elevation.LossMeters, provider)
+            : string.Empty;
+        var elevationSummaryDescription = elevation.HasData
+            ? ElevationFormatter.DescribeSummary(elevation.NetChangeMeters, elevation.GainMeters, elevation.LossMeters, provider)
+            : string.Empty;
 
         var description = $"Length {lengthText}, time {timeText}, average speed {speedText}.";
 
@@ -69,6 +81,8 @@ public sealed record WalkDetailSummary(
             Elevation = elevation,
             MinElevationText = minElevationText,
             MaxElevationText = maxElevationText,
+            ElevationSummaryText = elevationSummaryText,
+            ElevationSummaryDescription = elevationSummaryDescription,
         };
     }
 }

@@ -327,10 +327,18 @@
                        IsVisible="{Binding WalkDetail.HasName}" />
             </VerticalStackLayout>
 
-            <controls:ElevationGraphView Profile="{Binding WalkDetail.Elevation}"
-                                         MinText="{Binding WalkDetail.MinElevationText}"
-                                         MaxText="{Binding WalkDetail.MaxElevationText}"
-                                         IsVisible="{Binding WalkDetail.HasElevation}" />
+            <VerticalStackLayout Spacing="4"
+                                 IsVisible="{Binding WalkDetail.HasElevation}">
+                <controls:ElevationGraphView Profile="{Binding WalkDetail.Elevation}"
+                                             MinText="{Binding WalkDetail.MinElevationText}"
+                                             MaxText="{Binding WalkDetail.MaxElevationText}" />
+
+                <Label Text="{Binding WalkDetail.ElevationSummaryText}"
+                       FontSize="15"
+                       HorizontalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light=#212121, Dark=#F0F0F0}"
+                       SemanticProperties.Description="{Binding WalkDetail.ElevationSummaryDescription}" />
+            </VerticalStackLayout>
 
             <Grid ColumnDefinitions="*,*,*"
                   SemanticProperties.Description="{Binding WalkDetail.Description}">
