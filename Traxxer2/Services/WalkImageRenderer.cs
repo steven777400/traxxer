@@ -5,6 +5,7 @@ using BruTile.Cache;
 using SkiaSharp;
 using Svg.Skia;
 using Traxxer2.Core.Abstractions;
+using Traxxer2.Core.Export;
 using Traxxer2.Core.Mapping;
 using Traxxer2.Core.Tracking;
 using Traxxer2.Core.ViewModels;
@@ -21,6 +22,7 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
     const int ImageWidth = 1080;
     const int MapHeight = 1080;
     const int BandHeight = 600;
+    const int TitleLineHeight = 64;
     const int TileSize = 256;
     const double MaxZoom = 18;
     const double FitMarginFraction = 0.15;
@@ -46,13 +48,27 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
 
         try
         {
-            var info = new SKImageInfo(ImageWidth, MapHeight + BandHeight);
+            // The image shows only the day of the walk, not the time it started.
+            var dateText = walk.StartedAt.ToLocalTime().ToString("ddd, MMM d, yyyy", CultureInfo.CurrentCulture);
+            var titleText = detail.HasName ? detail.Name! : dateText;
+            var maxTextWidth = ImageWidth - 2 * Padding;
+
+            using var bold = SKTypeface.FromFamilyName("sans-serif", SKFontStyle.Bold);
+            using var regular = SKTypeface.FromFamilyName("sans-serif", SKFontStyle.Normal);
+            using var titleFont = new SKFont(bold, 52);
+
+            var titleLines = TextWrapper.Wrap(titleText, maxTextWidth, s => MeasureWithFallback(s, titleFont));
+            var titleLineHeight = Math.Max(TitleLineHeight, (int)MathF.Ceiling(titleFont.Spacing));
+            var extraTitleHeight = Math.Max(0, titleLines.Count - 1) * titleLineHeight;
+            var bandHeight = BandHeight + extraTitleHeight;
+
+            var info = new SKImageInfo(ImageWidth, MapHeight + bandHeight);
             using var surface = SKSurface.Create(info);
             var canvas = surface.Canvas;
             canvas.Clear(SKColors.White);
 
             DrawMap(canvas, view, tiles, walk.Points, walk.ResumeIndexes, walk.Stops, UTurnDetector.Find(walk.Points, walk.Stops));
-            DrawBand(canvas, walk, detail, MapHeight);
+            DrawBand(canvas, detail, MapHeight, bandHeight, bold, regular, titleFont, titleLines, titleLineHeight, dateText);
 
             using var image = surface.Snapshot();
             using var data = image.Encode(SKEncodedImageFormat.Png, 100);
@@ -253,24 +269,34 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
         canvas.DrawText(text, ImageWidth - 12, MapHeight - 14, SKTextAlign.Right, font, paint);
     }
 
-    static void DrawBand(SKCanvas canvas, WalkSummary walk, WalkDetailSummary detail, float top)
+    static void DrawBand(
+        SKCanvas canvas,
+        WalkDetailSummary detail,
+        float top,
+        int bandHeight,
+        SKTypeface bold,
+        SKTypeface regular,
+        SKFont titleFont,
+        IReadOnlyList<string> titleLines,
+        int titleLineHeight,
+        string dateText)
     {
-        using var bold = SKTypeface.FromFamilyName("sans-serif", SKFontStyle.Bold);
-        using var regular = SKTypeface.FromFamilyName("sans-serif", SKFontStyle.Normal);
-        using var titleFont = new SKFont(bold, 52);
         using var dateFont = new SKFont(regular, 34);
         using var labelFont = new SKFont(regular, 32);
         using var valueFont = new SKFont(bold, 48);
         using var text = new SKPaint { Color = TextColor, IsAntialias = true };
         using var secondary = new SKPaint { Color = SecondaryTextColor, IsAntialias = true };
 
-        // The image shows only the day of the walk, not the time it started.
-        var dateText = walk.StartedAt.ToLocalTime().ToString("ddd, MMM d, yyyy", CultureInfo.CurrentCulture);
-        var titleText = detail.HasName ? detail.Name! : dateText;
-
         var maxTextWidth = ImageWidth - 2 * Padding;
+        var extraTitleHeight = bandHeight - BandHeight;
         var y = top + Padding + 48;
-        DrawTextWithFallback(canvas, Ellipsize(titleText, titleFont, maxTextWidth), Padding, y, titleFont, text);
+        for (var i = 0; i < titleLines.Count; i++)
+        {
+            if (i > 0)
+                y += titleLineHeight;
+
+            DrawTextWithFallback(canvas, titleLines[i], Padding, y, titleFont, text);
+        }
 
         if (detail.HasName)
         {
@@ -278,13 +304,13 @@ public sealed class WalkImageRenderer(HttpClient http, IPersistentCache<byte[]> 
             DrawTextWithFallback(canvas, Ellipsize(dateText, dateFont, maxTextWidth), Padding, y, dateFont, secondary);
         }
 
-        var graphTop = top + 190;
+        var graphTop = top + 190 + extraTitleHeight;
         var graph = new SKRect(Padding, graphTop, ImageWidth - Padding, graphTop + 200);
         if (detail.HasElevation)
             DrawElevation(canvas, detail, graph, labelFont, secondary);
 
-        var labelY = top + BandHeight - Padding - 64;
-        var valueY = top + BandHeight - Padding;
+        var labelY = top + bandHeight - Padding - 64;
+        var valueY = top + bandHeight - Padding;
         string[] labels = ["Length", "Time", "Avg speed"];
         string[] values = [detail.LengthText, detail.TimeText, detail.SpeedText];
         var columnWidth = (ImageWidth - 2 * Padding) / 3;
