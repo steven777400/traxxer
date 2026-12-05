@@ -2,6 +2,22 @@ using Microsoft.Maui.Devices.Sensors;
 
 namespace Traxxer2.Core.Tracking;
 
+/// <summary>Recent direction of elevation change over the latest stretch of a walk.</summary>
+public enum ElevationTrend
+{
+    /// <summary>No trend is available (the profile has no elevation data).</summary>
+    None,
+
+    /// <summary>Elevation has stayed roughly level over the recent window.</summary>
+    Steady,
+
+    /// <summary>Elevation has been climbing over the recent window.</summary>
+    Up,
+
+    /// <summary>Elevation has been descending over the recent window.</summary>
+    Down,
+}
+
 /// <summary>One point of an <see cref="ElevationProfile"/>: how far along the walk it is and how high it is.</summary>
 /// <param name="DistanceMeters">Distance walked since the first sample, in meters.</param>
 /// <param name="ElevationMeters">Smoothed elevation in meters, as reported by the device.</param>
@@ -30,19 +46,27 @@ public readonly record struct ElevationSample(double DistanceMeters, double Elev
 /// <param name="TotalDistanceMeters">The distance walked between the first and the last sample, in meters.</param>
 /// <param name="GainMeters">The total smoothed ascent across the walked stretches, in meters.</param>
 /// <param name="LossMeters">The total smoothed descent across the walked stretches, in meters (non-negative).</param>
+/// <param name="RecentTrend">Whether the walk has recently been climbing, descending or steady over <see cref="TrendWindowMeters"/>.</param>
 public sealed record ElevationProfile(
     IReadOnlyList<ElevationSample> Samples,
     double MinMeters,
     double MaxMeters,
     double TotalDistanceMeters,
     double GainMeters = 0,
-    double LossMeters = 0)
+    double LossMeters = 0,
+    ElevationTrend RecentTrend = ElevationTrend.None)
 {
     /// <summary>The fewest altitude readings needed to draw a profile.</summary>
     public const int MinSamples = 2;
 
     /// <summary>The most samples a profile keeps.</summary>
     public const int MaxSamples = 300;
+
+    /// <summary>How far back (in meters walked) <see cref="RecentTrend"/> compares the current elevation.</summary>
+    public const double TrendWindowMeters = 50;
+
+    /// <summary>Minimum smoothed elevation change (in meters) over <see cref="TrendWindowMeters"/> to report up or down instead of steady.</summary>
+    public const double TrendThresholdMeters = 2;
 
     /// <summary>How many neighbours on each side are averaged into a sample when smoothing.</summary>
     const int SmoothingRadius = 2;
@@ -72,9 +96,12 @@ public sealed record ElevationProfile(
         var traveled = 0.0;
         var gain = 0.0;
         var loss = 0.0;
+        List<double>? lastSectionDistances = null;
+        double[]? lastSectionSmoothed = null;
 
         foreach (var section in TrackSections.Split(points, resumeIndexes).Walked)
         {
+            var sectionDistances = new List<double>();
             var sectionElevations = new List<double>();
             Location? previous = null;
 
@@ -88,6 +115,7 @@ public sealed record ElevationProfile(
                 if (point.Altitude is { } altitude && double.IsFinite(altitude))
                 {
                     distances.Add(traveled);
+                    sectionDistances.Add(traveled);
                     sectionElevations.Add(altitude);
                 }
             }
@@ -100,6 +128,12 @@ public sealed record ElevationProfile(
                     gain += delta;
                 else if (delta < 0)
                     loss -= delta;
+            }
+
+            if (sectionSmoothed.Length > 0)
+            {
+                lastSectionDistances = sectionDistances;
+                lastSectionSmoothed = sectionSmoothed;
             }
 
             smoothed.AddRange(sectionSmoothed);
@@ -125,7 +159,50 @@ public sealed record ElevationProfile(
             max = Math.Max(max, elevation);
         }
 
-        return new ElevationProfile(samples, min, max, samples[^1].DistanceMeters, gain, loss);
+        var trend = ComputeRecentTrend(lastSectionDistances!, lastSectionSmoothed!);
+
+        return new ElevationProfile(samples, min, max, samples[^1].DistanceMeters, gain, loss, trend);
+    }
+
+    /// <summary>
+    /// Compares the latest smoothed elevation in the final walked stretch against the smoothed elevation
+    /// <see cref="TrendWindowMeters"/> earlier in that same stretch (linearly interpolated when needed), so resume
+    /// gaps never manufacture a climb or descent.
+    /// </summary>
+    static ElevationTrend ComputeRecentTrend(List<double> sectionDistances, double[] sectionSmoothed)
+    {
+        if (sectionSmoothed.Length < 2)
+            return ElevationTrend.Steady;
+
+        var currentDistance = sectionDistances[^1];
+        var currentElevation = sectionSmoothed[^1];
+        var targetDistance = currentDistance - TrendWindowMeters;
+
+        double referenceElevation;
+        if (sectionDistances[0] >= targetDistance)
+        {
+            referenceElevation = sectionSmoothed[0];
+        }
+        else
+        {
+            var i = sectionDistances.Count - 2;
+            while (i > 0 && sectionDistances[i] > targetDistance)
+                i--;
+
+            var d0 = sectionDistances[i];
+            var d1 = sectionDistances[i + 1];
+            var span = d1 - d0;
+            var t = span > 0 ? (targetDistance - d0) / span : 0;
+            referenceElevation = sectionSmoothed[i] + t * (sectionSmoothed[i + 1] - sectionSmoothed[i]);
+        }
+
+        var delta = currentElevation - referenceElevation;
+        if (delta >= TrendThresholdMeters)
+            return ElevationTrend.Up;
+        if (delta <= -TrendThresholdMeters)
+            return ElevationTrend.Down;
+
+        return ElevationTrend.Steady;
     }
 
     /// <summary>A centered moving average; the window shrinks at both ends so the first and last samples stay anchored.</summary>

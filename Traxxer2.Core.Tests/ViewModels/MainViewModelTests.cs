@@ -1155,6 +1155,9 @@ public class MainViewModelTests
     {
         Assert.IsFalse(_vm.HasElevationData);
         Assert.AreSame(ElevationProfile.Empty, _vm.Elevation);
+        Assert.AreEqual(ElevationTrend.None, _vm.ElevationTrend);
+        Assert.IsFalse(_vm.IsCompassElevationVisible);
+        Assert.IsTrue(_vm.IsElevationCurrentLabelVisible);
         Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.MinElevationText);
         Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.MaxElevationText);
         Assert.AreEqual(ElevationFormatter.NoElevationText, _vm.CurrentElevationText);
@@ -1256,6 +1259,8 @@ public class MainViewModelTests
 
         CollectionAssert.Contains(changed, nameof(MainViewModel.Elevation));
         CollectionAssert.Contains(changed, nameof(MainViewModel.HasElevationData));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.ElevationTrend));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.IsCompassElevationVisible));
         CollectionAssert.Contains(changed, nameof(MainViewModel.MinElevationText));
         CollectionAssert.Contains(changed, nameof(MainViewModel.MaxElevationText));
         CollectionAssert.Contains(changed, nameof(MainViewModel.CurrentElevationText));
@@ -1315,6 +1320,78 @@ public class MainViewModelTests
 
         Assert.IsTrue(vm.HasElevationData);
         Assert.AreEqual("328 ft", vm.CurrentElevationText);
+    }
+
+    [TestMethod]
+    public void TrackUpdated_ExposesRecentElevationTrend()
+    {
+        WalkWithAltitudes(100, 102, 104, 106, 108, 110);
+        Assert.AreEqual(ElevationTrend.Up, _vm.ElevationTrend);
+
+        _session.Stop();
+        WalkWithAltitudes(110, 108, 106, 104, 102, 100);
+        Assert.AreEqual(ElevationTrend.Down, _vm.ElevationTrend);
+
+        _session.Stop();
+        WalkWithAltitudes(100, 100, 100, 100, 100, 100);
+        Assert.AreEqual(ElevationTrend.Steady, _vm.ElevationTrend);
+    }
+
+    [TestMethod]
+    public void ToggleOrientation_WhileTrackingWithElevation_ShowsCompassElevationAndHidesSmallCurrentLabel()
+    {
+        WalkWithAltitudes(100, 102, 104, 106, 108, 110);
+
+        Assert.IsFalse(_vm.IsCompassElevationVisible);
+        Assert.IsTrue(_vm.IsElevationCurrentLabelVisible);
+
+        var changed = new List<string?>();
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _vm.ToggleOrientationCommand.Execute(null);
+
+        Assert.IsTrue(_vm.IsCompassElevationVisible);
+        Assert.IsFalse(_vm.IsElevationCurrentLabelVisible);
+        CollectionAssert.Contains(changed, nameof(MainViewModel.IsCompassElevationVisible));
+        CollectionAssert.Contains(changed, nameof(MainViewModel.IsElevationCurrentLabelVisible));
+
+        _vm.ToggleOrientationCommand.Execute(null);
+
+        Assert.IsFalse(_vm.IsCompassElevationVisible);
+        Assert.IsTrue(_vm.IsElevationCurrentLabelVisible);
+    }
+
+    [TestMethod]
+    public void ToggleOrientation_WithoutElevationData_ShowsCompassElevationOnlyOnceDataArrives()
+    {
+        var start = LocationBuilder.At(40.0, -75.0, accuracy: 5, altitude: 100);
+        BeginWalk(start);
+
+        _vm.ToggleOrientationCommand.Execute(null);
+
+        Assert.IsTrue(_vm.IsCompassOverlayVisible);
+        Assert.IsFalse(_vm.IsCompassElevationVisible);
+        Assert.IsFalse(_vm.IsElevationCurrentLabelVisible);
+
+        _session.Process(start.MetersNorthOf(10, accuracy: 5, secondsLater: 5, altitude: 100));
+        _tracking.RaiseTrackUpdated();
+
+        Assert.IsTrue(_vm.IsCompassElevationVisible);
+        Assert.AreEqual(ElevationTrend.Steady, _vm.ElevationTrend);
+    }
+
+    [TestMethod]
+    public void StateChanged_ToIdleFromCompassMode_HidesCompassElevationAndRestoresSmallCurrentLabel()
+    {
+        WalkWithAltitudes(100, 102, 104, 106, 108, 110);
+        _vm.ToggleOrientationCommand.Execute(null);
+        Assert.IsTrue(_vm.IsCompassElevationVisible);
+
+        _session.Stop();
+        _tracking.RaiseStateChanged(TrackingState.Idle);
+
+        Assert.IsFalse(_vm.IsCompassElevationVisible);
+        Assert.IsTrue(_vm.IsElevationCurrentLabelVisible);
     }
 
     // ---------------------------------------------------------------- OnUnloaded

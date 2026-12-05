@@ -28,6 +28,7 @@ public class ElevationProfileTests
         Assert.AreEqual(0, ElevationProfile.Empty.GainMeters);
         Assert.AreEqual(0, ElevationProfile.Empty.LossMeters);
         Assert.AreEqual(0, ElevationProfile.Empty.NetChangeMeters);
+        Assert.AreEqual(ElevationTrend.None, ElevationProfile.Empty.RecentTrend);
     }
 
     [TestMethod]
@@ -381,5 +382,113 @@ public class ElevationProfileTests
         Assert.AreEqual(first.GainMeters + second.GainMeters, combined.GainMeters, 1e-9);
         Assert.AreEqual(first.LossMeters + second.LossMeters, combined.LossMeters, 1e-9);
         Assert.AreEqual(combined.GainMeters - combined.LossMeters, combined.NetChangeMeters, 1e-9);
+    }
+
+    // ---------------------------------------------------------------- Recent trend
+
+    [TestMethod]
+    public void From_FlatWalk_HasSteadyRecentTrend()
+    {
+        var profile = ElevationProfile.From(Walk(100, 100, 100, 100, 100, 100, 100));
+
+        Assert.AreEqual(ElevationTrend.Steady, profile.RecentTrend);
+    }
+
+    [TestMethod]
+    public void From_ChangeSmallerThanThresholdOverRecentWindow_HasSteadyRecentTrend()
+    {
+        // 0.25 m per 10 m step = 1.25 m over the 50 m window, well below the 2 m threshold.
+        var profile = ElevationProfile.From(Walk(Altitudes(10, i => 100 + 0.25 * i)));
+
+        Assert.AreEqual(ElevationTrend.Steady, profile.RecentTrend);
+    }
+
+    [TestMethod]
+    public void From_RecentClimbAboveThreshold_HasUpRecentTrend()
+    {
+        var profile = ElevationProfile.From(Walk(Altitudes(8, i => 100 + i)));
+
+        Assert.AreEqual(ElevationTrend.Up, profile.RecentTrend);
+    }
+
+    [TestMethod]
+    public void From_RecentDescentAboveThreshold_HasDownRecentTrend()
+    {
+        var profile = ElevationProfile.From(Walk(Altitudes(8, i => 100 - i)));
+
+        Assert.AreEqual(ElevationTrend.Down, profile.RecentTrend);
+    }
+
+    [TestMethod]
+    public void From_ClimbFollowedByFlatLast50Meters_HasSteadyRecentTrend()
+    {
+        // Climbs 30 m in the first 60 m, then walks flat for 80 m so the recent 50 m window is level.
+        var profile = ElevationProfile.From(Walk(100, 105, 110, 115, 120, 125, 130, 130, 130, 130, 130, 130, 130, 130, 130));
+
+        Assert.AreEqual(ElevationTrend.Steady, profile.RecentTrend);
+    }
+
+    [TestMethod]
+    public void From_ClimbFollowedByRecentDescent_HasDownRecentTrend()
+    {
+        // Net elevation change is still strongly positive, but the last 50 m are descending.
+        var profile = ElevationProfile.From(Walk(100, 110, 120, 130, 140, 150, 148, 146, 144, 142, 140, 138));
+
+        Assert.IsGreaterThan(0, profile.NetChangeMeters);
+        Assert.AreEqual(ElevationTrend.Down, profile.RecentTrend);
+    }
+
+    [TestMethod]
+    public void From_ShortWalkUnderWindow_ComparesAgainstStartOfWalk()
+    {
+        var profile = ElevationProfile.From(Walk(100, 102, 104, 106));
+
+        Assert.AreEqual(ElevationTrend.Up, profile.RecentTrend);
+    }
+
+    [TestMethod]
+    public void From_SparsePoints_InterpolatesReferenceElevationAtWindowDistance()
+    {
+        var origin = LocationBuilder.At(accuracy: 5);
+        double[] raw = [100, 100, 100, 100, 109, 113];
+        var points = raw.Select((alt, i) => origin.MetersNorthOf(i * 40, accuracy: 5, altitude: alt)).ToArray();
+
+        // Smoothed tail: 120 m -> 104.4, 160 m -> 105.5, 200 m -> 107.333.
+        // Snapping forward to 160 m gives +1.833 m (Steady), while interpolating at 150 m gives 105.225 -> +2.108 m (Up).
+        var profile = ElevationProfile.From(points);
+
+        Assert.AreEqual(ElevationTrend.Up, profile.RecentTrend);
+    }
+
+    [TestMethod]
+    public void From_VeryLongThinnedWalk_ComputesRecentTrendFromUnthinnedTail()
+    {
+        const int count = 1000;
+        var altitudes = Altitudes(count, i => i < count - 6 ? 100.0 : 100.0 + (i - (count - 6)));
+
+        var profile = ElevationProfile.From(Walk(altitudes));
+
+        Assert.AreEqual(ElevationProfile.MaxSamples, profile.Samples.Count);
+        Assert.AreEqual(ElevationTrend.Up, profile.RecentTrend);
+    }
+
+    [TestMethod]
+    public void From_ResumedWalk_DoesNotTreatElevationJumpAcrossGapAsTrend()
+    {
+        var (points, resumeIndexes) = Resumed([0, 0, 0, 0], [100, 100, 100, 100]);
+
+        var profile = ElevationProfile.From(points, resumeIndexes);
+
+        Assert.AreEqual(ElevationTrend.Steady, profile.RecentTrend);
+    }
+
+    [TestMethod]
+    public void From_ResumedWalkWithSinglePointInNewStretch_IsSteady()
+    {
+        var (points, resumeIndexes) = Resumed([0, 5, 10, 15, 20, 25], [100]);
+
+        var profile = ElevationProfile.From(points, resumeIndexes);
+
+        Assert.AreEqual(ElevationTrend.Steady, profile.RecentTrend);
     }
 }

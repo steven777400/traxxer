@@ -27,6 +27,10 @@ namespace Traxxer2.Controls
             nameof(CurrentText), typeof(string), typeof(ElevationGraphView), string.Empty,
             propertyChanged: OnContentChanged);
 
+        public static readonly BindableProperty ShowCurrentLabelProperty = BindableProperty.Create(
+            nameof(ShowCurrentLabel), typeof(bool), typeof(ElevationGraphView), true,
+            propertyChanged: OnContentChanged);
+
         public static readonly BindableProperty PlaceholderTextProperty = BindableProperty.Create(
             nameof(PlaceholderText), typeof(string), typeof(ElevationGraphView), string.Empty,
             propertyChanged: OnContentChanged);
@@ -85,6 +89,13 @@ namespace Traxxer2.Controls
             set => SetValue(CurrentTextProperty, value);
         }
 
+        /// <summary>When false, hides the small "Now" pill (for example while compass mode shows the large elevation overlay).</summary>
+        public bool ShowCurrentLabel
+        {
+            get => (bool)GetValue(ShowCurrentLabelProperty);
+            set => SetValue(ShowCurrentLabelProperty, value);
+        }
+
         /// <summary>Shown in place of the graph while there is no elevation data.</summary>
         public string PlaceholderText
         {
@@ -107,7 +118,7 @@ namespace Traxxer2.Controls
             _drawable.Profile = profile;
             _drawable.MinLabel = hasData ? $"Min {MinText}" : string.Empty;
             _drawable.MaxLabel = hasData ? $"Max {MaxText}" : string.Empty;
-            _drawable.CurrentLabel = hasData && !string.IsNullOrEmpty(current) ? $"Now {current}" : null;
+            _drawable.CurrentLabel = hasData && ShowCurrentLabel && !string.IsNullOrEmpty(current) ? $"Now {current}" : null;
             _drawable.PlaceholderText = PlaceholderText;
             _drawable.IsDark = Application.Current?.RequestedTheme == AppTheme.Dark;
 

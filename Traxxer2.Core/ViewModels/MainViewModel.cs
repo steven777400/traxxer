@@ -79,6 +79,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [NotifyPropertyChangedFor(nameof(CanZoomToWalk))]
     [NotifyPropertyChangedFor(nameof(IsStatsVisible))]
     [NotifyPropertyChangedFor(nameof(IsCompassOverlayVisible))]
+    [NotifyPropertyChangedFor(nameof(IsCompassElevationVisible))]
+    [NotifyPropertyChangedFor(nameof(IsElevationCurrentLabelVisible))]
     [NotifyPropertyChangedFor(nameof(IsReturnInfoVisible))]
     [NotifyPropertyChangedFor(nameof(IsScaleBarVisible))]
     [NotifyCanExecuteChangedFor(nameof(ToggleOrientationCommand))]
@@ -92,6 +94,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCompassOverlayVisible))]
+    [NotifyPropertyChangedFor(nameof(IsCompassElevationVisible))]
+    [NotifyPropertyChangedFor(nameof(IsElevationCurrentLabelVisible))]
     bool _isTrackUp;
 
     /// <summary>The direction of travel from GPS, degrees clockwise from north; 0 until one is known.</summary>
@@ -115,6 +119,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     /// <summary>The elevation of the walk in progress against distance walked; empty until there are enough altitude readings.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasElevationData))]
+    [NotifyPropertyChangedFor(nameof(ElevationTrend))]
+    [NotifyPropertyChangedFor(nameof(IsCompassElevationVisible))]
     ElevationProfile _elevation = ElevationProfile.Empty;
 
     /// <summary>The lowest elevation so far, e.g. "305 ft", or <see cref="ElevationFormatter.NoElevationText"/> when unknown.</summary>
@@ -284,8 +290,17 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     /// <summary>True when the walk in progress has enough altitude readings to draw its elevation graph.</summary>
     public bool HasElevationData => Elevation.HasData;
 
+    /// <summary>The recent elevation trend of the walk in progress (up, down, steady, or none when unknown).</summary>
+    public ElevationTrend ElevationTrend => Elevation.RecentTrend;
+
     /// <summary>True while the circular compass display wraps the map.</summary>
     public bool IsCompassOverlayVisible => IsTrackUp && IsTracking;
+
+    /// <summary>True while the large current-elevation and trend overlay is shown over the elevation graph.</summary>
+    public bool IsCompassElevationVisible => IsCompassOverlayVisible && HasElevationData;
+
+    /// <summary>True while the small "Now" elevation pill should be drawn on the elevation graph itself (hidden in compass mode where the large overlay takes its place).</summary>
+    public bool IsElevationCurrentLabelVisible => !IsCompassOverlayVisible;
 
     /// <summary>True while the extra stats row with the distance and time back to the start is shown.</summary>
     public bool IsReturnInfoVisible => IsReturnToStartOn && IsTracking;

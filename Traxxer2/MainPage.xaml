@@ -183,12 +183,22 @@
                              IsVisible="{Binding IsLivePanelVisible}"
                              BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}">
 
-            <controls:ElevationGraphView Profile="{Binding Elevation}"
-                                         MinText="{Binding MinElevationText}"
-                                         MaxText="{Binding MaxElevationText}"
-                                         CurrentText="{Binding CurrentElevationText}"
-                                         PlaceholderText="Waiting for elevation..."
-                                         IsVisible="{Binding IsStatsVisible}" />
+            <Grid IsVisible="{Binding IsStatsVisible}">
+                <controls:ElevationGraphView Profile="{Binding Elevation}"
+                                             MinText="{Binding MinElevationText}"
+                                             MaxText="{Binding MaxElevationText}"
+                                             CurrentText="{Binding CurrentElevationText}"
+                                             ShowCurrentLabel="{Binding IsElevationCurrentLabelVisible}"
+                                             PlaceholderText="Waiting for elevation..." />
+
+                <!-- Current elevation and recent trend in large outlined text over the graph while in compass mode.
+                     The view is translucent as a whole, so the elevation graph under it shows through. -->
+                <controls:CompassElevationView InputTransparent="True"
+                                               Opacity="0.75"
+                                               ElevationText="{Binding CurrentElevationText}"
+                                               Trend="{Binding ElevationTrend}"
+                                               IsVisible="{Binding IsCompassElevationVisible}" />
+            </Grid>
 
             <Grid ColumnDefinitions="*,*,*"
                   IsVisible="{Binding IsStatsVisible}">
