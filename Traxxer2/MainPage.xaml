@@ -236,7 +236,7 @@
                 </VerticalStackLayout>
             </Grid>
 
-            <Grid ColumnDefinitions="*,*"
+            <Grid ColumnDefinitions="*,*,*"
                   IsVisible="{Binding IsReturnInfoVisible}">
                 <VerticalStackLayout Grid.Column="0" HorizontalOptions="Center">
                     <Label Text="To start"
@@ -251,11 +251,23 @@
                 </VerticalStackLayout>
 
                 <VerticalStackLayout Grid.Column="1" HorizontalOptions="Center">
-                    <Label Text="Est. time back"
+                    <Label Text="Est. time"
                            FontSize="14"
                            HorizontalTextAlignment="Center"
                            TextColor="Gray" />
                     <Label Text="{Binding ReturnTimeText}"
+                           FontSize="22"
+                           FontAttributes="Bold"
+                           HorizontalTextAlignment="Center"
+                           TextColor="{AppThemeBinding Light=#E65100, Dark=#FFB74D}" />
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Grid.Column="2" HorizontalOptions="Center">
+                    <Label Text="Est. arrival"
+                           FontSize="14"
+                           HorizontalTextAlignment="Center"
+                           TextColor="Gray" />
+                    <Label Text="{Binding ReturnArrivalText}"
                            FontSize="22"
                            FontAttributes="Bold"
                            HorizontalTextAlignment="Center"

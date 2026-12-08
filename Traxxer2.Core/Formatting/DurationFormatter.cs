@@ -19,4 +19,11 @@ public static class DurationFormatter
         var minutes = (int)Math.Round(duration.TotalMinutes, MidpointRounding.AwayFromZero);
         return minutes < 60 ? $"{minutes} min" : $"{minutes / 60} h {minutes % 60:00} min";
     }
+
+    /// <summary>
+    /// Formats an estimated clock time of arrival to the nearest minute using the short time pattern of
+    /// <paramref name="provider"/> (or the current culture), e.g. "9:42 AM" or "09:42".
+    /// </summary>
+    public static string FormatArrivalTime(DateTimeOffset arrival, IFormatProvider? provider = null) =>
+        arrival.AddSeconds(30).ToString("t", provider);
 }

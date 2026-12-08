@@ -44,7 +44,8 @@ public class MainViewModelTests
         _vm = CreateViewModel();
     }
 
-    MainViewModel CreateViewModel() => new(_tracking, _permissions, _dialogs, _map, _ticker, _saved);
+    MainViewModel CreateViewModel() =>
+        new(_tracking, _permissions, _dialogs, _map, _ticker, _saved, timeProvider: _time);
 
     async Task InitializeAsync()
     {
@@ -2789,6 +2790,7 @@ public class MainViewModelTests
         Assert.IsFalse(_vm.IsReturnToStartOn);
         Assert.AreEqual("--", _vm.ReturnDistanceText);
         Assert.AreEqual("--", _vm.ReturnTimeText);
+        Assert.AreEqual("--", _vm.ReturnArrivalText);
     }
 
     [TestMethod]
@@ -2815,7 +2817,9 @@ public class MainViewModelTests
         _vm.ToggleReturnToStartCommand.Execute(null);
 
         // No time has passed on the clock, so there is no average to use: 300 m at 1.341 m/s is a little under 4 min.
+        // At 08:30:00, adding 3 min 43.7 s arrives at 08:33:43.7, which rounds to 08:34.
         Assert.AreEqual("4 min", _vm.ReturnTimeText);
+        Assert.AreEqual(new DateTimeOffset(2025, 1, 15, 8, 34, 0, TimeSpan.Zero).ToString("t"), _vm.ReturnArrivalText);
     }
 
     [TestMethod]
@@ -2826,8 +2830,9 @@ public class MainViewModelTests
 
         _vm.ToggleReturnToStartCommand.Execute(null);
 
-        // 300 m in 300 s is 1 m/s, so 300 m back takes 5 min.
+        // 300 m in 300 s is 1 m/s, so 300 m back takes 5 min: 08:35 + 5 min = 08:40.
         Assert.AreEqual("5 min", _vm.ReturnTimeText);
+        Assert.AreEqual(new DateTimeOffset(2025, 1, 15, 8, 40, 0, TimeSpan.Zero).ToString("t"), _vm.ReturnArrivalText);
     }
 
     [TestMethod]
@@ -2837,12 +2842,34 @@ public class MainViewModelTests
         var routes = CaptureReturnRoutes();
         _vm.ToggleReturnToStartCommand.Execute(null);
         Assert.AreEqual("4 min", _vm.ReturnTimeText);
+        Assert.AreEqual(new DateTimeOffset(2025, 1, 15, 8, 34, 0, TimeSpan.Zero).ToString("t"), _vm.ReturnArrivalText);
 
         _time.Advance(TimeSpan.FromSeconds(300));
         _ticker.RaiseTick();
 
         Assert.AreEqual("5 min", _vm.ReturnTimeText);
+        Assert.AreEqual(new DateTimeOffset(2025, 1, 15, 8, 40, 0, TimeSpan.Zero).ToString("t"), _vm.ReturnArrivalText);
         Assert.HasCount(1, routes);
+    }
+
+    [TestMethod]
+    public void ReturnToStart_ArrivalTime_UsesLocalTimeZoneAndUpdatesAsClockAdvances()
+    {
+        var pacific = TimeZoneInfo.CreateCustomTimeZone("Test-UTC-8", TimeSpan.FromHours(-8), "Test", "Test");
+        _time.SetLocalTimeZone(pacific);
+        WalkNorth(75);
+        _time.Advance(TimeSpan.FromSeconds(300));
+
+        _vm.ToggleReturnToStartCommand.Execute(null);
+
+        // 08:35 UTC in UTC-8 is 00:35 local; 5 min back gives 00:40 local.
+        Assert.AreEqual(new DateTimeOffset(2025, 1, 15, 0, 40, 0, pacific.BaseUtcOffset).ToString("t"), _vm.ReturnArrivalText);
+
+        // Advancing another 60 s (300 m in 360 s = 6 min back): 00:36 local + 6 min = 00:42 local.
+        _time.Advance(TimeSpan.FromSeconds(60));
+        _ticker.RaiseTick();
+
+        Assert.AreEqual(new DateTimeOffset(2025, 1, 15, 0, 42, 0, pacific.BaseUtcOffset).ToString("t"), _vm.ReturnArrivalText);
     }
 
     [TestMethod]
@@ -2961,6 +2988,7 @@ public class MainViewModelTests
         Assert.IsTrue(_vm.IsReturnToStartOn);
         Assert.AreEqual(DistanceFormatter.Format(0), _vm.ReturnDistanceText);
         Assert.AreEqual("< 1 min", _vm.ReturnTimeText);
+        Assert.AreEqual(new DateTimeOffset(2025, 1, 15, 8, 30, 0, TimeSpan.Zero).ToString("t"), _vm.ReturnArrivalText);
     }
 
     [TestMethod]
@@ -2974,6 +3002,7 @@ public class MainViewModelTests
         Assert.IsTrue(_vm.IsReturnInfoVisible);
         Assert.AreEqual("--", _vm.ReturnDistanceText);
         Assert.AreEqual("--", _vm.ReturnTimeText);
+        Assert.AreEqual("--", _vm.ReturnArrivalText);
     }
 
     [TestMethod]
@@ -2987,6 +3016,7 @@ public class MainViewModelTests
 
         Assert.AreEqual(DistanceFormatter.Format(StepMeters), _vm.ReturnDistanceText);
         Assert.AreNotEqual("--", _vm.ReturnTimeText);
+        Assert.AreNotEqual("--", _vm.ReturnArrivalText);
     }
 
     [TestMethod]
@@ -3002,6 +3032,7 @@ public class MainViewModelTests
         Assert.IsFalse(_vm.IsReturnInfoVisible);
         Assert.AreEqual("--", _vm.ReturnDistanceText);
         Assert.AreEqual("--", _vm.ReturnTimeText);
+        Assert.AreEqual("--", _vm.ReturnArrivalText);
         _map.Received(1).ClearReturnRoute();
         _map.DidNotReceiveWithAnyArgs().ZoomToFit(default!);
     }
@@ -3064,6 +3095,7 @@ public class MainViewModelTests
         Assert.IsFalse(_vm.IsReturnInfoVisible);
         Assert.AreEqual("--", _vm.ReturnDistanceText);
         Assert.AreEqual("--", _vm.ReturnTimeText);
+        Assert.AreEqual("--", _vm.ReturnArrivalText);
         _map.Received(1).ClearReturnRoute();
         Assert.IsFalse(_vm.ToggleReturnToStartCommand.CanExecute(null));
     }

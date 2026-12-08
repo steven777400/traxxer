@@ -40,6 +40,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     readonly IWalkRepository? _repository;
     readonly IUserNotificationService? _notifications;
     readonly IVibrationService? _vibration;
+    readonly TimeProvider _timeProvider;
     bool _isCompassRunning;
     bool _isDeletingWalk;
     WalkSummary? _shownWalk;
@@ -161,6 +162,15 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [ObservableProperty]
     string _returnTimeText = NoReturnText;
 
+    string _returnArrivalText = NoReturnText;
+
+    /// <summary>The estimated clock time of arrival back at the start, e.g. "9:42 AM", or "--" when there is no route yet.</summary>
+    public string ReturnArrivalText
+    {
+        get => _returnArrivalText;
+        private set => SetProperty(ref _returnArrivalText, value);
+    }
+
     /// <summary>The saved walk being shown instead of the live panel, or null when the live panel is showing.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsViewingWalk))]
@@ -244,12 +254,14 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         IWalkExportService? export = null,
         IWalkRepository? repository = null,
         IUserNotificationService? notifications = null,
-        IVibrationService? vibration = null)
+        IVibrationService? vibration = null,
+        TimeProvider? timeProvider = null)
     {
         _export = export;
         _repository = repository;
         _notifications = notifications;
         _vibration = vibration;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _tracking = tracking;
         _permissions = permissions;
         _dialogs = dialogs;
@@ -743,6 +755,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         _returnRouteSession = null;
         ReturnDistanceText = NoReturnText;
         ReturnTimeText = NoReturnText;
+        ReturnArrivalText = NoReturnText;
         _map.ClearReturnRoute();
     }
 
@@ -773,13 +786,16 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         {
             ReturnDistanceText = NoReturnText;
             ReturnTimeText = NoReturnText;
+            ReturnArrivalText = NoReturnText;
             return;
         }
 
         var session = _tracking.Session;
         var time = ReturnTimeEstimator.Estimate(_returnRoute.Meters, session.TotalMeters, session.Elapsed, session.Stops);
+        var arrival = TimeZoneInfo.ConvertTime(_timeProvider.GetUtcNow() + time, _timeProvider.LocalTimeZone);
         ReturnDistanceText = DistanceFormatter.Format(_returnRoute.Meters, DisplayUnit);
         ReturnTimeText = DurationFormatter.FormatApproximate(time);
+        ReturnArrivalText = DurationFormatter.FormatArrivalTime(arrival);
     }
 
     void OnStateChanged(object? sender, EventArgs e)
