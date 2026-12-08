@@ -115,6 +115,9 @@ public sealed record ElevationProfile(
     /// <summary>True when there are enough readings to draw a profile.</summary>
     public bool HasData => Samples.Count >= MinSamples;
 
+    /// <summary>The vertical difference between the highest and lowest smoothed elevation (<see cref="MaxMeters"/> minus <see cref="MinMeters"/>), in meters.</summary>
+    public double RangeMeters => MaxMeters - MinMeters;
+
     /// <summary>The net elevation change across the walked stretches (<see cref="GainMeters"/> minus <see cref="LossMeters"/>), in meters.</summary>
     public double NetChangeMeters => GainMeters - LossMeters;
 

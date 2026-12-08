@@ -35,13 +35,13 @@ public static class ElevationFormatter
         return string.Create(culture, $"{feet:0} ft");
     }
 
-    /// <summary>Formats net elevation change, total climb and total descent as e.g. "Δ -50 ft · ↑ 120 ft · ↓ 170 ft".</summary>
-    public static string FormatSummary(double netMeters, double gainMeters, double lossMeters, IFormatProvider? provider = null) =>
-        $"Δ {FormatSigned(netMeters, provider)} · ↑ {Format(gainMeters, provider)} · ↓ {Format(lossMeters, provider)}";
+    /// <summary>Formats vertical elevation range (max minus min), total climb and total descent as e.g. "↕ 107 ft · ↑ 120 ft · ↓ 170 ft".</summary>
+    public static string FormatSummary(double rangeMeters, double gainMeters, double lossMeters, IFormatProvider? provider = null) =>
+        $"↕ {Format(rangeMeters, provider)} · ↑ {Format(gainMeters, provider)} · ↓ {Format(lossMeters, provider)}";
 
-    /// <summary>A spoken-style summary of net elevation change, total climb and total descent, for screen readers.</summary>
-    public static string DescribeSummary(double netMeters, double gainMeters, double lossMeters, IFormatProvider? provider = null) =>
-        $"Elevation change {FormatSigned(netMeters, provider)}, up {Format(gainMeters, provider)}, down {Format(lossMeters, provider)}.";
+    /// <summary>A spoken-style summary of vertical elevation range, total climb and total descent, for screen readers.</summary>
+    public static string DescribeSummary(double rangeMeters, double gainMeters, double lossMeters, IFormatProvider? provider = null) =>
+        $"Elevation range {Format(rangeMeters, provider)}, up {Format(gainMeters, provider)}, down {Format(lossMeters, provider)}.";
 
     /// <summary>Like <see cref="Format"/>, but returns <see cref="NoElevationText"/> when the elevation is unknown (null or not finite).</summary>
     public static string FormatOrPlaceholder(double? meters, IFormatProvider? provider = null) =>

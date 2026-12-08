@@ -83,20 +83,20 @@ public class ElevationFormatterTests
     }
 
     [TestMethod]
-    public void FormatSummary_FormatsNetGainAndLoss()
+    public void FormatSummary_FormatsRangeGainAndLoss()
     {
-        // -15.24 m = -50 ft, 36.576 m = 120 ft, 51.816 m = 170 ft.
+        // 32.6136 m = 107 ft, 36.576 m = 120 ft, 51.816 m = 170 ft.
         Assert.AreEqual(
-            "Δ -50 ft · ↑ 120 ft · ↓ 170 ft",
-            ElevationFormatter.FormatSummary(-15.24, 36.576, 51.816, Invariant));
+            "↕ 107 ft · ↑ 120 ft · ↓ 170 ft",
+            ElevationFormatter.FormatSummary(32.6136, 36.576, 51.816, Invariant));
     }
 
     [TestMethod]
     public void DescribeSummary_FormatsSpokenSummaryForScreenReaders()
     {
         Assert.AreEqual(
-            "Elevation change +50 ft, up 170 ft, down 120 ft.",
-            ElevationFormatter.DescribeSummary(15.24, 51.816, 36.576, Invariant));
+            "Elevation range 107 ft, up 170 ft, down 120 ft.",
+            ElevationFormatter.DescribeSummary(32.6136, 51.816, 36.576, Invariant));
     }
 
     [TestMethod]

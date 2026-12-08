@@ -75,8 +75,8 @@ public class WalkDetailSummaryTests
         Assert.IsTrue(summary.Elevation.HasData);
         Assert.AreEqual("328 ft", summary.MinElevationText);
         Assert.AreEqual("328 ft", summary.MaxElevationText);
-        Assert.AreEqual("Δ 0 ft · ↑ 0 ft · ↓ 0 ft", summary.ElevationSummaryText);
-        Assert.AreEqual("Elevation change 0 ft, up 0 ft, down 0 ft.", summary.ElevationSummaryDescription);
+        Assert.AreEqual("↕ 0 ft · ↑ 0 ft · ↓ 0 ft", summary.ElevationSummaryText);
+        Assert.AreEqual("Elevation range 0 ft, up 0 ft, down 0 ft.", summary.ElevationSummaryDescription);
     }
 
     [TestMethod]
@@ -147,7 +147,7 @@ public class WalkDetailSummaryTests
         Assert.AreEqual(20, summary.Elevation.TotalDistanceMeters, 0.5);
         Assert.AreEqual(
             ElevationFormatter.FormatSummary(
-                summary.Elevation.NetChangeMeters,
+                summary.Elevation.RangeMeters,
                 summary.Elevation.GainMeters,
                 summary.Elevation.LossMeters,
                 Invariant),
@@ -168,18 +168,36 @@ public class WalkDetailSummaryTests
 
         Assert.AreEqual(
             ElevationFormatter.FormatSummary(
-                summary.Elevation.NetChangeMeters,
+                summary.Elevation.RangeMeters,
                 summary.Elevation.GainMeters,
                 summary.Elevation.LossMeters,
                 Invariant),
             summary.ElevationSummaryText);
         Assert.AreEqual(
             ElevationFormatter.DescribeSummary(
-                summary.Elevation.NetChangeMeters,
+                summary.Elevation.RangeMeters,
                 summary.Elevation.GainMeters,
                 summary.Elevation.LossMeters,
                 Invariant),
             summary.ElevationSummaryDescription);
+    }
+
+    [TestMethod]
+    public void From_OutAndBackWalk_ShowsNonZeroVerticalDifferenceInSummary()
+    {
+        var origin = LocationBuilder.At(accuracy: 5, altitude: 100);
+        double[] altitudes = [100, 110, 120, 130, 140, 130, 120, 110, 100];
+        var walk = WalkBuilder.Create(points:
+        [
+            .. altitudes.Select((altitude, i) => origin.MetersNorthOf(i * 10, accuracy: 5, altitude: altitude)),
+        ]);
+
+        var summary = WalkDetailSummary.From(walk, Invariant);
+
+        Assert.IsGreaterThan(0, summary.Elevation.RangeMeters);
+        Assert.StartsWith(
+            $"↕ {ElevationFormatter.Format(summary.Elevation.RangeMeters, Invariant)} · ",
+            summary.ElevationSummaryText);
     }
 
     [TestMethod]

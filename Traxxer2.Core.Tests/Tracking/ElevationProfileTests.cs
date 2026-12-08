@@ -25,6 +25,7 @@ public class ElevationProfileTests
     {
         Assert.IsFalse(ElevationProfile.Empty.HasData);
         Assert.AreEqual(0, ElevationProfile.Empty.Samples.Count);
+        Assert.AreEqual(0, ElevationProfile.Empty.RangeMeters);
         Assert.AreEqual(0, ElevationProfile.Empty.GainMeters);
         Assert.AreEqual(0, ElevationProfile.Empty.LossMeters);
         Assert.AreEqual(0, ElevationProfile.Empty.NetChangeMeters);
@@ -314,9 +315,21 @@ public class ElevationProfileTests
     {
         var profile = ElevationProfile.From(Walk(100, 100, 100, 100));
 
+        Assert.AreEqual(0, profile.RangeMeters, 1e-9);
         Assert.AreEqual(0, profile.GainMeters, 1e-9);
         Assert.AreEqual(0, profile.LossMeters, 1e-9);
         Assert.AreEqual(0, profile.NetChangeMeters, 1e-9);
+    }
+
+    [TestMethod]
+    public void From_OutAndBackWalk_HasPositiveRangeEvenWhenNetChangeIsZero()
+    {
+        var profile = ElevationProfile.From(Walk(100, 105, 110, 115, 120, 125, 130, 125, 120, 115, 110, 105, 100));
+
+        // 5-point smoothing gives min 105 m at the endpoints and max 124 m at the peak (range 19 m).
+        Assert.AreEqual(profile.MaxMeters - profile.MinMeters, profile.RangeMeters, 1e-9);
+        Assert.AreEqual(19, profile.RangeMeters, 1e-9);
+        Assert.AreEqual(0, profile.NetChangeMeters, 0.5);
     }
 
     [TestMethod]

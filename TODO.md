@@ -80,7 +80,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Can we build a "changes" popup that shows commit messages between the last run version and the current version?  If there's no commit messages, don't show.
 - [ ] About page that includes link to privacy policy, version number, and contact email address
 - [x] When first start, start button is grayed out.  Should say initializing then show button
-- [x] On history (and exported image), show below the elevation graph: diff, total up, and total down (`Δ`, `↑`, `↓`, skipping resume gaps)
+- [x] On history (and exported image), show below the elevation graph: vertical difference (max minus min), total up, and total down (`↕`, `↑`, `↓`, skipping resume gaps for up/down)
 - [x] While tracking, when in compass mode, over the elevation graph in bigger font, show the current elevation and an icon for the recent trend, e.g. up or down or steady (`ElevationProfile.RecentTrend` compares the latest smoothed elevation against 50 m earlier in the current walked stretch with a ±2 m steady band; `CompassElevationView`/`CompassElevationDrawable` overlay the current elevation in feet and a drawn `↗`/`↘`/`→` arrow in translucent outlined text matching `CompassSpeedView` over `ElevationGraphView`, hiding its small "Now" pill while in compass mode)
 - [x] On image export, map font is very small compared to the equivalent on screen even through the extent is the same.
 - [x] Long track names wrap on the history page (good), but truncate on the export image (bad).  Should wrap on the image too.
