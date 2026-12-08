@@ -322,38 +322,306 @@ public class ElevationProfileTests
     [TestMethod]
     public void From_SteadyClimb_CountsAllChangeAsGain()
     {
+        // Linear climb from 100 m to 138 m (38 m total); local linear smoothing preserves the full climb without endpoint flattening.
         var profile = ElevationProfile.From(Walk(Altitudes(20, i => 100 + 2 * i)));
-        var expected = profile.Samples[^1].ElevationMeters - profile.Samples[0].ElevationMeters;
 
-        Assert.AreEqual(expected, profile.GainMeters, 1e-9);
+        Assert.AreEqual(38, profile.GainMeters, 1e-6);
         Assert.AreEqual(0, profile.LossMeters, 1e-9);
-        Assert.AreEqual(expected, profile.NetChangeMeters, 1e-9);
+        Assert.AreEqual(38, profile.NetChangeMeters, 1e-6);
     }
 
     [TestMethod]
     public void From_SteadyDescent_CountsAllChangeAsLoss()
     {
         var profile = ElevationProfile.From(Walk(Altitudes(20, i => 200 - 2 * i)));
-        var expectedDrop = profile.Samples[0].ElevationMeters - profile.Samples[^1].ElevationMeters;
 
         Assert.AreEqual(0, profile.GainMeters, 1e-9);
-        Assert.AreEqual(expectedDrop, profile.LossMeters, 1e-9);
-        Assert.AreEqual(-expectedDrop, profile.NetChangeMeters, 1e-9);
+        Assert.AreEqual(38, profile.LossMeters, 1e-6);
+        Assert.AreEqual(-38, profile.NetChangeMeters, 1e-6);
     }
 
     [TestMethod]
     public void From_ClimbAndDescent_TracksGainAndLossSeparatelyWithMatchingNetChange()
     {
-        // Up to a ridge, then down past the starting elevation.
-        // With the 5-point moving average, the profile starts at 105, peaks at 124 and ends at 90.
+        // Up 30 m to a ridge at 130 m, then down 45 m to 85 m (net -15 m).
         var altitudes = Walk(100, 105, 110, 115, 120, 125, 130, 125, 120, 115, 110, 105, 100, 95, 90, 85);
 
         var profile = ElevationProfile.From(altitudes);
 
-        Assert.AreEqual(19, profile.GainMeters, 1e-9);
-        Assert.AreEqual(34, profile.LossMeters, 1e-9);
-        Assert.AreEqual(-15, profile.NetChangeMeters, 1e-9);
-        Assert.AreEqual(profile.Samples[^1].ElevationMeters - profile.Samples[0].ElevationMeters, profile.NetChangeMeters, 1e-9);
+        Assert.IsGreaterThan(18, profile.GainMeters);
+        Assert.IsLessThanOrEqualTo(30, profile.GainMeters);
+        Assert.IsGreaterThan(33, profile.LossMeters);
+        Assert.IsLessThanOrEqualTo(45, profile.LossMeters);
+        Assert.AreEqual(-15, profile.NetChangeMeters, 0.5);
+        Assert.AreEqual(profile.GainMeters - profile.LossMeters, profile.NetChangeMeters, 1e-9);
+    }
+
+    [TestMethod]
+    public void From_SmallRipplesBelowDeadband_ProduceZeroGainAndLoss()
+    {
+        // Gentle ±2.5 m oscillation stays well below GainLossThresholdMeters.
+        var altitudes = Altitudes(60, i => 100 + 2.5 * Math.Sin(i * 0.4));
+
+        var profile = ElevationProfile.From(Walk(altitudes));
+
+        Assert.AreEqual(0, profile.GainMeters, 1e-9);
+        Assert.AreEqual(0, profile.LossMeters, 1e-9);
+    }
+
+    [TestMethod]
+    public void From_FlatWalkWithGpsAltitudeJitter_EliminatesInflation()
+    {
+        // 4 km flat walk at 4 m spacing (1000 fixes) with realistic quantized ±2 m high-frequency GPS jitter.
+        // Raw point-to-point differences would accumulate hundreds of meters of fake climb.
+        var origin = LocationBuilder.At(accuracy: 5);
+        var rng = new Random(12345);
+        var points = new List<Location>(1000);
+        var drift = 0.0;
+
+        for (var i = 0; i < 1000; i++)
+        {
+            drift = 0.75 * drift + (rng.NextDouble() * 2 - 1) * 1.8;
+            points.Add(origin.MetersNorthOf(i * 4.0, accuracy: 5, secondsLater: i * 2, altitude: 100 + Math.Round(drift)));
+        }
+
+        var profile = ElevationProfile.From(points);
+
+        Assert.IsLessThan(10, profile.GainMeters);
+        Assert.IsLessThan(10, profile.LossMeters);
+    }
+
+    [TestMethod]
+    public void From_SmoothOutAndBackRailTrailWithGpsJitter_PreservesTrueClimbWithoutMultiplyingIt()
+    {
+        // 14 km steady climb of 250 m (~1.8% rail-trail grade) followed by 14 km descent back to start,
+        // sampled every 4 m with correlated quantized GPS noise.
+        var origin = LocationBuilder.At(accuracy: 5);
+        var rng = new Random(42);
+        const int halfCount = 3500;
+        const int totalCount = halfCount * 2;
+        var points = new List<Location>(totalCount);
+        var drift = 0.0;
+
+        for (var i = 0; i < totalCount; i++)
+        {
+            var trueElevation = i <= halfCount
+                ? 400.0 + 250.0 * i / halfCount
+                : 650.0 - 250.0 * (i - halfCount) / halfCount;
+
+            drift = 0.8 * drift + (rng.NextDouble() * 2 - 1) * 1.5;
+            points.Add(origin.MetersNorthOf(i * 4.0, accuracy: 5, secondsLater: i * 2, altitude: trueElevation + Math.Round(drift)));
+        }
+
+        var profile = ElevationProfile.From(points);
+
+        Assert.IsGreaterThan(235, profile.GainMeters);
+        Assert.IsLessThan(285, profile.GainMeters);
+        Assert.IsGreaterThan(235, profile.LossMeters);
+        Assert.IsLessThan(285, profile.LossMeters);
+    }
+
+    [TestMethod]
+    public void From_RollingHills_PreservesEachTrueClimbAndDescent()
+    {
+        // Three 16 m hills (200 m wavelength each) -> true 48 m gain and 48 m loss.
+        var origin = LocationBuilder.At(accuracy: 5);
+        var points = new List<Location>(200);
+
+        for (var i = 0; i < 200; i++)
+        {
+            var d = i * 4.0;
+            var elevation = d <= 600
+                ? 100.0 + 8.0 * (1 - Math.Cos(2 * Math.PI * d / 200.0))
+                : 100.0;
+            points.Add(origin.MetersNorthOf(d, accuracy: 5, secondsLater: i * 2, altitude: elevation));
+        }
+
+        var profile = ElevationProfile.From(points);
+
+        Assert.IsGreaterThan(36, profile.GainMeters);
+        Assert.IsLessThanOrEqualTo(48.5, profile.GainMeters);
+        Assert.IsGreaterThan(36, profile.LossMeters);
+        Assert.IsLessThanOrEqualTo(48.5, profile.LossMeters);
+    }
+
+    [TestMethod]
+    public void From_OutlierSpikesOnFlatWalk_AreDiscardedFromGainAndLoss()
+    {
+        var origin = LocationBuilder.At(accuracy: 5);
+        var points = new List<Location>(60);
+
+        for (var i = 0; i < 60; i++)
+        {
+            // One isolated +60 m spike and one 2-point -50 m drop.
+            var altitude = i switch
+            {
+                20 => 160.0,
+                40 or 41 => 50.0,
+                _ => 100.0,
+            };
+            points.Add(origin.MetersNorthOf(i * 4.0, accuracy: 5, secondsLater: i * 2, altitude: altitude));
+        }
+
+        var profile = ElevationProfile.From(points);
+
+        Assert.AreEqual(0, profile.GainMeters, 1e-9);
+        Assert.AreEqual(0, profile.LossMeters, 1e-9);
+    }
+
+    [TestMethod]
+    public void From_PoorVerticalAccuracyReadings_AreExcludedFromGainAndLoss()
+    {
+        var origin = LocationBuilder.At(accuracy: 5);
+        var points = new List<Location>(20);
+
+        for (var i = 0; i < 20; i++)
+        {
+            var isBadFix = i is >= 8 and <= 11;
+            var location = origin.MetersNorthOf(i * 10.0, accuracy: 5, secondsLater: i * 5, altitude: isBadFix ? 180.0 : 100.0);
+            location.VerticalAccuracy = isBadFix ? ElevationProfile.MaxVerticalAccuracyMeters + 30 : 8;
+            points.Add(location);
+        }
+
+        var profile = ElevationProfile.From(points);
+
+        Assert.AreEqual(0, profile.GainMeters, 1e-9);
+        Assert.AreEqual(0, profile.LossMeters, 1e-9);
+    }
+
+    [TestMethod]
+    public void From_SameClimbAtDifferentSamplingDensities_ProducesConsistentGain()
+    {
+        var origin = LocationBuilder.At(accuracy: 5);
+
+        List<Location> SampledEvery(double stepMeters)
+        {
+            var count = (int)(1000 / stepMeters) + 1;
+            return
+            [
+                .. Enumerable.Range(0, count).Select(i =>
+                {
+                    var d = i * stepMeters;
+                    var elevation = 100.0 + 40.0 * Math.Sin(Math.PI * d / 1000.0);
+                    return origin.MetersNorthOf(d, accuracy: 5, secondsLater: i * 2, altitude: elevation);
+                }),
+            ];
+        }
+
+        var dense = ElevationProfile.From(SampledEvery(4));
+        var sparse = ElevationProfile.From(SampledEvery(20));
+
+        Assert.AreEqual(dense.GainMeters, sparse.GainMeters, 2.0);
+        Assert.AreEqual(dense.LossMeters, sparse.LossMeters, 2.0);
+        Assert.IsGreaterThan(36, dense.GainMeters);
+        Assert.IsGreaterThan(36, dense.LossMeters);
+    }
+
+    [TestMethod]
+    public void From_StationaryPauseWithAltitudeDrift_DoesNotAccumulateGainOrLoss()
+    {
+        var origin = LocationBuilder.At(accuracy: 5);
+        var points = new List<Location>();
+        var seconds = 0.0;
+
+        // Walk 120 m flat, stand still for 60 fixes while GPS altitude drifts ±12 m and position jitters ±1 m, then walk 120 m flat.
+        for (var i = 0; i < 30; i++)
+        {
+            points.Add(origin.MetersNorthOf(i * 4.0, accuracy: 5, secondsLater: seconds, altitude: 100));
+            seconds += 2;
+        }
+
+        const double pauseSpotMeters = 116.0;
+        for (var i = 0; i < 60; i++)
+        {
+            var jitterMeters = (i % 2 == 0 ? 0.8 : -0.8);
+            var driftingAltitude = 100.0 + 12.0 * Math.Sin(i * 0.35);
+            points.Add(origin.MetersNorthOf(pauseSpotMeters + jitterMeters, accuracy: 5, secondsLater: seconds, altitude: driftingAltitude));
+            seconds += 2;
+        }
+
+        for (var i = 1; i <= 30; i++)
+        {
+            points.Add(origin.MetersNorthOf(pauseSpotMeters + i * 4.0, accuracy: 5, secondsLater: seconds, altitude: 100));
+            seconds += 2;
+        }
+
+        var profile = ElevationProfile.From(points);
+
+        Assert.AreEqual(0, profile.GainMeters, 1e-9);
+        Assert.AreEqual(0, profile.LossMeters, 1e-9);
+    }
+
+    [TestMethod]
+    public void From_PrunedInWalkPauseWithTransientAltitudeDip_DoesNotCreateFakeGainOrLoss()
+    {
+        // Mirrors a StopDetector-pruned 5-minute pause: a single 300 s / 20 m step where GPS altitude drops 22 m
+        // upon resuming and settles back to trail elevation over the next ~30 m.
+        var origin = LocationBuilder.At(accuracy: 5);
+        var points = new List<Location>();
+        var distance = 0.0;
+        var seconds = 0.0;
+
+        for (var i = 0; i < 25; i++)
+        {
+            points.Add(origin.MetersNorthOf(distance, accuracy: 5, secondsLater: seconds, altitude: 550));
+            distance += 4;
+            seconds += 2;
+        }
+
+        // Pause gap followed by transient dip settling back to 550 m.
+        distance += 20;
+        seconds += 300;
+        double[] transientRecovery = [528, 528, 530, 534, 538, 544, 548, 550];
+        foreach (var altitude in transientRecovery)
+        {
+            points.Add(origin.MetersNorthOf(distance, accuracy: 5, secondsLater: seconds, altitude: altitude));
+            distance += 4;
+            seconds += 3;
+        }
+
+        for (var i = 0; i < 25; i++)
+        {
+            points.Add(origin.MetersNorthOf(distance, accuracy: 5, secondsLater: seconds, altitude: 550));
+            distance += 4;
+            seconds += 2;
+        }
+
+        var profile = ElevationProfile.From(points);
+
+        Assert.AreEqual(0, profile.GainMeters, 1e-9);
+        Assert.AreEqual(0, profile.LossMeters, 1e-9);
+    }
+
+    [TestMethod]
+    public void From_InWalkPauseBeforeRealClimb_PreservesTheClimb()
+    {
+        // Pause for 5 minutes at the base of a true climb that keeps ascending (does not settle back).
+        var origin = LocationBuilder.At(accuracy: 5);
+        var points = new List<Location>();
+        var distance = 0.0;
+        var seconds = 0.0;
+
+        for (var i = 0; i < 20; i++)
+        {
+            points.Add(origin.MetersNorthOf(distance, accuracy: 5, secondsLater: seconds, altitude: 100));
+            distance += 4;
+            seconds += 2;
+        }
+
+        // 5-minute pause, then a real 50 m climb.
+        distance += 10;
+        seconds += 300;
+        for (var i = 1; i <= 25; i++)
+        {
+            points.Add(origin.MetersNorthOf(distance, accuracy: 5, secondsLater: seconds, altitude: 100 + 2 * i));
+            distance += 4;
+            seconds += 3;
+        }
+
+        var profile = ElevationProfile.From(points);
+
+        Assert.AreEqual(50, profile.GainMeters, 1.0);
+        Assert.AreEqual(0, profile.LossMeters, 1e-9);
     }
 
     [TestMethod]
