@@ -17,6 +17,8 @@ public sealed class FakeTrackingService : ITrackingService
 
     public bool AutoStopOnReturn { get; set; } = true;
 
+    public bool IsReturnToStartActive { get; set; }
+
     public event EventHandler? StateChanged;
 
     public event EventHandler<Location>? StartLocationConfirmed;

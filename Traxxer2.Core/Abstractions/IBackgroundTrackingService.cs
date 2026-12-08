@@ -10,6 +10,11 @@ public interface IBackgroundTrackingService
     /// <summary>Enters background mode. Called on the UI thread once a walk has started.</summary>
     void Start();
 
+    /// <summary>
+    /// Refreshes the ongoing notification immediately when live tracking state changes. Safe to call when not started.
+    /// </summary>
+    void Refresh();
+
     /// <summary>Leaves background mode. Safe to call when not started.</summary>
     void Stop();
 }

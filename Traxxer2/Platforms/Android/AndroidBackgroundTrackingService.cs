@@ -25,6 +25,18 @@ public sealed class AndroidBackgroundTrackingService : IBackgroundTrackingServic
         }
     }
 
+    public void Refresh()
+    {
+        try
+        {
+            TrackingForegroundService.RefreshIfRunning();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(LogTag, $"Could not refresh the tracking foreground service: {ex}");
+        }
+    }
+
     public void Stop()
     {
         try

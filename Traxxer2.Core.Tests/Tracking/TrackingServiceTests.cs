@@ -919,6 +919,57 @@ public class TrackingServiceTests
         Assert.IsEmpty(_autoStoppedWalks);
     }
 
+    // ---------------------------------------------------------------- Return-to-start notification state
+
+    [TestMethod]
+    public async Task IsReturnToStartActive_TogglingWhileTracking_RefreshesBackgroundNotificationImmediately()
+    {
+        await StartTrackingAsync();
+        _background.ClearReceivedCalls();
+
+        _service.IsReturnToStartActive = true;
+        _service.IsReturnToStartActive = true; // no-op when unchanged
+
+        _background.Received(1).Refresh();
+
+        _service.IsReturnToStartActive = false;
+
+        _background.Received(2).Refresh();
+    }
+
+    [TestMethod]
+    public void IsReturnToStartActive_ChangingWhileIdle_DoesNotRefreshBackgroundNotification()
+    {
+        _service.IsReturnToStartActive = true;
+        _service.IsReturnToStartActive = false;
+
+        _background.DidNotReceive().Refresh();
+    }
+
+    [TestMethod]
+    public async Task Stop_ClearsIsReturnToStartActiveWithoutRefreshingBeforeStopping()
+    {
+        await StartTrackingAsync();
+        _service.IsReturnToStartActive = true;
+        _background.ClearReceivedCalls();
+
+        _service.Stop();
+
+        Assert.IsFalse(_service.IsReturnToStartActive);
+        _background.DidNotReceive().Refresh();
+        _background.Received(1).Stop();
+    }
+
+    [TestMethod]
+    public async Task StartAsync_ResetsIsReturnToStartActiveToFalse()
+    {
+        _service.IsReturnToStartActive = true;
+
+        await StartTrackingAsync();
+
+        Assert.IsFalse(_service.IsReturnToStartActive);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     void AssertReturnedToIdle()

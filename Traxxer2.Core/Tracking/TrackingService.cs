@@ -12,6 +12,7 @@ public sealed class TrackingService : ITrackingService
     readonly LocationFilterPipeline _filters;
     readonly TrackingOptions _options;
     readonly TimeProvider _timeProvider;
+    bool _isReturnToStartActive;
 
     public TrackingService(
         ILocationService locationService,
@@ -36,6 +37,20 @@ public sealed class TrackingService : ITrackingService
     public TrackingSession Session { get; private set; }
 
     public bool AutoStopOnReturn { get; set; } = true;
+
+    public bool IsReturnToStartActive
+    {
+        get => _isReturnToStartActive;
+        set
+        {
+            if (_isReturnToStartActive == value)
+                return;
+
+            _isReturnToStartActive = value;
+            if (State == TrackingState.Tracking)
+                _background.Refresh();
+        }
+    }
 
     public event EventHandler? StateChanged;
     public event EventHandler<Location>? StartLocationConfirmed;
@@ -101,6 +116,7 @@ public sealed class TrackingService : ITrackingService
             }
 
             _screenWake.KeepScreenOn = true;
+            _isReturnToStartActive = false;
             _background.Start();
             AutoStopOnReturn = true;
 
@@ -133,6 +149,7 @@ public sealed class TrackingService : ITrackingService
         if (_locationService.IsListening)
             _locationService.StopListening();
 
+        _isReturnToStartActive = false;
         _background.Stop();
         _screenWake.KeepScreenOn = false;
         SetState(TrackingState.Idle);

@@ -44,8 +44,7 @@ public class MainViewModelTests
         _vm = CreateViewModel();
     }
 
-    MainViewModel CreateViewModel() =>
-        new(_tracking, _permissions, _dialogs, _map, _ticker, _saved, timeProvider: _time);
+    MainViewModel CreateViewModel() => new(_tracking, _permissions, _dialogs, _map, _ticker, _saved);
 
     async Task InitializeAsync()
     {
@@ -2802,6 +2801,7 @@ public class MainViewModelTests
         _vm.ToggleReturnToStartCommand.Execute(null);
 
         Assert.IsTrue(_vm.IsReturnToStartOn);
+        Assert.IsTrue(_tracking.IsReturnToStartActive);
         Assert.IsTrue(_vm.IsReturnInfoVisible);
         Assert.HasCount(1, routes);
         Assert.AreSame(_session.Points[^1], routes[0][0]);
@@ -3029,6 +3029,7 @@ public class MainViewModelTests
         _vm.ToggleReturnToStartCommand.Execute(null);
 
         Assert.IsFalse(_vm.IsReturnToStartOn);
+        Assert.IsFalse(_tracking.IsReturnToStartActive);
         Assert.IsFalse(_vm.IsReturnInfoVisible);
         Assert.AreEqual("--", _vm.ReturnDistanceText);
         Assert.AreEqual("--", _vm.ReturnTimeText);
@@ -3092,6 +3093,7 @@ public class MainViewModelTests
         _tracking.RaiseStateChanged(TrackingState.Idle);
 
         Assert.IsFalse(_vm.IsReturnToStartOn);
+        Assert.IsFalse(_tracking.IsReturnToStartActive);
         Assert.IsFalse(_vm.IsReturnInfoVisible);
         Assert.AreEqual("--", _vm.ReturnDistanceText);
         Assert.AreEqual("--", _vm.ReturnTimeText);

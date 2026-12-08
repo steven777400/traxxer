@@ -40,6 +40,9 @@ public sealed class TrackingSession
     // GPS spike when the user sets off again (a stop at the turning point of an out-and-back would look like one).
     bool _lastPointConfirmed;
 
+    ReturnRoute? _cachedReturnRoute;
+    int _cachedReturnRouteVersion = -1;
+
     // options is optional so existing callers keep working with the defaults.
     public TrackingSession(LocationFilterPipeline filters, TimeProvider timeProvider, TrackingOptions? options = null)
     {
@@ -103,6 +106,36 @@ public sealed class TrackingSession
     public TimeSpan Elapsed =>
         _runningSince is { } since ? _accumulated + _timeProvider.GetElapsedTime(since) : _accumulated;
 
+    /// <summary>
+    /// The shortest way back to the start along the path walked so far, cached until <see cref="Version"/> changes.
+    /// Returns <see cref="ReturnRoute.Empty"/> when the track has fewer than two points.
+    /// </summary>
+    public ReturnRoute GetReturnRoute()
+    {
+        if (_cachedReturnRoute is null || _cachedReturnRouteVersion != Version)
+        {
+            _cachedReturnRoute = ReturnRouteFinder.Find(_points, _options);
+            _cachedReturnRouteVersion = Version;
+        }
+
+        return _cachedReturnRoute;
+    }
+
+    /// <summary>
+    /// Estimates the distance, duration and local arrival time for <see cref="GetReturnRoute"/>, or null when there
+    /// is no return route yet (fewer than two points).
+    /// </summary>
+    public ReturnEstimate? EstimateReturn()
+    {
+        var route = GetReturnRoute();
+        if (route.Points.Count == 0)
+            return null;
+
+        var duration = ReturnTimeEstimator.Estimate(route.Meters, TotalMeters, Elapsed, _stops, _options);
+        var arrival = TimeZoneInfo.ConvertTime(_timeProvider.GetUtcNow() + duration, _timeProvider.LocalTimeZone);
+        return new ReturnEstimate(route.Meters, duration, arrival);
+    }
+
     /// <summary>Begins the walk. <paramref name="startLocation"/> becomes the first track point.</summary>
     public void Start(Location startLocation)
     {
@@ -157,6 +190,8 @@ public sealed class TrackingSession
         _stopDetector.Reset();
         _knotDetector.Reset();
         _lastPointConfirmed = false;
+        _cachedReturnRoute = null;
+        _cachedReturnRouteVersion = -1;
         Version++;
 
         _lastAccepted = startLocation;

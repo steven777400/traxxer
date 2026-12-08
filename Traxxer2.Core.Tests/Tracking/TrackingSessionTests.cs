@@ -1268,4 +1268,62 @@ public class TrackingSessionTests
 
         Assert.IsTrue(_session.HasReturnedToStart);
     }
+
+    [TestMethod]
+    public void EstimateReturn_WithFewerThanTwoPoints_ReturnsNull()
+    {
+        Assert.IsNull(_session.EstimateReturn());
+
+        _session.Start(LocationBuilder.At(accuracy: 5));
+
+        Assert.IsEmpty(_session.GetReturnRoute().Points);
+        Assert.IsNull(_session.EstimateReturn());
+    }
+
+    [TestMethod]
+    public void GetReturnRoute_CachesUntilTrackVersionChanges()
+    {
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        _session.Process(start.MetersNorthOf(100, accuracy: 5, secondsLater: 60));
+
+        var first = _session.GetReturnRoute();
+        var second = _session.GetReturnRoute();
+
+        Assert.AreSame(first, second);
+
+        _session.Process(start.MetersNorthOf(200, accuracy: 5, secondsLater: 120));
+        var updated = _session.GetReturnRoute();
+
+        Assert.AreNotSame(first, updated);
+        Assert.AreEqual(200, updated.Meters, 2);
+    }
+
+    [TestMethod]
+    public void EstimateReturn_UsesSessionClockLocalTimeZoneAndUpdatesAsClockAdvances()
+    {
+        var pacific = TimeZoneInfo.CreateCustomTimeZone("Test-UTC-8", TimeSpan.FromHours(-8), "Test", "Test");
+        _time.SetLocalTimeZone(pacific);
+        var start = LocationBuilder.At(accuracy: 5);
+        _session.Start(start);
+        _session.Process(start.MetersNorthOf(300, accuracy: 5, secondsLater: 300));
+        _time.Advance(TimeSpan.FromSeconds(300));
+
+        var estimate = _session.EstimateReturn();
+
+        Assert.IsNotNull(estimate);
+        Assert.AreEqual(300, estimate.Meters, 2);
+        Assert.AreEqual(300, estimate.Duration.TotalSeconds, 2);
+        Assert.AreEqual(pacific.BaseUtcOffset, estimate.Arrival.Offset);
+        // 08:35 UTC in UTC-8 is 00:35 local; +5 min = 00:40 local.
+        Assert.AreEqual(0, (estimate.Arrival - new DateTimeOffset(2025, 1, 15, 0, 40, 0, pacific.BaseUtcOffset)).TotalSeconds, 2);
+
+        // Advancing another 60 s slows average speed to 300 m / 360 s = 6 min back; 00:36 + 6 min = 00:42 local.
+        _time.Advance(TimeSpan.FromSeconds(60));
+        var later = _session.EstimateReturn();
+
+        Assert.IsNotNull(later);
+        Assert.AreEqual(360, later.Duration.TotalSeconds, 2);
+        Assert.AreEqual(0, (later.Arrival - new DateTimeOffset(2025, 1, 15, 0, 42, 0, pacific.BaseUtcOffset)).TotalSeconds, 2);
+    }
 }

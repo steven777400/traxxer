@@ -40,7 +40,6 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     readonly IWalkRepository? _repository;
     readonly IUserNotificationService? _notifications;
     readonly IVibrationService? _vibration;
-    readonly TimeProvider _timeProvider;
     bool _isCompassRunning;
     bool _isDeletingWalk;
     WalkSummary? _shownWalk;
@@ -154,6 +153,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     [NotifyPropertyChangedFor(nameof(IsReturnInfoVisible))]
     bool _isReturnToStartOn;
 
+    partial void OnIsReturnToStartOnChanged(bool value) => _tracking.IsReturnToStartActive = value;
+
     /// <summary>The length of the way back to the start along the walked track, e.g. "0.4 mi", or "--" when there is none yet.</summary>
     [ObservableProperty]
     string _returnDistanceText = NoReturnText;
@@ -254,14 +255,12 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         IWalkExportService? export = null,
         IWalkRepository? repository = null,
         IUserNotificationService? notifications = null,
-        IVibrationService? vibration = null,
-        TimeProvider? timeProvider = null)
+        IVibrationService? vibration = null)
     {
         _export = export;
         _repository = repository;
         _notifications = notifications;
         _vibration = vibration;
-        _timeProvider = timeProvider ?? TimeProvider.System;
         _tracking = tracking;
         _permissions = permissions;
         _dialogs = dialogs;
@@ -271,6 +270,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
         _state = tracking.State;
         _isAutoStopOnReturnEnabled = tracking.AutoStopOnReturn;
+        _isReturnToStartOn = tracking.IsReturnToStartActive;
 
         _tracking.StateChanged += OnStateChanged;
         _tracking.StartLocationConfirmed += OnStartLocationConfirmed;
@@ -768,7 +768,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         var session = _tracking.Session;
         if (!ReferenceEquals(session, _returnRouteSession) || session.Version != _returnRouteVersion)
         {
-            _returnRoute = ReturnRouteFinder.Find(session.Points);
+            _returnRoute = session.GetReturnRoute();
             _returnRouteSession = session;
             _returnRouteVersion = session.Version;
             _map.SetReturnRoute(_returnRoute.Points);
@@ -782,7 +782,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         if (!IsReturnToStartOn)
             return;
 
-        if (_returnRoute.Points.Count == 0)
+        if (_tracking.Session.EstimateReturn() is not { } estimate)
         {
             ReturnDistanceText = NoReturnText;
             ReturnTimeText = NoReturnText;
@@ -790,12 +790,9 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             return;
         }
 
-        var session = _tracking.Session;
-        var time = ReturnTimeEstimator.Estimate(_returnRoute.Meters, session.TotalMeters, session.Elapsed, session.Stops);
-        var arrival = TimeZoneInfo.ConvertTime(_timeProvider.GetUtcNow() + time, _timeProvider.LocalTimeZone);
-        ReturnDistanceText = DistanceFormatter.Format(_returnRoute.Meters, DisplayUnit);
-        ReturnTimeText = DurationFormatter.FormatApproximate(time);
-        ReturnArrivalText = DurationFormatter.FormatArrivalTime(arrival);
+        ReturnDistanceText = DistanceFormatter.Format(estimate.Meters, DisplayUnit);
+        ReturnTimeText = DurationFormatter.FormatApproximate(estimate.Duration);
+        ReturnArrivalText = DurationFormatter.FormatArrivalTime(estimate.Arrival);
     }
 
     void OnStateChanged(object? sender, EventArgs e)

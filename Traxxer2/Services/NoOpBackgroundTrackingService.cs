@@ -12,6 +12,10 @@ public sealed class NoOpBackgroundTrackingService : IBackgroundTrackingService
     {
     }
 
+    public void Refresh()
+    {
+    }
+
     public void Stop()
     {
     }

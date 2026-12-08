@@ -19,6 +19,12 @@ public interface ITrackingService
     /// </summary>
     bool AutoStopOnReturn { get; set; }
 
+    /// <summary>
+    /// True while the user has the return-to-start path turned on for the walk in progress, so the background
+    /// notification includes the estimated return time. Reset to false when a walk starts or ends.
+    /// </summary>
+    bool IsReturnToStartActive { get; set; }
+
     event EventHandler? StateChanged;
 
     /// <summary>Raised once an accurate starting fix has been obtained, before updates are started.</summary>
