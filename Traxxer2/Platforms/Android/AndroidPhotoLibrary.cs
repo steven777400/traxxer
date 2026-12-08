@@ -4,10 +4,10 @@ using Traxxer2.Core.Abstractions;
 
 namespace Traxxer2.Services;
 
-/// <summary>Saves pictures to Pictures/Traxxer2 through MediaStore; needs no storage permission on Android 10+.</summary>
+/// <summary>Saves pictures to Pictures/Traxxer through MediaStore; needs no storage permission on Android 10+.</summary>
 public sealed class AndroidPhotoLibrary : IPhotoLibrary
 {
-    const string Album = "Traxxer2";
+    const string Album = "Traxxer";
 
     public async Task SavePngAsync(byte[] png, string fileName)
     {
