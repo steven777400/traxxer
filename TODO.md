@@ -85,6 +85,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] On image export, map font is very small compared to the equivalent on screen even through the extent is the same.
 - [x] Long track names wrap on the history page (good), but truncate on the export image (bad).  Should wrap on the image too.
 - [x] The resume button should be a small icon button next to the trash can delete icon button
+- [ ] The walk complete notification should include total time and distance.
 
 ## Testing and quality
 
@@ -94,6 +95,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Review if the spike detection is ok.  If not, consider an alternative approach which looks at the percent by which AB and BC exceed AC , and if that percent exceeds a threshold, then consider it a spike.  This would be more robust to GPS noise and would not require a fixed distance threshold.
 - [ ] A crash handler to report bugs automatically.  This might be handled by Google Analytics and Firebase Crashlytics.
 - [ ] There are a few issues noted at the bottom of architecture.md, clean them up
+- [ ] Using Github releases, since not play store, need our own update detector to prompt the user (once) when a new version is available.
 
 ## Release preparation
 

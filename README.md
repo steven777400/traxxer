@@ -1,1 +1,62 @@
-Placeholder README for the moment.  More to come
+# Traxxer
+
+Traxxer is an Android walk (and future, ride) tracker. 
+It records your route while you walk (including with
+the screen off, via a foreground service), and shows time, distance, speed, elevation and the way back to the start on
+a map. Finished walks are saved, named automatically from nearby places, and can be browsed, renamed, resumed, deleted
+or exported.
+
+<img src="Github/aislop.png" alt="Vibe-coded 100% AI Slop" width="100">
+
+
+## Features
+
+- **Tracking:** waits for an accurate fix before starting, keeps recording in the background, and filters out GPS
+  spikes, jitter and inaccurate fixes.
+- **Live stats:** elapsed time, distance, current and average speed, elevation (with a min/max graph), and distance and
+  estimated time back to the start.
+- **Stops and U-turns:** detects places where you stayed still and marks them on the map, along with U-turns.
+- **Return to start:** shows the shortest way back along the paths you have already walked, with an estimated arrival
+  time. Tracking can also stop automatically when you return to the start, with a vibration and notification.
+- **Map modes:** north-up or track-up (with a compass ring), a location arrow that follows the device compass, and a
+  distance scale bar. The map switches to a dark style in dark mode.
+- **Saved walks:** history list grouped by date or location, a calendar view, and route thumbnails. Saved walks can be
+  renamed, resumed, deleted, or exported.
+- **Automatic names:** walks are named from their route shape and nearby parks, trails, water and streets, for example
+  "Lakeside Park Loop" or "Elm Street → Main Street". Offline walks get a date-based name and are renamed when
+  you're back online.
+- **Export:** share a walk as a GPX 1.1 file (with time and elevation per point), or as an image with the map, elevation
+  graph and stats.
+
+## Platform
+
+Traxxer is built for Android only (`net11.0-android`, minimum Android API level 36, as set in
+`Traxxer2/Traxxer2.csproj`). 
+
+Map tiles come from OpenStreetMap. Automatic naming also uses the OpenStreetMap Overpass API and the device's geocoder,
+so those features need a connection.
+
+## Projects
+
+| Project | Contains |
+|---|---|
+| `Traxxer2.Core` | All platform-free logic: tracking, filters, persistence, naming, history, export geometry, formatting and view models. |
+| `Traxxer2` | The .NET MAUI Android app: platform services, the Mapsui map, the image renderer, pages, controls and the foreground service. |
+| `Traxxer2.Core.Tests` | MSTest and NSubstitute unit tests for `Traxxer2.Core`. |
+
+## Building and testing
+
+Open `Traxxer2.slnx` in Visual Studio 2026 with the .NET MAUI and Android workloads installed, then build and deploy the
+`Traxxer2` project to an Android device or emulator.
+
+To run the unit tests:
+
+```
+dotnet test Traxxer2.Core.Tests
+```
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): project layout, how a walk flows through the code, and how to extend the app.
+- [TODO.md](TODO.md): outstanding work and completed features.
+- [PlayStore/privacy.md](PlayStore/privacy.md): privacy policy.
