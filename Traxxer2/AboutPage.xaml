@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:Traxxer2.Core.ViewModels;assembly=Traxxer2.Core"
+             xmlns:services="clr-namespace:Traxxer2.Services"
+             xmlns:controls="clr-namespace:Traxxer2.Controls"
+             x:Class="Traxxer2.AboutPage"
+             x:DataType="vm:AboutPageViewModel"
+             Title="About"
+             Shell.NavBarIsVisible="False"
+             BackgroundColor="{AppThemeBinding Light=White, Dark=#202020}">
+
+    <Grid RowDefinitions="Auto,*"
+          Padding="12,0,12,12"
+          SafeAreaEdges="Container">
+
+        <!-- Title with the shared close button, matching CalendarPage and the saved-walk view. -->
+        <Grid Grid.Row="0"
+              ColumnDefinitions="*,Auto"
+              ColumnSpacing="8"
+              Padding="8,16,4,8">
+            <Label Grid.Column="0"
+                   Text="About"
+                   FontSize="22"
+                   FontAttributes="Bold"
+                   VerticalOptions="Center"
+                   SemanticProperties.HeadingLevel="Level1" />
+
+            <controls:CloseButton Grid.Column="1"
+                                  Command="{Binding CloseCommand}"
+                                  Description="Close about" />
+        </Grid>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Padding="12,8,12,24"
+                                 Spacing="16">
+
+                <VerticalStackLayout Spacing="4">
+                    <Label Text="{Binding AppName}"
+                           FontSize="26"
+                           FontAttributes="Bold"
+                           SemanticProperties.HeadingLevel="Level2" />
+                    <Label Text="{Binding VersionText}"
+                           FontSize="14"
+                           TextColor="Gray" />
+                    <Label Text="{x:Static services:BuildInfo.DisplayText}"
+                           FontSize="12"
+                           TextColor="Gray" />
+                </VerticalStackLayout>
+
+                <Label Text="{Binding Description}"
+                       FontSize="15"
+                       LineHeight="1.35" />
+
+                <Border Padding="14"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 10"
+                        BackgroundColor="{AppThemeBinding Light=#F5F5F5, Dark=#2C2C2C}">
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="AI-Generated App"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               SemanticProperties.HeadingLevel="Level3" />
+                        <Label Text="{Binding AiGeneratedNotice}"
+                               FontSize="14"
+                               LineHeight="1.3"
+                               TextColor="{AppThemeBinding Light=#444444, Dark=#D0D0D0}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Padding="0"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light=#E0E0E0, Dark=#404040}"
+                        StrokeShape="RoundRectangle 10"
+                        BackgroundColor="{AppThemeBinding Light=White, Dark=#262626}">
+                    <VerticalStackLayout Spacing="0">
+
+                        <VerticalStackLayout Padding="14,12"
+                                             Spacing="2"
+                                             MinimumHeightRequest="56"
+                                             SemanticProperties.Description="GitHub repository"
+                                             SemanticProperties.Hint="Opens the Traxxer GitHub page in your browser">
+                            <VerticalStackLayout.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding OpenGitHubCommand}" />
+                            </VerticalStackLayout.GestureRecognizers>
+                            <Label Text="GitHub"
+                                   FontSize="13"
+                                   TextColor="Gray" />
+                            <Label Text="{Binding GitHubUrl}"
+                                   FontSize="15"
+                                   TextDecorations="Underline"
+                                   TextColor="{AppThemeBinding Light=#0078D4, Dark=#4CC2FF}" />
+                        </VerticalStackLayout>
+
+                        <BoxView HeightRequest="1"
+                                 Color="{AppThemeBinding Light=#E0E0E0, Dark=#404040}" />
+
+                        <VerticalStackLayout Padding="14,12"
+                                             Spacing="2"
+                                             MinimumHeightRequest="56"
+                                             SemanticProperties.Description="Privacy policy"
+                                             SemanticProperties.Hint="Opens the privacy policy in your browser">
+                            <VerticalStackLayout.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding OpenPrivacyPolicyCommand}" />
+                            </VerticalStackLayout.GestureRecognizers>
+                            <Label Text="Privacy Policy"
+                                   FontSize="13"
+                                   TextColor="Gray" />
+                            <Label Text="{Binding PrivacyPolicyUrl}"
+                                   FontSize="15"
+                                   TextDecorations="Underline"
+                                   TextColor="{AppThemeBinding Light=#0078D4, Dark=#4CC2FF}" />
+                        </VerticalStackLayout>
+
+                        <BoxView HeightRequest="1"
+                                 Color="{AppThemeBinding Light=#E0E0E0, Dark=#404040}" />
+
+                        <VerticalStackLayout Padding="14,12"
+                                             Spacing="2"
+                                             MinimumHeightRequest="56"
+                                             SemanticProperties.Description="Contact email"
+                                             SemanticProperties.Hint="Opens your email app to contact the developer">
+                            <VerticalStackLayout.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding OpenContactEmailCommand}" />
+                            </VerticalStackLayout.GestureRecognizers>
+                            <Label Text="Contact"
+                                   FontSize="13"
+                                   TextColor="Gray" />
+                            <Label Text="{Binding ContactEmail}"
+                                   FontSize="15"
+                                   TextDecorations="Underline"
+                                   TextColor="{AppThemeBinding Light=#0078D4, Dark=#4CC2FF}" />
+                        </VerticalStackLayout>
+
+                    </VerticalStackLayout>
+                </Border>
+
+                <Label Text="{Binding Attribution}"
+                       FontSize="12"
+                       TextColor="Gray"
+                       HorizontalTextAlignment="Center"
+                       Margin="0,8,0,0" />
+
+            </VerticalStackLayout>
+        </ScrollView>
+
+    </Grid>
+
+</ContentPage>

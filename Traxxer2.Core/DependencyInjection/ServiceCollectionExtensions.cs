@@ -20,11 +20,12 @@ public static class ServiceCollectionExtensions
     /// it listens to <see cref="IWalkSavedSource"/> to show each walk once it is saved),
     /// <see cref="HistoryViewModel"/> (the saved-walk list, shown inside the menu drawer) and
     /// <see cref="MenuViewModel"/> (listing <see cref="AppMenuCatalog.Default"/> unless the host registers its own
-    /// <c>IReadOnlyList&lt;AppMenuItem&gt;</c> first) and <see cref="CalendarPageViewModel"/> (the full-page calendar opened from the menu).
+    /// <c>IReadOnlyList&lt;AppMenuItem&gt;</c> first), <see cref="CalendarPageViewModel"/> (the full-page calendar
+    /// opened from the menu) and <see cref="AboutPageViewModel"/> (the About page opened from the menu).
     /// The host must still register the platform services (<c>ILocationService</c>, <c>IPermissionService</c>,
     /// <c>IDialogService</c>, <c>IMapService</c>, <c>IScreenWakeService</c>, <c>IBackgroundTrackingService</c>,
     /// <c>IUiTicker</c>, <c>IUserNotificationService</c>, <c>IVibrationService</c>, <c>INavigationService</c>,
-    /// <c>IGeocoding</c>, <c>IConnectivity</c>, an <c>HttpClient</c> for the map feature lookups) and
+    /// <c>IGeocoding</c>, <c>IConnectivity</c>, <c>IAppInfo</c>, <c>ILauncher</c>, an <c>HttpClient</c> for the map feature lookups) and
     /// <see cref="IWalkRepository"/>.
     /// </summary>
     /// <param name="services">The service collection.</param>
@@ -64,6 +65,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(AppMenuCatalog.Default);
         services.TryAddSingleton<MenuViewModel>();
         services.TryAddSingleton<CalendarPageViewModel>();
+        services.TryAddSingleton<AboutPageViewModel>();
 
         return services;
     }

@@ -20,9 +20,9 @@ template leftovers that are not compiled, and some app code (e.g. `MainPage`) us
 
 The dependency rule: **Core never references the MAUI app, MAUI Controls, Mapsui or any UI control.** From MAUI
 Essentials it uses plain value types (`Location`, `GeolocationError`, `Placemark`, `NetworkAccess`), exception types,
-and the `IGeocoding` and `IConnectivity` interfaces, which are injected (never their static `Default`/`Current`). The
-app depends on Core, never the reverse. See [Known deviations](#known-deviations) for the one place Core breaks this
-rule.
+and the `IGeocoding`, `IConnectivity`, `IAppInfo` and `ILauncher` interfaces, which are injected (never their static
+`Default`/`Current`). The app depends on Core, never the reverse. See [Known deviations](#known-deviations) for the one
+place Core breaks this rule.
 
 ```
 Traxxer2 (MAUI, Android)                           Traxxer2.Core
@@ -30,6 +30,7 @@ Traxxer2 (MAUI, Android)                           Traxxer2.Core
 MainPage  --------------- binds to ---------->     MainViewModel (also IWalkDetailPresenter)
   MenuOverlay ----------- binds to ---------->     MenuViewModel --> HistoryViewModel --> CalendarViewModel
 CalendarPage ------------ binds to ---------->     CalendarPageViewModel
+AboutPage --------------- binds to ---------->     AboutPageViewModel
 ComingSoonPage (placeholder for menu entries that are not built yet)
 
 Services/                                          Abstractions/
@@ -65,10 +66,10 @@ MauiProgram also registers Core's JsonWalkRepository as IWalkRepository.
 | `Export/` | The platform-free parts of export: `GpxWriter` (GPX 1.1), `ExportMapView` (viewport and tile zoom for the exported image), `TextWrapper`. |
 | `Mapping/` | Map geometry shared by the live map and the exported image: `MapScaleBar`, `FlagPlacement`, `MapMarker`. |
 | `Formatting/` | `DistanceFormatter`, `DurationFormatter`, `SpeedFormatter`, `ElevationFormatter` (always feet), `WalkHistoryFormatter`, `TrackingStatusFormatter` (also defines the app-wide `DisplayUnit` constant). |
-| `Messaging/` | Central user-facing text as `UserMessage` title/body pairs: `LocationErrorMessages`, `WalkMessages`, `HistoryMessages`, `NotificationMessages`. |
+| `Messaging/` | Central user-facing text as `UserMessage` title/body pairs: `LocationErrorMessages`, `WalkMessages`, `HistoryMessages`, `NotificationMessages`, `AboutMessages`. |
 | `Menu/` | `AppMenuCatalog` and `AppMenuItem`: the action buttons at the top of the hamburger drawer. |
 | `Navigation/` | `AppRoutes`: the route names understood by `INavigationService`. |
-| `ViewModels/` | `MainViewModel` (map page: live walk and saved-walk detail), `MenuViewModel` (drawer), `HistoryViewModel` (grouped saved-walk list; owns `CalendarViewModel`), `CalendarPageViewModel`, and display types (`WalkDetailSummary`, `WalkHistoryRow`, `HistoryListItem`, `MapPointDetail`). |
+| `ViewModels/` | `MainViewModel` (map page: live walk and saved-walk detail), `MenuViewModel` (drawer), `HistoryViewModel` (grouped saved-walk list; owns `CalendarViewModel`), `CalendarPageViewModel`, `AboutPageViewModel`, and display types (`WalkDetailSummary`, `WalkHistoryRow`, `HistoryListItem`, `MapPointDetail`). |
 | `DependencyInjection/` | `AddTraxxerCore()` registration extension. |
 
 ### How a walk flows
@@ -143,17 +144,17 @@ recorded, and history dates use that offset.
 ## The MAUI app
 
 `MauiProgram.RegisterServices` is the composition root. It calls `AddTraxxerCore()`, then registers the MAUI Essentials
-entry points the adapters and Core need (`IGeolocation`, `IDeviceDisplay`, `IGeocoding`, `IConnectivity`), one adapter
-per Core abstraction, `JsonWalkRepository`, the OpenStreetMap tile cache, a shared `HttpClient` with the OSM User-Agent,
-and the pages (transient). After building, `CreateMauiApp` gives Mapsui the tile cache and resolves
-`WalkPersistenceService` and `WalkNamingService` up front: singletons are lazy, and both must be listening before any
-walk ends, even one that ends in the background before a page is shown.
+entry points the adapters and Core need (`IGeolocation`, `IDeviceDisplay`, `IGeocoding`, `IConnectivity`, `IAppInfo`,
+`ILauncher`), one adapter per Core abstraction, `JsonWalkRepository`, the OpenStreetMap tile cache, a shared `HttpClient`
+with the OSM User-Agent, and the pages (transient). After building, `CreateMauiApp` gives Mapsui the tile cache and
+resolves `WalkPersistenceService` and `WalkNamingService` up front: singletons are lazy, and both must be listening
+before any walk ends, even one that ends in the background before a page is shown.
 
 Adapters are thin and contain no decisions; they translate to and from MAUI, Mapsui and Android APIs. Notification,
 vibration and background-mode adapters must never throw (Core still guards calls to them).
 
 - **Navigation**: `AppShell` hosts `MainPage` and registers a Shell route for every page in `AppRoutes` (`calendar`,
-  `coming-soon`). `ShellNavigationService` calls `Shell.GoToAsync`.
+  `about`, `coming-soon`). `ShellNavigationService` calls `Shell.GoToAsync`.
 - **`MainPage`** is intentionally thin: it binds to `MainViewModel`, gives `MenuOverlay` the `MenuViewModel`, attaches
   its `MapControl` to `MapsuiMapService`, and forwards `OnAppearing`, walk-title editing focus and the back button
   (which closes the drawer, then the saved walk on show). It also holds an Android touch handler for the map-point card.

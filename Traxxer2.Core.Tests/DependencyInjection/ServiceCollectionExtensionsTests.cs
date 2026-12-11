@@ -32,6 +32,8 @@ public class ServiceCollectionExtensionsTests
         services.AddSingleton(Substitute.For<IWalkRepository>());
         services.AddSingleton(Substitute.For<Microsoft.Maui.Devices.Sensors.IGeocoding>());
         services.AddSingleton(Substitute.For<Microsoft.Maui.Networking.IConnectivity>());
+        services.AddSingleton(Substitute.For<Microsoft.Maui.ApplicationModel.IAppInfo>());
+        services.AddSingleton(Substitute.For<Microsoft.Maui.ApplicationModel.ILauncher>());
         services.AddSingleton(new HttpClient());
         return services;
     }
@@ -304,6 +306,18 @@ public class ServiceCollectionExtensionsTests
         var page = provider.GetRequiredService<CalendarPageViewModel>();
         Assert.AreSame(page, provider.GetRequiredService<CalendarPageViewModel>());
         Assert.AreSame(provider.GetRequiredService<HistoryViewModel>(), page.History);
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_ResolvesTheAboutPageViewModelAsASingleton()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        var page = provider.GetRequiredService<AboutPageViewModel>();
+        Assert.AreSame(page, provider.GetRequiredService<AboutPageViewModel>());
     }
 
     [TestMethod]

@@ -12,6 +12,9 @@ public static class AppRoutes
     /// <summary>The full-page walk calendar; a day tapped there reopens the menu on that day's walks.</summary>
     public const string Calendar = "calendar";
 
+    /// <summary>The About page describing the app, its version, and project links.</summary>
+    public const string About = "about";
+
     /// <summary>Builds the placeholder route, passing the feature name as the <c>title</c> query parameter.</summary>
     public static string ComingSoonFor(string title)
     {

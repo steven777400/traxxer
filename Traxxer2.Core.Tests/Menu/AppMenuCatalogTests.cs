@@ -23,6 +23,14 @@ public class AppMenuCatalogTests
     }
 
     [TestMethod]
+    public void Default_AboutOpensTheAboutPage()
+    {
+        var about = AppMenuCatalog.Default.Single(item => item.Id == "about");
+
+        Assert.AreEqual(AppRoutes.About, about.Route);
+    }
+
+    [TestMethod]
     public void Default_IdsAreUnique()
     {
         var ids = AppMenuCatalog.Default.Select(item => item.Id).ToArray();
@@ -51,7 +59,7 @@ public class AppMenuCatalogTests
     [TestMethod]
     public void Default_EntriesWithoutAPageOpenTheComingSoonPageWithTheirTitle()
     {
-        var placeholders = AppMenuCatalog.Default.Where(item => item.Id != "calendar").ToArray();
+        var placeholders = AppMenuCatalog.Default.Where(item => item.Id is not ("calendar" or "about")).ToArray();
 
         Assert.IsNotEmpty(placeholders);
         foreach (var item in placeholders)
