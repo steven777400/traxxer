@@ -58,6 +58,9 @@
 				 android-x64 = emulator on an x64 PC; switch to android-arm64 to debug on a physical phone. -->
 		<RuntimeIdentifier>android-x64</RuntimeIdentifier>
 	</PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)|$(TargetFramework)|$(Platform)'=='Release|net11.0-android|AnyCPU'">
+	  <AndroidPackageFormat>apk</AndroidPackageFormat>
+	</PropertyGroup>
 
 	<ItemGroup>
 		<!-- App Icon -->
