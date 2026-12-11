@@ -8,6 +8,9 @@ or exported.
 
 <img src="Github/aislop.png" alt="Vibe-coded 100% AI Slop" width="100">
 
+## Install APK on Device
+
+[Latest release APK](https://github.com/steven777400/traxxer/releases/latest/download/net.kolls.traxxer.apk)
 
 ## Features
 
