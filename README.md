@@ -8,6 +8,12 @@ or exported.
 
 <img src="Github/aislop.png" alt="Vibe-coded 100% AI Slop" width="100">
 
+## Install APK on Device
+
+[Latest release APK](https://github.com/steven777400/traxxer/releases/latest/download/net.kolls.traxxer.apk)
+
+- **Why side loading?**  The App Store requires fitness tracking apps to register as organizations, which in turn requires an actual business registration. This is just a fun, free app that I made primarily for myself.  I'm not going to register an LLC to distribute it. The APK is signed with a key on file with Google, so Google can verify its integrity, in compliance with the new app side-loading requirements for certified devices.  You will still need to enable sideloading apps in Chrome settings.
+- **Privacy** [PlayStore/privacy.md](PlayStore/privacy.md): Review the privacy policy.  No personal information collected.  Location data is sent to OpenStreetMap in the form of local tile requests.  Tracks do not leave your device unless you share them.
 
 ## Features
 
@@ -59,4 +65,4 @@ dotnet test Traxxer2.Core.Tests
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): project layout, how a walk flows through the code, and how to extend the app.
 - [TODO.md](TODO.md): outstanding work and completed features.
-- [PlayStore/privacy.md](PlayStore/privacy.md): privacy policy.
+
