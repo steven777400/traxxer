@@ -10,7 +10,8 @@ This Privacy Policy describes how **Steven Kollmansberger** ("we," "our," or "us
 Traxxer is designed with data minimization in mind. We do not require you to create an account, and we do not intentionally collect personally identifiable information such as your name, email address, or phone number. However, the App processes the following types of data to provide its core functionality:
 
 * **Precise Location Data:** Traxxer accesses your device’s precise GPS location (foreground/background location, depending on your permissions) to display your position on a map, track your routes, and retrieve relevant map imagery.
-* **Usage and Device Analytics:** We use Google Analytics for Firebase to collect anonymized or pseudonymized diagnostic and usage data. This includes device type, operating system version, app crashes, session duration, and general interaction events (such as button clicks or screen views) to help us monitor stability and improve the App.
+* **Usage and Device Analytics:** We may use Google Analytics for Firebase to collect anonymized or pseudonymized diagnostic and usage data. This includes device type, operating system version, app crashes, session duration, and general interaction events (such as button clicks or screen views) to help us monitor stability and improve the App.
+* Note: Not using Analytics yet, but might later, so I'm leaving those sections in!
 
 ## 2. Third-Party Services and Data Sharing
 
@@ -44,15 +45,3 @@ If you have questions or requests regarding this Privacy Policy or your data, pl
 
 * **Developer:** Steven Kollmansberger
 * **Email:** traxxer@kolls.net
-
----
-
-### Quick Reminders for Your Play Console Submission:
-
-* **Data Safety Form Alignment:** Make sure your answers in the Google Play Console **Data Safety** section match this policy:
-* Declare **Location (Precise location)** as *Collected* and *Shared* (with OpenStreetMap) for *App functionality*. Note whether it is processed ephemerally (if you aren't saving coordinates on a remote server).
-* Declare **App activity** and **Device or other IDs** as *Collected* (for *Analytics*) once you integrate the Google Analytics SDK.
-
-
-* **Foreground Service Disclosure:** If Traxxer uses a foreground service notification to track walks/rides while the screen is off, ensure your Play Console **App Content** declarations accurately explain why location access is needed while the app is not actively on screen.
-* **OSM Tile Usage Policy:** Keep in mind that OpenStreetMap's public tile servers (`tile.openstreetmap.org`) enforce a strict [Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/) requiring a custom `User-Agent` header in your HTTP requests and proper map attribution (`© OpenStreetMap contributors`) visible inside your app UI.
