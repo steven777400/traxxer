@@ -62,7 +62,6 @@ Items are based on the current state of the code; adjust priorities as needed.
 ### Android
 
 - [ ] Test the foreground service and notification on Android 13+ with notification permission denied
-- [ ] Test behavior with the screen off / app backgrounded for a long walk (battery optimization, OEM task killers)
 - [x] Is it possible for the Android manifest version number and name to autoincrement with each build?  If so, implement that.
 - [x] While tracking, show the notification tile (time and distance) on the lock screen, not just in the notification shade (`TrackingForegroundService`: the `walk_tracking_v2` channel uses default importance, public lock-screen visibility and no sound/vibration; Android hides low-importance "silent" notifications on the lock screen)
 - [ ] Elevation: consider correcting Android's ellipsoid height to mean sea level
@@ -70,13 +69,11 @@ Items are based on the current state of the code; adjust priorities as needed.
 ## UI / UX
 
 - [x] Hamburger menu (upper-left overlay drawer): icon-only Settings and About buttons beside the app title, with the saved-walk history list directly below (no separate History entry or page; the list loads the first time the drawer opens). To add a header action, append it to `AppMenuCatalog` and register its route (placeholder entries open the "Coming soon" page)
-- [ ] Make the recenter button background and entire app theme-aware (colors/contrast/dark mode)
 - [x] Dark map in dark mode: when the app theme is dark, `MapsuiMapService` swaps the OpenStreetMap base layer for `DarkTileSource`, which inverts each tile's brightness and keeps its hues (SkiaSharp color matrix, same as CSS `invert(100%) hue-rotate(180deg)`), and swaps back when the theme changes. The exported walk image stays light.
 - [x] Resume walk: opening a saved walk shows a "Resume" button (`MainViewModel.ResumeWalkCommand`, enabled only while idle with a walk open) that continues it from the current location via `ITrackingService.ResumeAsync` / `TrackingSession.Resume`. The walk keeps its `Id`, start time, name, stops, distance and duration, and the new track is appended, so stopping saves it over the old entry. The gap between the old last point and the resume fix counts for no distance or time and is drawn as a thinner dashed gray line (on the map and in the exported image, once per stop-and-resume; the gaps are kept as `WalkSummary.ResumeIndexes` / `WalkRecord.ResumeIndexes`, and `GpxWriter` starts a new `<trkseg>` after each), and the earlier points are never taken back by stop or spike detection. The distance and elapsed time shown when a map marker is tapped and the elevation chart's distance axis skip the gaps too (`ElevationProfile.From` takes the resume indexes and smooths each walked stretch on its own, so the elevation steps at a gap). An automatic name is queued to be chosen again when the resumed walk is stopped (`WalkNamingService` re-runs it); a name the user typed is kept. If starting fails, the saved walk is shown again.
 - [ ] Calendar view truncate to one decimal place?
 - [x] Remove the debug text from the map
 - [ ] Review accessibility (semantic descriptions, font scaling, contrast)
-- [ ] Replace template app icon, splash screen and brand color (`#512BD4`)
 - [ ] Can we build a "changes" popup that shows commit messages between the last run version and the current version?  If there's no commit messages, don't show.
 - [x] About page that includes link to privacy policy, version number, and contact email address (`AboutPage` / `AboutPageViewModel`, opened from the menu via `AppRoutes.About`: brief app description, AI-generated notice, version and build timestamp, and links to GitHub, privacy policy, and contact email via `ILauncher`)
 - [x] When first start, start button is grayed out.  Should say initializing then show button
@@ -99,18 +96,19 @@ Items are based on the current state of the code; adjust priorities as needed.
 
 ## Release preparation
 
-- [ ] Set the final `ApplicationTitle`, `ApplicationDisplayVersion` and `ApplicationVersion`
+- [x] Set the final `ApplicationTitle`, `ApplicationDisplayVersion` and `ApplicationVersion`
 - [ ] Remove unused template assets (`dotnet_bot.png`, `Resources\Raw\AboutAssets.txt`, unused fonts)
 - [x] Add a privacy policy (the app collects location data)
+- [x] Update privacy policy to describe each Android permission the app needs, and why
 - [ ] Consent page for privacy on first load, with a link to the privacy policy and a checkbox to accept it before using the app
-- [ ] Configure Android signing (keystore) and Release build settings
-- [ ] Prepare store listings (screenshots, description)
-- [ ] Configure Android icon and splash screen for release (currently using template assets)
+- [x] Configure Android signing (keystore) and Release build settings
+- [ ] Update Github page with screenshots
+- [x] Configure Android icon and splash screen for release (currently using template assets)
 - [x] Tile Usage Policy: tile requests use HTTPS, a versioned Traxxer2 User-Agent with `traxxer@kolls.net` as contact, and a shared disk cache that retains original tile PNGs for at least 7 days across the live map, dark mode and image exports. Native-app Referer is not applicable. The compass overlay redraws visible OpenStreetMap attribution outside the map circle.
 
 ## Housekeeping
 
-- [ ] Add a `README.md` (what the app does, how to build and run, architecture overview)
+- [x] Add a `README.md` (what the app does, how to build and run, architecture overview)
 - [ ] Add a `LICENSE`
 - [ ] Add a solution-level `.editorconfig` to lock in code style
 
