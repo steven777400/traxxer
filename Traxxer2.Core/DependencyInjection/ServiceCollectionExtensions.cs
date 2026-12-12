@@ -6,6 +6,7 @@ using Traxxer2.Core.Naming;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tracking;
 using Traxxer2.Core.Tracking.Filters;
+using Traxxer2.Core.Updates;
 using Traxxer2.Core.ViewModels;
 
 namespace Traxxer2.Core.DependencyInjection;
@@ -16,7 +17,9 @@ public static class ServiceCollectionExtensions
     /// Registers the platform-independent services: tracking options, the location filter pipeline,
     /// <see cref="ITrackingService"/>, <see cref="WalkPersistenceService"/> (also exposed as
     /// <see cref="IWalkSavedSource"/>), <see cref="WalkNamingService"/> (also exposed as <see cref="IWalkNamedSource"/>;
-    /// it names saved walks after nearby places through <see cref="IWalkNamer"/>), <see cref="MainViewModel"/> (also exposed as <see cref="IWalkDetailPresenter"/>;
+    /// it names saved walks after nearby places through <see cref="IWalkNamer"/>), <see cref="IAppUpdateService"/>
+    /// (which checks GitHub Releases through <see cref="ILatestReleaseClient"/> and prompts once per release tag),
+    /// <see cref="MainViewModel"/> (also exposed as <see cref="IWalkDetailPresenter"/>;
     /// it listens to <see cref="IWalkSavedSource"/> to show each walk once it is saved),
     /// <see cref="HistoryViewModel"/> (the saved-walk list, shown inside the menu drawer) and
     /// <see cref="MenuViewModel"/> (listing <see cref="AppMenuCatalog.Default"/> unless the host registers its own
@@ -25,7 +28,7 @@ public static class ServiceCollectionExtensions
     /// The host must still register the platform services (<c>ILocationService</c>, <c>IPermissionService</c>,
     /// <c>IDialogService</c>, <c>IMapService</c>, <c>IScreenWakeService</c>, <c>IBackgroundTrackingService</c>,
     /// <c>IUiTicker</c>, <c>IUserNotificationService</c>, <c>IVibrationService</c>, <c>INavigationService</c>,
-    /// <c>IGeocoding</c>, <c>IConnectivity</c>, <c>IAppInfo</c>, <c>ILauncher</c>, an <c>HttpClient</c> for the map feature lookups) and
+    /// <c>IGeocoding</c>, <c>IConnectivity</c>, <c>IAppInfo</c>, <c>ILauncher</c>, <c>IPreferences</c>, an <c>HttpClient</c> for the map feature lookups) and
     /// <see cref="IWalkRepository"/>.
     /// </summary>
     /// <param name="services">The service collection.</param>
@@ -57,6 +60,10 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IWalkNamer, CompositeWalkNamer>();
         services.TryAddSingleton<WalkNamingService>();
         services.TryAddSingleton<IWalkNamedSource>(sp => sp.GetRequiredService<WalkNamingService>());
+
+        services.TryAddSingleton(new AppUpdateOptions());
+        services.TryAddSingleton<ILatestReleaseClient, GitHubLatestReleaseClient>();
+        services.TryAddSingleton<IAppUpdateService, AppUpdateService>();
 
         services.TryAddSingleton<MainViewModel>();
         services.TryAddSingleton<IWalkDetailPresenter>(sp => sp.GetRequiredService<MainViewModel>());

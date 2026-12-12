@@ -92,7 +92,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [ ] Review if the spike detection is ok.  If not, consider an alternative approach which looks at the percent by which AB and BC exceed AC , and if that percent exceeds a threshold, then consider it a spike.  This would be more robust to GPS noise and would not require a fixed distance threshold.
 - [ ] A crash handler to report bugs automatically.  This might be handled by Google Analytics and Firebase Crashlytics.
 - [ ] There are a few issues noted at the bottom of architecture.md, clean them up
-- [ ] Using Github releases, since not play store, need our own update detector to prompt the user (once) when a new version is available.
+- [x] Using Github releases, since not play store, need our own update detector to prompt the user (once) when a new version is available (`GitHubLatestReleaseClient` sends a non-redirecting `HEAD` to `/releases/latest`, `ReleaseTagParser` compares the tag against `IAppInfo.VersionString`, and `AppUpdateService` throttles checks to once every 24h via `IPreferences`, caches the latest detected release, prompts once per immutable tag from `MainViewModel.InitializeAsync`, opens the GitHub release page via `ILauncher`, and surfaces an update badge and link on `AboutPage`).
 
 ## Release preparation
 

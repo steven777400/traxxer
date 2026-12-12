@@ -4,16 +4,17 @@ using Microsoft.Maui.ApplicationModel;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Messaging;
 using Traxxer2.Core.Navigation;
+using Traxxer2.Core.Updates;
 
 namespace Traxxer2.Core.ViewModels;
 
 /// <summary>
 /// View model for the About page, opened from the menu. Exposes the app's version, brief description, AI-generated
-/// notice, and links to the GitHub repository, privacy policy, and contact email. Knows nothing about MAUI controls;
-/// navigation goes through <see cref="INavigationService"/> and external links through <see cref="ILauncher"/>.
-/// Must be used from the UI thread.
+/// notice, any available GitHub release update, and links to the GitHub repository, privacy policy, and contact email.
+/// Knows nothing about MAUI controls; navigation goes through <see cref="INavigationService"/> and external links
+/// through <see cref="ILauncher"/>. Must be used from the UI thread.
 /// </summary>
-public sealed partial class AboutPageViewModel : ObservableObject
+public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
 {
     static readonly Uri GitHubUri = new(AboutMessages.GitHubUrl);
     static readonly Uri PrivacyPolicyUri = new(AboutMessages.PrivacyPolicyUrl);
@@ -22,14 +23,22 @@ public sealed partial class AboutPageViewModel : ObservableObject
     readonly INavigationService _navigation;
     readonly ILauncher _launcher;
     readonly IDialogService _dialogs;
+    readonly IAppUpdateService? _updates;
 
     bool _isNavigating;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUpdateAvailable))]
+    [NotifyPropertyChangedFor(nameof(UpdateFlagText))]
+    [NotifyPropertyChangedFor(nameof(UpdateLinkText))]
+    LatestRelease? _availableUpdate;
 
     public AboutPageViewModel(
         INavigationService navigation,
         IAppInfo appInfo,
         ILauncher launcher,
-        IDialogService dialogs)
+        IDialogService dialogs,
+        IAppUpdateService? updates = null)
     {
         ArgumentNullException.ThrowIfNull(navigation);
         ArgumentNullException.ThrowIfNull(appInfo);
@@ -39,9 +48,16 @@ public sealed partial class AboutPageViewModel : ObservableObject
         _navigation = navigation;
         _launcher = launcher;
         _dialogs = dialogs;
+        _updates = updates;
 
         AppName = string.IsNullOrWhiteSpace(appInfo.Name) ? "Traxxer" : appInfo.Name;
         VersionText = FormatVersion(appInfo.VersionString, appInfo.BuildString);
+
+        if (_updates is not null)
+        {
+            _availableUpdate = _updates.AvailableUpdate;
+            _updates.AvailableUpdateChanged += OnAvailableUpdateChanged;
+        }
     }
 
     /// <summary>The application display name.</summary>
@@ -49,6 +65,19 @@ public sealed partial class AboutPageViewModel : ObservableObject
 
     /// <summary>Formatted version string, for example "Version 2026.12.11 (build 1021742)".</summary>
     public string VersionText { get; }
+
+    /// <summary>True when a newer GitHub release is known to be available.</summary>
+    public bool IsUpdateAvailable => AvailableUpdate is not null;
+
+    /// <summary>Short banner text naming the newer release tag, or empty when up to date.</summary>
+    public string UpdateFlagText => AvailableUpdate is { } update
+        ? UpdateMessages.AboutFlagText(update.Tag)
+        : string.Empty;
+
+    /// <summary>Link text for opening the newer GitHub release page, or empty when up to date.</summary>
+    public string UpdateLinkText => AvailableUpdate is not null
+        ? UpdateMessages.AboutLinkText
+        : string.Empty;
 
     /// <summary>Brief summary of what the app does.</summary>
     public string Description => AboutMessages.Description;
@@ -97,6 +126,21 @@ public sealed partial class AboutPageViewModel : ObservableObject
     /// <summary>Opens the contact email address in an email app.</summary>
     [RelayCommand]
     Task OpenContactEmailAsync() => OpenUriAsync(ContactEmailUri, ContactEmail);
+
+    /// <summary>Opens the GitHub release page for the available update, if one is known.</summary>
+    [RelayCommand]
+    Task OpenUpdateReleaseAsync() => AvailableUpdate is { } update
+        ? OpenUriAsync(update.ReleasePageUri, update.ReleasePageUri.AbsoluteUri)
+        : Task.CompletedTask;
+
+    void OnAvailableUpdateChanged(object? sender, EventArgs e) =>
+        AvailableUpdate = _updates?.AvailableUpdate;
+
+    public void Dispose()
+    {
+        if (_updates is not null)
+            _updates.AvailableUpdateChanged -= OnAvailableUpdateChanged;
+    }
 
     async Task OpenUriAsync(Uri uri, string displayTarget)
     {

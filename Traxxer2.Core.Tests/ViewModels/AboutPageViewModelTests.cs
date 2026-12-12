@@ -4,6 +4,7 @@ using NSubstitute.ExceptionExtensions;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.Messaging;
 using Traxxer2.Core.Navigation;
+using Traxxer2.Core.Updates;
 using Traxxer2.Core.ViewModels;
 
 namespace Traxxer2.Core.Tests.ViewModels;
@@ -161,5 +162,98 @@ public class AboutPageViewModelTests
 
         var expected = AboutMessages.LinkOpenFailed(AboutMessages.ContactEmail);
         await _dialogs.Received(1).ShowAlertAsync(expected.Title, expected.Body, Arg.Any<string>());
+    }
+
+    // ---------------------------------------------------------------- Update flag & link
+
+    [TestMethod]
+    public async Task UpdateFlag_WhenNoUpdateAvailable_IsHiddenAndCommandDoesNothing()
+    {
+        Assert.IsFalse(_vm.IsUpdateAvailable);
+        Assert.AreEqual(string.Empty, _vm.UpdateFlagText);
+        Assert.AreEqual(string.Empty, _vm.UpdateLinkText);
+
+        await _vm.OpenUpdateReleaseCommand.ExecuteAsync(null);
+
+        await _launcher.DidNotReceiveWithAnyArgs().TryOpenAsync(default(Uri)!);
+    }
+
+    [TestMethod]
+    public async Task UpdateFlag_WhenUpdateAvailableAtConstruction_ShowsFlagAndOpensReleasePage()
+    {
+        var releaseUri = new Uri("https://github.com/steven777400/traxxer/releases/tag/v2026.12.12");
+        var release = new LatestRelease("v2026.12.12", new Version(2026, 12, 12, 0), releaseUri);
+        var updates = Substitute.For<IAppUpdateService>();
+        updates.AvailableUpdate.Returns(release);
+
+        using var vm = new AboutPageViewModel(_navigation, _appInfo, _launcher, _dialogs, updates);
+
+        Assert.IsTrue(vm.IsUpdateAvailable);
+        Assert.AreEqual(UpdateMessages.AboutFlagText("v2026.12.12"), vm.UpdateFlagText);
+        Assert.AreEqual(UpdateMessages.AboutLinkText, vm.UpdateLinkText);
+
+        await vm.OpenUpdateReleaseCommand.ExecuteAsync(null);
+
+        await _launcher.Received(1).TryOpenAsync(releaseUri);
+        await _dialogs.DidNotReceive().ShowAlertAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>());
+    }
+
+    [TestMethod]
+    public void UpdateFlag_WhenAvailableUpdateChanges_UpdatesBoundProperties()
+    {
+        var releaseUri = new Uri("https://github.com/steven777400/traxxer/releases/tag/v2026.12.13");
+        var release = new LatestRelease("v2026.12.13", new Version(2026, 12, 13, 0), releaseUri);
+        var updates = Substitute.For<IAppUpdateService>();
+        updates.AvailableUpdate.Returns((LatestRelease?)null);
+
+        using var vm = new AboutPageViewModel(_navigation, _appInfo, _launcher, _dialogs, updates);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        Assert.IsFalse(vm.IsUpdateAvailable);
+
+        updates.AvailableUpdate.Returns(release);
+        updates.AvailableUpdateChanged += Raise.Event();
+
+        Assert.IsTrue(vm.IsUpdateAvailable);
+        Assert.AreEqual(UpdateMessages.AboutFlagText("v2026.12.13"), vm.UpdateFlagText);
+        Assert.AreEqual(UpdateMessages.AboutLinkText, vm.UpdateLinkText);
+        CollectionAssert.Contains(changed, nameof(AboutPageViewModel.IsUpdateAvailable));
+        CollectionAssert.Contains(changed, nameof(AboutPageViewModel.UpdateFlagText));
+        CollectionAssert.Contains(changed, nameof(AboutPageViewModel.UpdateLinkText));
+    }
+
+    [TestMethod]
+    public async Task OpenUpdateReleaseCommand_WhenLauncherReturnsFalse_ShowsAlert()
+    {
+        var releaseUri = new Uri("https://github.com/steven777400/traxxer/releases/tag/v2026.12.12");
+        var release = new LatestRelease("v2026.12.12", new Version(2026, 12, 12, 0), releaseUri);
+        var updates = Substitute.For<IAppUpdateService>();
+        updates.AvailableUpdate.Returns(release);
+        _launcher.TryOpenAsync(releaseUri).Returns(false);
+
+        using var vm = new AboutPageViewModel(_navigation, _appInfo, _launcher, _dialogs, updates);
+
+        await vm.OpenUpdateReleaseCommand.ExecuteAsync(null);
+
+        var expected = AboutMessages.LinkOpenFailed(releaseUri.AbsoluteUri);
+        await _dialogs.Received(1).ShowAlertAsync(expected.Title, expected.Body, Arg.Any<string>());
+    }
+
+    [TestMethod]
+    public void Dispose_UnsubscribesFromUpdateService()
+    {
+        var releaseUri = new Uri("https://github.com/steven777400/traxxer/releases/tag/v2026.12.14");
+        var release = new LatestRelease("v2026.12.14", new Version(2026, 12, 14, 0), releaseUri);
+        var updates = Substitute.For<IAppUpdateService>();
+        updates.AvailableUpdate.Returns((LatestRelease?)null);
+
+        var vm = new AboutPageViewModel(_navigation, _appInfo, _launcher, _dialogs, updates);
+        vm.Dispose();
+
+        updates.AvailableUpdate.Returns(release);
+        updates.AvailableUpdateChanged += Raise.Event();
+
+        Assert.IsFalse(vm.IsUpdateAvailable);
     }
 }

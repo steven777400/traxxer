@@ -9,6 +9,7 @@ using Traxxer2.Core.Messaging;
 using Traxxer2.Core.Naming;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tracking;
+using Traxxer2.Core.Updates;
 
 namespace Traxxer2.Core.ViewModels;
 
@@ -40,8 +41,10 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     readonly IWalkRepository? _repository;
     readonly IUserNotificationService? _notifications;
     readonly IVibrationService? _vibration;
+    readonly IAppUpdateService? _updates;
     bool _isCompassRunning;
     bool _isDeletingWalk;
+    bool _updateCheckStarted;
     WalkSummary? _shownWalk;
 
     // The saved walk being resumed while its location is confirmed: it takes the page over like any walk starting,
@@ -255,12 +258,14 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         IWalkExportService? export = null,
         IWalkRepository? repository = null,
         IUserNotificationService? notifications = null,
-        IVibrationService? vibration = null)
+        IVibrationService? vibration = null,
+        IAppUpdateService? updates = null)
     {
         _export = export;
         _repository = repository;
         _notifications = notifications;
         _vibration = vibration;
+        _updates = updates;
         _tracking = tracking;
         _permissions = permissions;
         _dialogs = dialogs;
@@ -387,6 +392,24 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
         finally
         {
             _isInitializing = false;
+        }
+
+        if (IsInitialized && !_updateCheckStarted && _updates is not null)
+        {
+            _updateCheckStarted = true;
+            _ = CheckForUpdateSafelyAsync();
+        }
+    }
+
+    async Task CheckForUpdateSafelyAsync()
+    {
+        try
+        {
+            await _updates!.CheckForUpdateAsync();
+        }
+        catch
+        {
+            // Update checks are best-effort and must never disrupt startup.
         }
     }
 

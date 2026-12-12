@@ -58,6 +58,7 @@ namespace Traxxer2
             services.TryAddSingleton<IConnectivity>(_ => Connectivity.Current);
             services.TryAddSingleton<IAppInfo>(_ => AppInfo.Current);
             services.TryAddSingleton<ILauncher>(_ => Launcher.Default);
+            services.TryAddSingleton<IPreferences>(_ => Preferences.Default);
 
             // OpenStreetMap tiles and naming lookups share a contactable identity. Tiles are retained on disk for at
             // least seven days, and the same cache serves interactive maps and exported walk images. The cache directory

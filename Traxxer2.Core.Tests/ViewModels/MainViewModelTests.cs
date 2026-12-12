@@ -12,6 +12,7 @@ using Traxxer2.Core.Tests.Fakes;
 using Traxxer2.Core.Tests.TestData;
 using Traxxer2.Core.Tracking;
 using Traxxer2.Core.Tracking.Filters;
+using Traxxer2.Core.Updates;
 using Traxxer2.Core.ViewModels;
 
 namespace Traxxer2.Core.Tests.ViewModels;
@@ -207,6 +208,45 @@ public class MainViewModelTests
         _ = _permissions.DidNotReceive().RequestLocationWhenInUseAsync();
         Assert.AreEqual(1, _tracking.GetCurrentLocationCalls);
         _map.DidNotReceiveWithAnyArgs().ShowMyLocation(default!);
+    }
+
+    [TestMethod]
+    public async Task InitializeAsync_Success_ChecksForUpdatesOnce()
+    {
+        var updates = Substitute.For<IAppUpdateService>();
+        using var vm = new MainViewModel(_tracking, _permissions, _dialogs, _map, _ticker, _saved, updates: updates);
+
+        await vm.InitializeAsync();
+        await vm.InitializeAsync();
+
+        await updates.Received(1).CheckForUpdateAsync(Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task InitializeAsync_Failure_DoesNotCheckForUpdatesUntilRetrySucceeds()
+    {
+        _permissions.RequestLocationWhenInUseAsync().Returns(false, true);
+        var updates = Substitute.For<IAppUpdateService>();
+        using var vm = new MainViewModel(_tracking, _permissions, _dialogs, _map, _ticker, _saved, updates: updates);
+
+        await vm.InitializeAsync();
+        await updates.DidNotReceiveWithAnyArgs().CheckForUpdateAsync(default);
+
+        await vm.InitializeAsync();
+        await updates.Received(1).CheckForUpdateAsync(Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task InitializeAsync_UpdateCheckThrows_StillCompletesInitialization()
+    {
+        var updates = Substitute.For<IAppUpdateService>();
+        updates.CheckForUpdateAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<bool>(new InvalidOperationException("boom")));
+        using var vm = new MainViewModel(_tracking, _permissions, _dialogs, _map, _ticker, _saved, updates: updates);
+
+        await vm.InitializeAsync();
+
+        Assert.IsTrue(vm.IsInitialized);
     }
 
     [TestMethod]

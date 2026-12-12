@@ -48,6 +48,41 @@
                            TextColor="Gray" />
                 </VerticalStackLayout>
 
+                <Border IsVisible="{Binding IsUpdateAvailable}"
+                        Padding="14,12"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light=#0078D4, Dark=#4CC2FF}"
+                        StrokeShape="RoundRectangle 10"
+                        BackgroundColor="{AppThemeBinding Light=#EBF5FF, Dark=#1B2D3D}"
+                        SemanticProperties.Description="{Binding UpdateFlagText}"
+                        SemanticProperties.Hint="Opens the latest GitHub release page in your browser">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding OpenUpdateReleaseCommand}" />
+                    </Border.GestureRecognizers>
+                    <VerticalStackLayout Spacing="4">
+                        <HorizontalStackLayout Spacing="8">
+                            <Border Padding="8,2"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 6"
+                                    BackgroundColor="{AppThemeBinding Light=#0078D4, Dark=#4CC2FF}"
+                                    VerticalOptions="Center">
+                                <Label Text="UPDATE"
+                                       FontSize="11"
+                                       FontAttributes="Bold"
+                                       TextColor="{AppThemeBinding Light=White, Dark=#102030}" />
+                            </Border>
+                            <Label Text="{Binding UpdateFlagText}"
+                                   FontSize="14"
+                                   FontAttributes="Bold"
+                                   VerticalOptions="Center" />
+                        </HorizontalStackLayout>
+                        <Label Text="{Binding UpdateLinkText}"
+                               FontSize="14"
+                               TextDecorations="Underline"
+                               TextColor="{AppThemeBinding Light=#0078D4, Dark=#4CC2FF}" />
+                    </VerticalStackLayout>
+                </Border>
+
                 <Label Text="{Binding Description}"
                        FontSize="15"
                        LineHeight="1.35" />

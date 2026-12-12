@@ -8,6 +8,7 @@ using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tests.Fakes;
 using Traxxer2.Core.Tracking;
 using Traxxer2.Core.Tracking.Filters;
+using Traxxer2.Core.Updates;
 using Traxxer2.Core.ViewModels;
 
 namespace Traxxer2.Core.Tests.DependencyInjection;
@@ -34,6 +35,7 @@ public class ServiceCollectionExtensionsTests
         services.AddSingleton(Substitute.For<Microsoft.Maui.Networking.IConnectivity>());
         services.AddSingleton(Substitute.For<Microsoft.Maui.ApplicationModel.IAppInfo>());
         services.AddSingleton(Substitute.For<Microsoft.Maui.ApplicationModel.ILauncher>());
+        services.AddSingleton(Substitute.For<Microsoft.Maui.Storage.IPreferences>());
         services.AddSingleton(new HttpClient());
         return services;
     }
@@ -318,6 +320,46 @@ public class ServiceCollectionExtensionsTests
 
         var page = provider.GetRequiredService<AboutPageViewModel>();
         Assert.AreSame(page, provider.GetRequiredService<AboutPageViewModel>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_ResolvesTheAppUpdateServiceAndClientAsSingletons()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        var updates = provider.GetRequiredService<IAppUpdateService>();
+        Assert.IsInstanceOfType<AppUpdateService>(updates);
+        Assert.AreSame(updates, provider.GetRequiredService<IAppUpdateService>());
+
+        var client = provider.GetRequiredService<ILatestReleaseClient>();
+        Assert.IsInstanceOfType<GitHubLatestReleaseClient>(client);
+        Assert.AreSame(client, provider.GetRequiredService<ILatestReleaseClient>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_DoesNotOverrideExistingAppUpdateOptions()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        var custom = new AppUpdateOptions { CheckInterval = TimeSpan.FromHours(6) };
+        services.AddSingleton(custom);
+        services.AddTraxxerCore();
+
+        using var provider = BuildProvider(services);
+
+        Assert.AreSame(custom, provider.GetRequiredService<AppUpdateOptions>());
+    }
+
+    [TestMethod]
+    public void AddTraxxerCore_WithoutPreferences_FailsValidationOnBuild()
+    {
+        var services = CreateServicesWithPlatformFakes();
+        services.RemoveAll<Microsoft.Maui.Storage.IPreferences>();
+        services.AddTraxxerCore();
+
+        Assert.Throws<AggregateException>(() => BuildProvider(services));
     }
 
     [TestMethod]

@@ -20,9 +20,9 @@ template leftovers that are not compiled, and some app code (e.g. `MainPage`) us
 
 The dependency rule: **Core never references the MAUI app, MAUI Controls, Mapsui or any UI control.** From MAUI
 Essentials it uses plain value types (`Location`, `GeolocationError`, `Placemark`, `NetworkAccess`), exception types,
-and the `IGeocoding`, `IConnectivity`, `IAppInfo` and `ILauncher` interfaces, which are injected (never their static
-`Default`/`Current`). The app depends on Core, never the reverse. See [Known deviations](#known-deviations) for the one
-place Core breaks this rule.
+and the `IGeocoding`, `IConnectivity`, `IAppInfo`, `ILauncher` and `IPreferences` interfaces, which are injected (never
+their static `Default`/`Current`). The app depends on Core, never the reverse. See [Known deviations](#known-deviations)
+for the one place Core breaks this rule.
 
 ```
 Traxxer2 (MAUI, Android)                           Traxxer2.Core
@@ -66,7 +66,8 @@ MauiProgram also registers Core's JsonWalkRepository as IWalkRepository.
 | `Export/` | The platform-free parts of export: `GpxWriter` (GPX 1.1), `ExportMapView` (viewport and tile zoom for the exported image), `TextWrapper`. |
 | `Mapping/` | Map geometry shared by the live map and the exported image: `MapScaleBar`, `FlagPlacement`, `MapMarker`. |
 | `Formatting/` | `DistanceFormatter`, `DurationFormatter`, `SpeedFormatter`, `ElevationFormatter` (always feet), `WalkHistoryFormatter`, `TrackingStatusFormatter` (also defines the app-wide `DisplayUnit` constant). |
-| `Messaging/` | Central user-facing text as `UserMessage` title/body pairs: `LocationErrorMessages`, `WalkMessages`, `HistoryMessages`, `NotificationMessages`, `AboutMessages`. |
+| `Messaging/` | Central user-facing text as `UserMessage` title/body pairs: `LocationErrorMessages`, `WalkMessages`, `HistoryMessages`, `NotificationMessages`, `AboutMessages`, `UpdateMessages`. |
+| `Updates/` | GitHub Releases update detector: `GitHubLatestReleaseClient` (non-redirecting `HEAD` to `/releases/latest`), `ReleaseTagParser`, `AppUpdateOptions`, `LatestRelease`, and `AppUpdateService` (throttled via `IPreferences`, prompts once per immutable tag and opens the GitHub release page through `ILauncher`). |
 | `Menu/` | `AppMenuCatalog` and `AppMenuItem`: the action buttons at the top of the hamburger drawer. |
 | `Navigation/` | `AppRoutes`: the route names understood by `INavigationService`. |
 | `ViewModels/` | `MainViewModel` (map page: live walk and saved-walk detail), `MenuViewModel` (drawer), `HistoryViewModel` (grouped saved-walk list; owns `CalendarViewModel`), `CalendarPageViewModel`, `AboutPageViewModel`, and display types (`WalkDetailSummary`, `WalkHistoryRow`, `HistoryListItem`, `MapPointDetail`). |
