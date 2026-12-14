@@ -36,7 +36,7 @@ or exported.
 
 ## Platform
 
-Traxxer is built for Android only (`net11.0-android`, minimum Android API level 36, as set in
+Traxxer is built for Android only (`net11.0-android`, minimum Android API level 33 (suggested by AI as the minimum practical level), as set in
 `Traxxer2/Traxxer2.csproj`). 
 
 Map tiles come from OpenStreetMap. Automatic naming also uses the OpenStreetMap Overpass API and the device's geocoder,

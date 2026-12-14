@@ -1,0 +1,8 @@
+Run `git describe --tags --abbrev=0` to find the most recent tag, then inspect all commits since that tag using `git log <last-tag>..HEAD --no-merges --pretty=format:"%h %s%n%b"`.
+
+Based on those commits, write user-facing Markdown release notes for the upcoming release:
+- Group changes under: **Breaking Changes**, **New Features**, **Bug Fixes**, and **Improvements** (omit any empty sections).
+- Rewrite terse or technical commit messages into clear, outcome-focused bullet points describing what changed for the user.
+- Deduplicate related commits (e.g., a feature commit followed by a typo or lint fix for that same feature).
+- Exclude purely internal chores such as CI config tweaks, formatting, or version bumps unless they affect end users.
+- Include the short commit hash in parentheses at the end of each bullet.
