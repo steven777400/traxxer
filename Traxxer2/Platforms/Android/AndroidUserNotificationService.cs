@@ -52,10 +52,13 @@ public sealed class AndroidUserNotificationService : IUserNotificationService
 
     static Notification BuildNotification(Context context, UserMessage message)
     {
+        var firstLineEnd = message.Body.IndexOfAny(['\r', '\n']);
+        var contentText = firstLineEnd >= 0 ? message.Body[..firstLineEnd] : message.Body;
+
         var builder = new Notification.Builder(context, ChannelId)
             .SetSmallIcon(Resource.Drawable.ic_stat_tracking)
             .SetContentTitle(message.Title)
-            .SetContentText(message.Body)
+            .SetContentText(contentText)
             .SetStyle(new Notification.BigTextStyle().BigText(message.Body))
             .SetAutoCancel(true)
             .SetCategory(Notification.CategoryStatus)

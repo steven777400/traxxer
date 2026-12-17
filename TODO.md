@@ -82,7 +82,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] On image export, map font is very small compared to the equivalent on screen even through the extent is the same.
 - [x] Long track names wrap on the history page (good), but truncate on the export image (bad).  Should wrap on the image too.
 - [x] The resume button should be a small icon button next to the trash can delete icon button
-- [ ] The walk complete notification should include total time and distance.
+- [x] The walk complete notification should include total time and distance (`WalkMessages.AutoStopped(WalkSummary)` puts `TrackingStatusFormatter.Format(walk.Duration, walk.DistanceMeters)` on the first line of the body, `MainViewModel.OnAutoStopped` passes the finished `WalkSummary`, and `AndroidUserNotificationService` uses the first line for the collapsed notification text and the full body in `BigTextStyle`).
 - [ ] Investigate color roles and dynamic color.  Investigate material 3 UI.
 - [ ] Why does it take so long to get initial fix when i push start?
 

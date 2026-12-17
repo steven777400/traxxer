@@ -1172,7 +1172,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             // Adapters must not throw, but a vibration failure must not prevent the notification.
         }
 
-        var message = WalkMessages.AutoStopped;
+        var message = WalkMessages.AutoStopped(walk, DisplayUnit);
         if (TryNotify(message, AutoStopNotificationId))
             return;
 
