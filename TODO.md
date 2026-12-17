@@ -83,6 +83,8 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Long track names wrap on the history page (good), but truncate on the export image (bad).  Should wrap on the image too.
 - [x] The resume button should be a small icon button next to the trash can delete icon button
 - [ ] The walk complete notification should include total time and distance.
+- [ ] Investigate color roles and dynamic color.  Investigate material 3 UI.
+- [ ] Why does it take so long to get initial fix when i push start?
 
 ## Testing and quality
 
