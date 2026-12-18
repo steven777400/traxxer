@@ -129,7 +129,7 @@ public class AboutPageViewModelTests
     {
         await _vm.OpenPrivacyPolicyCommand.ExecuteAsync(null);
 
-        await _launcher.Received(1).TryOpenAsync(new Uri("https://kolls.net/traxxer/privacy.html"));
+        await _launcher.Received(1).TryOpenAsync(new Uri("https://github.com/steven777400/traxxer/blob/main/PlayStore/privacy.md"));
         await _dialogs.DidNotReceive().ShowAlertAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>());
     }
 
