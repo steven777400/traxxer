@@ -75,12 +75,18 @@ MauiProgram also registers Core's JsonWalkRepository as IWalkRepository.
 
 ### How a walk flows
 
-1. `MainPage` appears and calls `MainViewModel.InitializeAsync()`: request location permission, get a location, show
-   and zoom the map. The Start button reads "Initializing..." until this succeeds.
+1. `MainPage` appears (or the window resumes) and calls `MainViewModel.OnPageVisibleAsync()`, which runs
+   `InitializeAsync()` (request location permission, get a location, show and zoom the map; the Start button reads
+   "Initializing..." until this succeeds) and then starts idle GPS pre-warming (`ITrackingService.StartWarmupAsync`).
+   Leaving the page or backgrounding the app calls `OnPageHidden()` (`StopWarmup`), which stops idle listening without
+   affecting an active walk.
 2. The user taps Start. `MainViewModel` asks for notification permission (a denial only warns once), then
-   `TrackingService.StartAsync()` replaces the session, moves to `Locating`, retries until a fix is accurate enough (or
-   times out), raises `StartLocationConfirmed` and starts listening. It then keeps the screen on, starts
-   `IBackgroundTrackingService` (the Android foreground service with its ongoing notification) and moves to `Tracking`.
+   `TrackingService.StartAsync()` replaces the session, moves to `Locating`, accepts a fresh accurate pre-warmed or
+   cached fix within `TrackingOptions.StartFixMaxAge` if one is already available, ensures continuous listening is
+   running (reusing the warmup listener when active), and otherwise waits on the `LocationChanged` stream for the first
+   accurate fix (up to `ConfirmedLocationTimeout`). Once confirmed, it raises `StartLocationConfirmed`, keeps the screen
+   on, starts `IBackgroundTrackingService` (the Android foreground service with its ongoing notification) and moves to
+   `Tracking`.
 3. Each `ILocationService.LocationChanged` goes through `TrackingSession.Process`, which runs the filter pipeline and
    returns a `LocationDecision`: `Reject`, `UpdatePositionOnly` or `AddToTrack`. Accepted fixes then feed the session's
    detectors: the previous point is dropped if it was a GPS spike; staying in a small area long enough becomes a
@@ -157,7 +163,8 @@ vibration and background-mode adapters must never throw (Core still guards calls
 - **Navigation**: `AppShell` hosts `MainPage` and registers a Shell route for every page in `AppRoutes` (`calendar`,
   `about`, `coming-soon`). `ShellNavigationService` calls `Shell.GoToAsync`.
 - **`MainPage`** is intentionally thin: it binds to `MainViewModel`, gives `MenuOverlay` the `MenuViewModel`, attaches
-  its `MapControl` to `MapsuiMapService`, and forwards `OnAppearing`, walk-title editing focus and the back button
+  its `MapControl` to `MapsuiMapService`, and forwards page/window visibility (`OnAppearing`/`OnDisappearing` and
+  `Window.Resumed`/`Stopped` for initialization and GPS pre-warming), walk-title editing focus and the back button
   (which closes the drawer, then the saved walk on show). It also holds an Android touch handler for the map-point card.
 - **`MapsuiMapService`** is a no-op until `Attach(map)`. It owns the map layers, the flag and marker icons (`FlagIcons`,
   SVGs embedded from `Resources/Flags`), raises marker taps and scale changes, and switches the OSM layer to

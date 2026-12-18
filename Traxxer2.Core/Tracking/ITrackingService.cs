@@ -27,7 +27,7 @@ public interface ITrackingService
 
     event EventHandler? StateChanged;
 
-    /// <summary>Raised once an accurate starting fix has been obtained, before updates are started.</summary>
+    /// <summary>Raised once an accurate starting fix has been obtained, right before tracking begins.</summary>
     event EventHandler<Location>? StartLocationConfirmed;
 
     /// <summary>Raised when a fix passes accuracy filtering, so the position marker should move.</summary>
@@ -53,6 +53,18 @@ public interface ITrackingService
     /// <exception cref="Microsoft.Maui.ApplicationModel.FeatureNotEnabledException"/>
     /// <exception cref="Microsoft.Maui.ApplicationModel.PermissionException"/>
     Task<Location?> GetCurrentLocationAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Begins listening for location updates while idle so the GPS receiver stays warm and a fresh fix is ready when
+    /// a walk starts. Safe to call repeatedly or while a walk is already under way.
+    /// </summary>
+    Task StartWarmupAsync();
+
+    /// <summary>
+    /// Stops idle GPS pre-warming so location updates do not run while the app is not visible. Does not affect an
+    /// active walk.
+    /// </summary>
+    void StopWarmup();
 
     /// <summary>
     /// Starts a walk. Platform location exceptions propagate after the service has returned to

@@ -66,6 +66,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 
     Location? _currentLocation;
     bool _isInitializing;
+    bool _isPageVisible;
     bool _notificationWarningShown;
 
     [ObservableProperty]
@@ -352,6 +353,39 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     };
 
     /// <summary>
+    /// Called when the main page becomes visible (page appearing or app returning to the foreground). Initializes the
+    /// page if needed and starts GPS pre-warming so tapping Start gets a fix immediately.
+    /// </summary>
+    public async Task OnPageVisibleAsync()
+    {
+        _isPageVisible = true;
+
+        await InitializeAsync();
+
+        if (!_isPageVisible || !IsInitialized)
+            return;
+
+        try
+        {
+            await _tracking.StartWarmupAsync();
+        }
+        catch (Exception ex) when (LocationErrorMessages.IsLocationException(ex))
+        {
+            // Pre-warming is best-effort; if location is unavailable, starting a walk will report it.
+        }
+    }
+
+    /// <summary>
+    /// Called when the main page is no longer visible (navigating away or app going to the background). Stops idle GPS
+    /// pre-warming without affecting an active walk.
+    /// </summary>
+    public void OnPageHidden()
+    {
+        _isPageVisible = false;
+        _tracking.StopWarmup();
+    }
+
+    /// <summary>
     /// Requests permission and centers the map on the user. Safe to call repeatedly (e.g. every time the page
     /// appears): it does nothing once initialization has succeeded, and retries if a previous attempt failed.
     /// </summary>
@@ -580,9 +614,11 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             _map.CenterAndZoomTo(location);
     }
 
-    /// <summary>Called when the page is unloaded. Ends an in-progress walk so location updates are released.</summary>
+    /// <summary>Called when the page is unloaded. Ends an in-progress walk and stops pre-warming so location updates are released.</summary>
     public void OnUnloaded()
     {
+        OnPageHidden();
+
         if (_tracking.State == TrackingState.Tracking)
             _tracking.Stop();
     }
@@ -1240,6 +1276,8 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
             _walkNamed.WalkNamed -= OnWalkNamed;
         if (_isCompassRunning)
             StopCompass();
+        if (_isPageVisible)
+            OnPageHidden();
         _ticker.Stop();
     }
 }

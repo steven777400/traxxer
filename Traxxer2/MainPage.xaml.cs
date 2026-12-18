@@ -11,6 +11,7 @@ namespace Traxxer2
     {
         readonly MainViewModel _viewModel;
         readonly MenuViewModel _menu;
+        Window? _attachedWindow;
 
         public MainPage(MainViewModel viewModel, MenuViewModel menu, MapsuiMapService mapService)
         {
@@ -47,8 +48,48 @@ namespace Traxxer2
         {
             base.OnAppearing();
 
-            await _viewModel.InitializeAsync();
+            AttachWindowLifecycle();
+            await _viewModel.OnPageVisibleAsync();
         }
+
+        protected override void OnDisappearing()
+        {
+            base.OnDisappearing();
+
+            DetachWindowLifecycle();
+            _viewModel.OnPageHidden();
+        }
+
+        void AttachWindowLifecycle()
+        {
+            if (ReferenceEquals(_attachedWindow, Window))
+                return;
+
+            DetachWindowLifecycle();
+
+            if (Window is not { } window)
+                return;
+
+            _attachedWindow = window;
+            window.Resumed += OnWindowResumed;
+            window.Stopped += OnWindowStopped;
+        }
+
+        void DetachWindowLifecycle()
+        {
+            if (_attachedWindow is null)
+                return;
+
+            _attachedWindow.Resumed -= OnWindowResumed;
+            _attachedWindow.Stopped -= OnWindowStopped;
+            _attachedWindow = null;
+        }
+
+        async void OnWindowResumed(object? sender, EventArgs e) =>
+            await _viewModel.OnPageVisibleAsync();
+
+        void OnWindowStopped(object? sender, EventArgs e) =>
+            _viewModel.OnPageHidden();
 
         void OnWalkTitleTapped(object? sender, TappedEventArgs e)
         {

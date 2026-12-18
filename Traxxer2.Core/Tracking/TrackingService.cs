@@ -6,6 +6,8 @@ namespace Traxxer2.Core.Tracking;
 
 public sealed class TrackingService : ITrackingService
 {
+    static readonly TimeSpan MaxClockSkew = TimeSpan.FromSeconds(5);
+
     readonly ILocationService _locationService;
     readonly IScreenWakeService _screenWake;
     readonly IBackgroundTrackingService _background;
@@ -13,6 +15,12 @@ public sealed class TrackingService : ITrackingService
     readonly TrackingOptions _options;
     readonly TimeProvider _timeProvider;
     bool _isReturnToStartActive;
+    bool _isSubscribed;
+    bool _warmupRequested;
+    Task<bool>? _startingListeningTask;
+    TaskCompletionSource<StartFixOutcome>? _pendingStartFix;
+    Location? _warmLocation;
+    long? _warmLocationReceivedAt;
 
     public TrackingService(
         ILocationService locationService,
@@ -62,8 +70,55 @@ public sealed class TrackingService : ITrackingService
 
     public async Task<Location?> GetCurrentLocationAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (TryGetFreshWarmLocation() is { } warm)
+            return warm;
+
         var location = await _locationService.GetLocationAsync(_options.CurrentLocationTimeout, cancellationToken);
-        return location ?? await _locationService.GetLastKnownLocationAsync();
+        if (location is not null)
+        {
+            if (IsAccurate(location))
+                RecordWarmLocation(location);
+
+            return location;
+        }
+
+        return await _locationService.GetLastKnownLocationAsync();
+    }
+
+    public async Task StartWarmupAsync()
+    {
+        _warmupRequested = true;
+
+        if (State != TrackingState.Idle)
+            return;
+
+        try
+        {
+            var started = await EnsureListeningAsync();
+            if (!started && State == TrackingState.Idle)
+                _warmupRequested = false;
+
+            // StopWarmup may have been called while StartListeningAsync was in flight.
+            if (started && !_warmupRequested && State == TrackingState.Idle)
+                StopListeningAndUnsubscribe();
+        }
+        catch
+        {
+            if (State == TrackingState.Idle)
+                _warmupRequested = false;
+
+            throw;
+        }
+    }
+
+    public void StopWarmup()
+    {
+        _warmupRequested = false;
+
+        if (State == TrackingState.Idle)
+            StopListeningAndUnsubscribe();
     }
 
     public Task<StartResult> StartAsync(CancellationToken cancellationToken = default) =>
@@ -89,24 +144,38 @@ public sealed class TrackingService : ITrackingService
         var started = false;
         try
         {
-            var startLocation = await GetConfirmedLocationAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var startLocation = await TryGetRecentCachedFixAsync(cancellationToken);
+
+            TaskCompletionSource<StartFixOutcome>? pending = null;
             if (startLocation is null)
-                return StartResult.LocationNotConfirmed;
+            {
+                pending = new TaskCompletionSource<StartFixOutcome>();
+                _pendingStartFix = pending;
+            }
+
+            if (!await EnsureListeningAsync())
+                return StartResult.ListeningFailedToStart;
+
+            if (startLocation is null)
+            {
+                var outcome = await WaitForAccurateFixAsync(pending!, cancellationToken);
+                if (outcome.ListeningFailed)
+                    return StartResult.ListeningFailedToStart;
+
+                if (outcome.Location is null)
+                    return StartResult.LocationNotConfirmed;
+
+                startLocation = outcome.Location;
+            }
 
             StartLocationConfirmed?.Invoke(this, startLocation);
 
             // A resumed walk keeps its track on the map; it is announced once the session holds it.
             if (resumeFrom is null)
-                TrackUpdated?.Invoke(this, EventArgs.Empty);
-
-            _locationService.LocationChanged += OnLocationChanged;
-            _locationService.ListeningFailed += OnListeningFailed;
-
-            if (!await _locationService.StartListeningAsync(_options.ListeningInterval))
-                return StartResult.ListeningFailedToStart;
-
-            if (resumeFrom is null)
             {
+                TrackUpdated?.Invoke(this, EventArgs.Empty);
                 Session.Start(startLocation);
             }
             else
@@ -127,27 +196,33 @@ public sealed class TrackingService : ITrackingService
         finally
         {
             if (!started)
-                Teardown();
+                Teardown(keepWarmup: false);
         }
     }
 
-    public void Stop()
+    public void Stop() => Stop(keepWarmup: _warmupRequested);
+
+    void Stop(bool keepWarmup)
     {
         var summary = Session.IsActive ? Session.Stop() : null;
 
-        Teardown();
+        Teardown(keepWarmup);
 
         if (summary is not null)
             WalkFinished?.Invoke(this, summary);
     }
 
-    void Teardown()
+    void Teardown(bool keepWarmup)
     {
-        _locationService.LocationChanged -= OnLocationChanged;
-        _locationService.ListeningFailed -= OnListeningFailed;
+        var pending = _pendingStartFix;
+        _pendingStartFix = null;
+        pending?.TrySetResult(StartFixOutcome.TimedOut);
 
-        if (_locationService.IsListening)
-            _locationService.StopListening();
+        if (!keepWarmup || !_locationService.IsListening || !_isSubscribed)
+        {
+            _warmupRequested = false;
+            StopListeningAndUnsubscribe();
+        }
 
         _isReturnToStartActive = false;
         _background.Stop();
@@ -166,25 +241,174 @@ public sealed class TrackingService : ITrackingService
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    async Task<Location?> GetConfirmedLocationAsync(CancellationToken cancellationToken)
+    Task<bool> EnsureListeningAsync()
     {
-        var startedAt = _timeProvider.GetTimestamp();
+        if (_locationService.IsListening && _isSubscribed)
+            return Task.FromResult(true);
 
-        while (_timeProvider.GetElapsedTime(startedAt) < _options.ConfirmedLocationTimeout)
+        if (_startingListeningTask is { } inFlight)
+            return inFlight;
+
+        return StartListeningCoreAsync();
+    }
+
+    async Task<bool> StartListeningCoreAsync()
+    {
+        SubscribeLocationEvents();
+
+        Task<bool>? task = null;
+        try
         {
-            var location = await _locationService.GetLocationAsync(
-                _options.ConfirmedLocationAttemptTimeout, cancellationToken);
+            task = _locationService.StartListeningAsync(_options.ListeningInterval);
+            _startingListeningTask = task;
 
-            if (location is not null && (location.Accuracy is not { } accuracy || accuracy <= _options.MaxAccuracyMeters))
-                return location;
+            var started = await task;
+            if (!started)
+                UnsubscribeLocationEvents();
 
-            await Task.Delay(_options.ConfirmedLocationRetryDelay, _timeProvider, cancellationToken);
+            return started;
         }
+        catch
+        {
+            UnsubscribeLocationEvents();
+            throw;
+        }
+        finally
+        {
+            if (task is not null && ReferenceEquals(_startingListeningTask, task))
+                _startingListeningTask = null;
+        }
+    }
 
-        return null;
+    void SubscribeLocationEvents()
+    {
+        if (_isSubscribed)
+            return;
+
+        _locationService.LocationChanged += OnLocationChanged;
+        _locationService.ListeningFailed += OnListeningFailed;
+        _isSubscribed = true;
+    }
+
+    void UnsubscribeLocationEvents()
+    {
+        if (!_isSubscribed)
+            return;
+
+        _locationService.LocationChanged -= OnLocationChanged;
+        _locationService.ListeningFailed -= OnListeningFailed;
+        _isSubscribed = false;
+    }
+
+    void StopListeningAndUnsubscribe()
+    {
+        UnsubscribeLocationEvents();
+
+        if (_locationService.IsListening)
+            _locationService.StopListening();
+    }
+
+    async Task<Location?> TryGetRecentCachedFixAsync(CancellationToken cancellationToken)
+    {
+        if (TryGetFreshWarmLocation() is { } warm)
+            return warm;
+
+        if (_options.StartFixMaxAge <= TimeSpan.Zero)
+            return null;
+
+        var lastKnown = await _locationService.GetLastKnownLocationAsync();
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return lastKnown is not null && IsAccurate(lastKnown) && IsFreshFix(lastKnown)
+            ? lastKnown
+            : null;
+    }
+
+    async Task<StartFixOutcome> WaitForAccurateFixAsync(
+        TaskCompletionSource<StartFixOutcome> pending,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (pending.Task.IsCompleted)
+                return await pending.Task;
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            using var timer = _timeProvider.CreateTimer(
+                static state => ((TaskCompletionSource<StartFixOutcome>)state!).TrySetResult(StartFixOutcome.TimedOut),
+                pending,
+                _options.ConfirmedLocationTimeout,
+                Timeout.InfiniteTimeSpan);
+
+            using var cancellation = cancellationToken.Register(
+                static (state, ct) => ((TaskCompletionSource<StartFixOutcome>)state!).TrySetCanceled(ct),
+                pending);
+
+            return await pending.Task;
+        }
+        finally
+        {
+            if (ReferenceEquals(_pendingStartFix, pending))
+                _pendingStartFix = null;
+        }
+    }
+
+    bool IsAccurate(Location location) =>
+        location.Accuracy is not { } accuracy || accuracy <= _options.MaxAccuracyMeters;
+
+    bool IsFreshFix(Location location)
+    {
+        if (_options.StartFixMaxAge <= TimeSpan.Zero)
+            return false;
+
+        var age = _timeProvider.GetUtcNow() - location.Timestamp;
+        return age >= -MaxClockSkew && age <= _options.StartFixMaxAge;
+    }
+
+    void RecordWarmLocation(Location location)
+    {
+        _warmLocation = location;
+        _warmLocationReceivedAt = _timeProvider.GetTimestamp();
+    }
+
+    Location? TryGetFreshWarmLocation()
+    {
+        if (_warmLocation is not { } location || _warmLocationReceivedAt is not { } receivedAt)
+            return null;
+
+        if (_options.StartFixMaxAge <= TimeSpan.Zero || !IsAccurate(location))
+            return null;
+
+        if (_timeProvider.GetElapsedTime(receivedAt) > _options.StartFixMaxAge)
+            return null;
+
+        return IsFreshFix(location) ? location : null;
     }
 
     void OnLocationChanged(object? sender, Location location)
+    {
+        if (IsAccurate(location))
+            RecordWarmLocation(location);
+
+        switch (State)
+        {
+            case TrackingState.Locating:
+                if (IsAccurate(location))
+                {
+                    var pending = _pendingStartFix;
+                    _pendingStartFix = null;
+                    pending?.TrySetResult(StartFixOutcome.Confirmed(location));
+                }
+                return;
+
+            case TrackingState.Tracking:
+                ProcessTrackingLocation(location);
+                return;
+        }
+    }
+
+    void ProcessTrackingLocation(Location location)
     {
         var versionBefore = Session.Version;
         var decision = Session.Process(location);
@@ -208,7 +432,7 @@ public sealed class TrackingService : ITrackingService
 
         var summary = Session.Stop();
 
-        Teardown();
+        Teardown(keepWarmup: _warmupRequested);
 
         WalkFinished?.Invoke(this, summary);
         AutoStopped?.Invoke(this, summary);
@@ -216,10 +440,30 @@ public sealed class TrackingService : ITrackingService
 
     void OnListeningFailed(object? sender, GeolocationError error)
     {
-        if (State != TrackingState.Tracking)
-            return;
+        switch (State)
+        {
+            case TrackingState.Idle:
+                _warmupRequested = false;
+                StopListeningAndUnsubscribe();
+                return;
 
-        Stop();
-        ListeningFailed?.Invoke(this, error);
+            case TrackingState.Locating:
+                var pending = _pendingStartFix;
+                _pendingStartFix = null;
+                pending?.TrySetResult(StartFixOutcome.Failed);
+                return;
+
+            case TrackingState.Tracking:
+                Stop(keepWarmup: false);
+                ListeningFailed?.Invoke(this, error);
+                return;
+        }
+    }
+
+    readonly record struct StartFixOutcome(Location? Location, bool ListeningFailed)
+    {
+        public static StartFixOutcome TimedOut => default;
+        public static StartFixOutcome Failed => new(null, ListeningFailed: true);
+        public static StartFixOutcome Confirmed(Location location) => new(location, ListeningFailed: false);
     }
 }

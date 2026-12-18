@@ -84,7 +84,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] The resume button should be a small icon button next to the trash can delete icon button
 - [x] The walk complete notification should include total time and distance (`WalkMessages.AutoStopped(WalkSummary)` puts `TrackingStatusFormatter.Format(walk.Duration, walk.DistanceMeters)` on the first line of the body, `MainViewModel.OnAutoStopped` passes the finished `WalkSummary`, and `AndroidUserNotificationService` uses the first line for the collapsed notification text and the full body in `BigTextStyle`).
 - [ ] Investigate color roles and dynamic color.  Investigate material 3 UI.
-- [ ] Why does it take so long to get initial fix when i push start?
+- [x] Why does it take so long to get initial fix when i push start? (`TrackingService` now starts continuous listening immediately and confirms the starting fix from the `LocationChanged` stream instead of polling one-shot `GetLocationAsync(Best)` calls; accepts a fresh accurate pre-warmed or OS-cached fix within `TrackingOptions.StartFixMaxAge` (10 s) immediately; and pre-warms GPS via `ITrackingService.StartWarmupAsync`/`StopWarmup` driven by `MainPage` `OnAppearing`/`OnDisappearing` and `Window.Resumed`/`Stopped` through `MainViewModel.OnPageVisibleAsync`/`OnPageHidden`.)
 
 ## Testing and quality
 
@@ -104,7 +104,7 @@ Items are based on the current state of the code; adjust priorities as needed.
 - [x] Update privacy policy to describe each Android permission the app needs, and why
 - [ ] Consent page for privacy on first load, with a link to the privacy policy and a checkbox to accept it before using the app
 - [x] Configure Android signing (keystore) and Release build settings
-- [ ] Update Github page with screenshots
+- [x] Update Github page with screenshots
 - [x] Configure Android icon and splash screen for release (currently using template assets)
 - [x] Tile Usage Policy: tile requests use HTTPS, a versioned Traxxer2 User-Agent with `traxxer@kolls.net` as contact, and a shared disk cache that retains original tile PNGs for at least 7 days across the live map, dark mode and image exports. Native-app Referer is not applicable. The compass overlay redraws visible OpenStreetMap attribution outside the map circle.
 

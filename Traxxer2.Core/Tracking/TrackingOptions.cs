@@ -24,11 +24,11 @@ public sealed record TrackingOptions
     /// <summary>Total time allowed to obtain an accurate starting fix.</summary>
     public TimeSpan ConfirmedLocationTimeout { get; init; } = TimeSpan.FromSeconds(20);
 
-    /// <summary>Timeout of each individual attempt while confirming the starting fix.</summary>
-    public TimeSpan ConfirmedLocationAttemptTimeout { get; init; } = TimeSpan.FromSeconds(5);
-
-    /// <summary>Delay between failed attempts while confirming the starting fix.</summary>
-    public TimeSpan ConfirmedLocationRetryDelay { get; init; } = TimeSpan.FromMilliseconds(500);
+    /// <summary>
+    /// Maximum age of an accurate cached or pre-warmed fix that can be accepted immediately as the starting point of
+    /// a walk without waiting for a new GPS update. <see cref="TimeSpan.Zero"/> disables cached-fix acceptance.
+    /// </summary>
+    public TimeSpan StartFixMaxAge { get; init; } = TimeSpan.FromSeconds(10);
 
     /// <summary>Requested interval between location updates while tracking.</summary>
     public TimeSpan ListeningInterval { get; init; } = TimeSpan.FromSeconds(1);

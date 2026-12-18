@@ -47,7 +47,14 @@ public sealed class FakeTrackingService : ITrackingService
     /// <summary>Thrown by <see cref="StartAsync"/> when set.</summary>
     public Exception? StartException { get; set; }
 
+    /// <summary>Thrown by <see cref="StartWarmupAsync"/> when set.</summary>
+    public Exception? StartWarmupException { get; set; }
+
     public int GetCurrentLocationCalls { get; private set; }
+
+    public int StartWarmupCalls { get; private set; }
+
+    public int StopWarmupCalls { get; private set; }
 
     public int StartCalls { get; private set; }
 
@@ -82,6 +89,17 @@ public sealed class FakeTrackingService : ITrackingService
             ? throw exception
             : CurrentLocation;
     }
+
+    public Task StartWarmupAsync()
+    {
+        StartWarmupCalls++;
+
+        return StartWarmupException is { } exception
+            ? Task.FromException(exception)
+            : Task.CompletedTask;
+    }
+
+    public void StopWarmup() => StopWarmupCalls++;
 
     public Task<StartResult> StartAsync(CancellationToken cancellationToken = default)
     {

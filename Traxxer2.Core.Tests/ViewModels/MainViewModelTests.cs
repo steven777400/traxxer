@@ -283,6 +283,89 @@ public class MainViewModelTests
         Assert.IsTrue(_vm.IsInitialized);
     }
 
+    // ---------------------------------------------------------------- Page visibility & GPS pre-warming
+
+    [TestMethod]
+    public async Task OnPageVisibleAsync_InitializesAndStartsWarmup()
+    {
+        await _vm.OnPageVisibleAsync();
+
+        Assert.IsTrue(_vm.IsInitialized);
+        Assert.AreEqual(1, _tracking.StartWarmupCalls);
+    }
+
+    [TestMethod]
+    public async Task OnPageVisibleAsync_WhenInitializationFails_DoesNotStartWarmup()
+    {
+        _permissions.RequestLocationWhenInUseAsync().Returns(false);
+
+        await _vm.OnPageVisibleAsync();
+
+        Assert.IsFalse(_vm.IsInitialized);
+        Assert.AreEqual(0, _tracking.StartWarmupCalls);
+    }
+
+    [TestMethod]
+    public async Task OnPageVisibleAsync_WhenAlreadyInitialized_StartsWarmupWithoutReinitializing()
+    {
+        await InitializeAsync();
+        _permissions.ClearReceivedCalls();
+
+        await _vm.OnPageVisibleAsync();
+
+        _ = _permissions.DidNotReceive().RequestLocationWhenInUseAsync();
+        Assert.AreEqual(1, _tracking.GetCurrentLocationCalls);
+        Assert.AreEqual(1, _tracking.StartWarmupCalls);
+    }
+
+    [TestMethod]
+    [DataRow(typeof(FeatureNotSupportedException))]
+    [DataRow(typeof(FeatureNotEnabledException))]
+    [DataRow(typeof(PermissionException))]
+    public async Task OnPageVisibleAsync_WarmupThrowsLocationException_SwallowsWithoutAlert(Type exceptionType)
+    {
+        _tracking.StartWarmupException = (Exception)Activator.CreateInstance(exceptionType, "boom")!;
+
+        await _vm.OnPageVisibleAsync();
+
+        Assert.IsTrue(_vm.IsInitialized);
+        Assert.AreEqual(1, _tracking.StartWarmupCalls);
+        VerifyNoAlert();
+    }
+
+    [TestMethod]
+    public async Task OnPageVisibleAsync_PageHiddenWhileInitializing_DoesNotStartWarmup()
+    {
+        var gate = new TaskCompletionSource();
+        _tracking.GetCurrentLocationGate = gate.Task;
+
+        var visibleTask = _vm.OnPageVisibleAsync();
+        _vm.OnPageHidden();
+
+        gate.SetResult();
+        await visibleTask;
+
+        Assert.IsTrue(_vm.IsInitialized);
+        Assert.AreEqual(0, _tracking.StartWarmupCalls);
+        Assert.AreEqual(1, _tracking.StopWarmupCalls);
+    }
+
+    [TestMethod]
+    public void OnPageHidden_StopsWarmup()
+    {
+        _vm.OnPageHidden();
+
+        Assert.AreEqual(1, _tracking.StopWarmupCalls);
+    }
+
+    [TestMethod]
+    public void OnUnloaded_StopsWarmup()
+    {
+        _vm.OnUnloaded();
+
+        Assert.AreEqual(1, _tracking.StopWarmupCalls);
+    }
+
     // ---------------------------------------------------------------- StartStopCommand
 
     [TestMethod]

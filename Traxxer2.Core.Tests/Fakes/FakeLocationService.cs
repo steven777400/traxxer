@@ -25,7 +25,15 @@ public sealed class FakeLocationService : ILocationService
 
     public Exception? GetLocationException { get; set; }
 
+    public Exception? GetLastKnownLocationException { get; set; }
+
     public Exception? StartListeningException { get; set; }
+
+    /// <summary>When set, <see cref="StartListeningAsync"/> awaits this task before returning.</summary>
+    public Task<bool>? StartListeningGate { get; set; }
+
+    /// <summary>Runs synchronously right after <see cref="IsListening"/> becomes true inside <see cref="StartListeningAsync"/>.</summary>
+    public Action? OnListeningStarted { get; set; }
 
     public List<TimeSpan> RequestedTimeouts { get; } = [];
 
@@ -65,10 +73,14 @@ public sealed class FakeLocationService : ILocationService
     public Task<Location?> GetLastKnownLocationAsync()
     {
         GetLastKnownLocationCalls++;
+
+        if (GetLastKnownLocationException is not null)
+            throw GetLastKnownLocationException;
+
         return Task.FromResult(LastKnownLocation);
     }
 
-    public Task<bool> StartListeningAsync(TimeSpan minimumInterval)
+    public async Task<bool> StartListeningAsync(TimeSpan minimumInterval)
     {
         StartListeningCalls++;
         RequestedListeningInterval = minimumInterval;
@@ -76,8 +88,12 @@ public sealed class FakeLocationService : ILocationService
         if (StartListeningException is not null)
             throw StartListeningException;
 
-        IsListening = StartListeningResult;
-        return Task.FromResult(StartListeningResult);
+        var result = StartListeningGate is { } gate ? await gate : StartListeningResult;
+        IsListening = result;
+        if (result)
+            OnListeningStarted?.Invoke();
+
+        return result;
     }
 
     public void StopListening()
