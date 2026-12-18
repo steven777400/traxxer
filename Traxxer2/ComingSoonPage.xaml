@@ -19,7 +19,7 @@
         <Label Text="{Binding Title, StringFormat='{0} is not available yet.'}"
                FontSize="16"
                HorizontalTextAlignment="Center"
-               TextColor="Gray" />
+               TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
 
     </VerticalStackLayout>
 

@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using SkiaSharp.Views.Maui.Controls.Hosting;
+using Traxxer2.Controls;
 using Traxxer2.Core.Abstractions;
 using Traxxer2.Core.DependencyInjection;
 using Traxxer2.Core.Naming;
@@ -30,6 +31,10 @@ namespace Traxxer2
 #endif
 
             var app = builder.Build();
+
+            // Register after Build() so MAUI's own Label remappings (MaxLines, LineBreakMode) are already in place
+            // and AutoFitText runs after them.
+            AutoFitText.Configure();
 
             Mapsui.Tiling.OpenStreetMap.DefaultCache = app.Services.GetRequiredService<OsmTileDiskCache>();
 

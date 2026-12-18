@@ -21,6 +21,7 @@
                                   HorizontalOptions="Fill"
                                   VerticalOptions="Fill"
                                   InputTransparent="True"
+                                  AutomationProperties.IsInAccessibleTree="False"
                                   Bearing="{Binding TrackBearing}"
                                   IsVisible="{Binding IsCompassOverlayVisible}" />
 
@@ -30,6 +31,7 @@
                                    HorizontalOptions="Fill"
                                    VerticalOptions="Fill"
                                    InputTransparent="True"
+                                   AutomationProperties.IsInAccessibleTree="False"
                                    Opacity="0.75"
                                    SpeedText="{Binding WholeSpeedText}"
                                    IsVisible="{Binding IsCompassOverlayVisible}" />
@@ -201,78 +203,128 @@
             </Grid>
 
             <Grid ColumnDefinitions="*,*,*"
+                  RowDefinitions="Auto,Auto"
+                  ColumnSpacing="8"
                   IsVisible="{Binding IsStatsVisible}">
-                <VerticalStackLayout Grid.Column="0" HorizontalOptions="Center">
-                    <Label Text="Time"
-                           FontSize="14"
-                           HorizontalTextAlignment="Center"
-                           TextColor="Gray" />
-                    <Label Text="{Binding ElapsedText}"
-                           FontSize="22"
-                           FontAttributes="Bold"
-                           HorizontalTextAlignment="Center" />
-                </VerticalStackLayout>
+                <Label Grid.Row="0" Grid.Column="0"
+                       Text="Time"
+                       FontSize="14"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="10"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="End"
+                       TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
+                <Label Grid.Row="0" Grid.Column="1"
+                       Text="Distance"
+                       FontSize="14"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="10"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="End"
+                       TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
+                <Label Grid.Row="0" Grid.Column="2"
+                       Text="Speed"
+                       FontSize="14"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="10"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="End"
+                       TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
 
-                <VerticalStackLayout Grid.Column="1" HorizontalOptions="Center">
-                    <Label Text="Distance"
-                           FontSize="14"
-                           HorizontalTextAlignment="Center"
-                           TextColor="Gray" />
-                    <Label Text="{Binding DistanceText}"
-                           FontSize="22"
-                           FontAttributes="Bold"
-                           HorizontalTextAlignment="Center" />
-                </VerticalStackLayout>
-
-                <VerticalStackLayout Grid.Column="2" HorizontalOptions="Center">
-                    <Label Text="Speed"
-                           FontSize="14"
-                           HorizontalTextAlignment="Center"
-                           TextColor="Gray" />
-                    <Label Text="{Binding SpeedText}"
-                           FontSize="22"
-                           FontAttributes="Bold"
-                           HorizontalTextAlignment="Center" />
-                </VerticalStackLayout>
+                <Label Grid.Row="1" Grid.Column="0"
+                       Text="{Binding ElapsedText}"
+                       FontSize="22"
+                       FontAttributes="Bold"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="12"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="Center" />
+                <Label Grid.Row="1" Grid.Column="1"
+                       Text="{Binding DistanceText}"
+                       FontSize="22"
+                       FontAttributes="Bold"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="12"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="Center" />
+                <Label Grid.Row="1" Grid.Column="2"
+                       Text="{Binding SpeedText}"
+                       FontSize="22"
+                       FontAttributes="Bold"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="12"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="Center" />
             </Grid>
 
             <Grid ColumnDefinitions="*,*,*"
+                  RowDefinitions="Auto,Auto"
+                  ColumnSpacing="8"
                   IsVisible="{Binding IsReturnInfoVisible}">
-                <VerticalStackLayout Grid.Column="0" HorizontalOptions="Center">
-                    <Label Text="To start"
-                           FontSize="14"
-                           HorizontalTextAlignment="Center"
-                           TextColor="Gray" />
-                    <Label Text="{Binding ReturnDistanceText}"
-                           FontSize="22"
-                           FontAttributes="Bold"
-                           HorizontalTextAlignment="Center"
-                           TextColor="{AppThemeBinding Light=#E65100, Dark=#FFB74D}" />
-                </VerticalStackLayout>
+                <Label Grid.Row="0" Grid.Column="0"
+                       Text="To start"
+                       FontSize="14"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="10"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="End"
+                       TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
+                <Label Grid.Row="0" Grid.Column="1"
+                       Text="Est. time"
+                       FontSize="14"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="10"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="End"
+                       TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
+                <Label Grid.Row="0" Grid.Column="2"
+                       Text="Est. arrival"
+                       FontSize="14"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="10"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="End"
+                       TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
 
-                <VerticalStackLayout Grid.Column="1" HorizontalOptions="Center">
-                    <Label Text="Est. time"
-                           FontSize="14"
-                           HorizontalTextAlignment="Center"
-                           TextColor="Gray" />
-                    <Label Text="{Binding ReturnTimeText}"
-                           FontSize="22"
-                           FontAttributes="Bold"
-                           HorizontalTextAlignment="Center"
-                           TextColor="{AppThemeBinding Light=#E65100, Dark=#FFB74D}" />
-                </VerticalStackLayout>
-
-                <VerticalStackLayout Grid.Column="2" HorizontalOptions="Center">
-                    <Label Text="Est. arrival"
-                           FontSize="14"
-                           HorizontalTextAlignment="Center"
-                           TextColor="Gray" />
-                    <Label Text="{Binding ReturnArrivalText}"
-                           FontSize="22"
-                           FontAttributes="Bold"
-                           HorizontalTextAlignment="Center"
-                           TextColor="{AppThemeBinding Light=#E65100, Dark=#FFB74D}" />
-                </VerticalStackLayout>
+                <Label Grid.Row="1" Grid.Column="0"
+                       Text="{Binding ReturnDistanceText}"
+                       FontSize="22"
+                       FontAttributes="Bold"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="12"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light=#E65100, Dark=#FFB74D}" />
+                <Label Grid.Row="1" Grid.Column="1"
+                       Text="{Binding ReturnTimeText}"
+                       FontSize="22"
+                       FontAttributes="Bold"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="12"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light=#E65100, Dark=#FFB74D}" />
+                <Label Grid.Row="1" Grid.Column="2"
+                       Text="{Binding ReturnArrivalText}"
+                       FontSize="22"
+                       FontAttributes="Bold"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="12"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="Center"
+                       TextColor="{AppThemeBinding Light=#E65100, Dark=#FFB74D}" />
             </Grid>
 
             <HorizontalStackLayout HorizontalOptions="Center"
@@ -294,7 +346,7 @@
                     TextColor="White"
                     BackgroundColor="#2E7D32"
                     CornerRadius="28"
-                    HeightRequest="56"
+                    MinimumHeightRequest="56"
                     Command="{Binding StartStopCommand}">
                 <Button.Triggers>
                     <DataTrigger TargetType="Button"
@@ -308,7 +360,7 @@
             <Label Text="{x:Static services:BuildInfo.DisplayText}"
                    FontSize="10"
                    HorizontalTextAlignment="Center"
-                   TextColor="Gray" />
+                   TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
         </VerticalStackLayout>
 
         <!-- Summary of a saved walk opened from History; takes the place of the live panel above. -->
@@ -345,20 +397,20 @@
                            SemanticProperties.Description="Walk name" />
 
                     <HorizontalStackLayout Grid.Column="1"
-                                           Spacing="4"
+                                           Spacing="0"
                                            VerticalOptions="Center">
                         <ImageButton Source="{AppThemeBinding Light=resume, Dark=resume_dark}"
-                                     WidthRequest="36"
-                                     HeightRequest="36"
-                                     Padding="8"
+                                     WidthRequest="44"
+                                     HeightRequest="44"
+                                     Padding="12"
                                      BackgroundColor="Transparent"
                                      Command="{Binding ResumeWalkCommand}"
                                      SemanticProperties.Description="Resume this walk"
                                      SemanticProperties.Hint="Continue recording this walk from your current location" />
                         <ImageButton Source="{AppThemeBinding Light=trash, Dark=trash_dark}"
-                                     WidthRequest="36"
-                                     HeightRequest="36"
-                                     Padding="8"
+                                     WidthRequest="44"
+                                     HeightRequest="44"
+                                     Padding="12"
                                      BackgroundColor="Transparent"
                                      Command="{Binding DeleteWalkCommand}"
                                      SemanticProperties.Description="Delete this walk" />
@@ -367,7 +419,7 @@
 
                 <Label Text="{Binding WalkDetail.DateText}"
                        FontSize="14"
-                       TextColor="Gray"
+                       TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}"
                        IsVisible="{Binding WalkDetail.HasName}" />
             </VerticalStackLayout>
 
@@ -379,51 +431,79 @@
 
                 <Label Text="{Binding WalkDetail.ElevationSummaryText}"
                        FontSize="15"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="11"
                        HorizontalTextAlignment="Center"
                        TextColor="{AppThemeBinding Light=#212121, Dark=#F0F0F0}"
                        SemanticProperties.Description="{Binding WalkDetail.ElevationSummaryDescription}" />
             </VerticalStackLayout>
 
             <Grid ColumnDefinitions="*,*,*"
+                  RowDefinitions="Auto,Auto"
+                  ColumnSpacing="8"
                   SemanticProperties.Description="{Binding WalkDetail.Description}">
-                <VerticalStackLayout Grid.Column="0" HorizontalOptions="Center">
-                    <Label Text="Length"
-                           FontSize="14"
-                           HorizontalTextAlignment="Center"
-                           TextColor="Gray" />
-                    <Label Text="{Binding WalkDetail.LengthText}"
-                           FontSize="22"
-                           FontAttributes="Bold"
-                           HorizontalTextAlignment="Center" />
-                </VerticalStackLayout>
+                <Label Grid.Row="0" Grid.Column="0"
+                       Text="Length"
+                       FontSize="14"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="10"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="End"
+                       TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
+                <Label Grid.Row="0" Grid.Column="1"
+                       Text="Time"
+                       FontSize="14"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="10"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="End"
+                       TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
+                <Label Grid.Row="0" Grid.Column="2"
+                       Text="Avg speed"
+                       FontSize="14"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="10"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="End"
+                       TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
 
-                <VerticalStackLayout Grid.Column="1" HorizontalOptions="Center">
-                    <Label Text="Time"
-                           FontSize="14"
-                           HorizontalTextAlignment="Center"
-                           TextColor="Gray" />
-                    <Label Text="{Binding WalkDetail.TimeText}"
-                           FontSize="22"
-                           FontAttributes="Bold"
-                           HorizontalTextAlignment="Center" />
-                </VerticalStackLayout>
-
-                <VerticalStackLayout Grid.Column="2" HorizontalOptions="Center">
-                    <Label Text="Avg speed"
-                           FontSize="14"
-                           HorizontalTextAlignment="Center"
-                           TextColor="Gray" />
-                    <Label Text="{Binding WalkDetail.SpeedText}"
-                           FontSize="22"
-                           FontAttributes="Bold"
-                           HorizontalTextAlignment="Center" />
-                </VerticalStackLayout>
+                <Label Grid.Row="1" Grid.Column="0"
+                       Text="{Binding WalkDetail.LengthText}"
+                       FontSize="22"
+                       FontAttributes="Bold"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="12"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="Center" />
+                <Label Grid.Row="1" Grid.Column="1"
+                       Text="{Binding WalkDetail.TimeText}"
+                       FontSize="22"
+                       FontAttributes="Bold"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="12"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="Center" />
+                <Label Grid.Row="1" Grid.Column="2"
+                       Text="{Binding WalkDetail.SpeedText}"
+                       FontSize="22"
+                       FontAttributes="Bold"
+                       MaxLines="1"
+                       LineBreakMode="TailTruncation"
+                       controls:AutoFitText.MinFontSize="12"
+                       HorizontalTextAlignment="Center"
+                       VerticalTextAlignment="Center" />
             </Grid>
 
             <Label Text="{x:Static services:BuildInfo.DisplayText}"
                    FontSize="10"
                    HorizontalTextAlignment="Center"
-                   TextColor="Gray" />
+                   TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
         </VerticalStackLayout>
 
         <!-- Tapping the map outside this card closes it (see MainViewModel.OnMapTapped). -->
@@ -451,10 +531,11 @@
                     <Button Grid.Column="1"
                             Text="X"
                             FontAttributes="Bold"
-                            WidthRequest="40"
-                            HeightRequest="40"
+                            FontAutoScalingEnabled="False"
+                            WidthRequest="44"
+                            HeightRequest="44"
                             Padding="0"
-                            CornerRadius="20"
+                            CornerRadius="22"
                             BackgroundColor="Transparent"
                             TextColor="{AppThemeBinding Light=#333333, Dark=White}"
                             Command="{Binding DismissMapPointCommand}"
@@ -462,33 +543,50 @@
                 </Grid>
 
                 <Grid ColumnDefinitions="*,*"
-                      ColumnSpacing="16">
-                    <VerticalStackLayout Spacing="2">
-                        <Label Text="Elapsed"
-                               FontSize="13"
-                               TextColor="Gray" />
-                        <Label Text="{Binding SelectedMapPoint.ElapsedText}"
-                               FontSize="18"
-                               FontAttributes="Bold" />
-                    </VerticalStackLayout>
-                    <VerticalStackLayout Grid.Column="1" Spacing="2">
-                        <Label Text="Distance"
-                               FontSize="13"
-                               TextColor="Gray" />
-                        <Label Text="{Binding SelectedMapPoint.DistanceText}"
-                               FontSize="18"
-                               FontAttributes="Bold" />
-                    </VerticalStackLayout>
+                      RowDefinitions="Auto,Auto"
+                      ColumnSpacing="16"
+                      RowSpacing="2">
+                    <Label Grid.Row="0" Grid.Column="0"
+                           Text="Elapsed"
+                           FontSize="13"
+                           MaxLines="1"
+                           LineBreakMode="TailTruncation"
+                           controls:AutoFitText.MinFontSize="10"
+                           TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
+                    <Label Grid.Row="0" Grid.Column="1"
+                           Text="Distance"
+                           FontSize="13"
+                           MaxLines="1"
+                           LineBreakMode="TailTruncation"
+                           controls:AutoFitText.MinFontSize="10"
+                           TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
+                    <Label Grid.Row="1" Grid.Column="0"
+                           Text="{Binding SelectedMapPoint.ElapsedText}"
+                           FontSize="18"
+                           FontAttributes="Bold"
+                           MaxLines="1"
+                           LineBreakMode="TailTruncation"
+                           controls:AutoFitText.MinFontSize="12" />
+                    <Label Grid.Row="1" Grid.Column="1"
+                           Text="{Binding SelectedMapPoint.DistanceText}"
+                           FontSize="18"
+                           FontAttributes="Bold"
+                           MaxLines="1"
+                           LineBreakMode="TailTruncation"
+                           controls:AutoFitText.MinFontSize="12" />
                 </Grid>
 
                 <VerticalStackLayout Spacing="2"
                                      IsVisible="{Binding SelectedMapPoint.HasStopDuration}">
                     <Label Text="Stopped for"
                            FontSize="13"
-                           TextColor="Gray" />
+                           TextColor="{AppThemeBinding Light={StaticResource MutedTextLight}, Dark={StaticResource MutedTextDark}}" />
                     <Label Text="{Binding SelectedMapPoint.StopDurationText}"
                            FontSize="18"
-                           FontAttributes="Bold" />
+                           FontAttributes="Bold"
+                           MaxLines="1"
+                           LineBreakMode="TailTruncation"
+                           controls:AutoFitText.MinFontSize="12" />
                 </VerticalStackLayout>
 
                 <Button Text="Open in maps"
