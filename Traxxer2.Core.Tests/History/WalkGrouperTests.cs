@@ -1,4 +1,6 @@
+using Microsoft.Maui.Devices.Sensors;
 using Traxxer2.Core.History;
+using Traxxer2.Core.Naming;
 using Traxxer2.Core.Tests.TestData;
 using Traxxer2.Core.Tracking;
 using Traxxer2.Core.ViewModels;
@@ -18,6 +20,13 @@ public class WalkGrouperTests
             Area = area,
         });
 
+    static WalkHistoryRow RowWithRoute(DateTimeOffset startedAt, string? name, Location[] points, double distanceMeters, bool pending = false) =>
+        WalkHistoryRow.From(WalkListEntry.From(WalkBuilder.Create(distanceMeters: distanceMeters, startedAt: startedAt, points: points)) with
+        {
+            Name = name,
+            NamePending = pending,
+        });
+
     static WalkArea Box(double lat, double lon, double size = 0.005) => new(lat, lon, lat, lon, lat + size, lon + size);
 
     // ---------------------------------------------------------------- Location
@@ -28,18 +37,71 @@ public class WalkGrouperTests
         var a = Row(Day1, "Lakeside Loop", Box(40, -75));
         var b = Row(Day1.AddDays(1), "lakeside loop", Box(41, -75));
 
-        var groups = WalkLocationGrouper.Group([a, b], null);
+        var groups = RouteSimilarity.Group([a, b], null);
 
         Assert.HasCount(1, groups);
         CollectionAssert.AreEqual(new[] { b.Id, a.Id }, groups[0].Walks.Select(row => row.Id).ToArray());
     }
 
     [TestMethod]
-    public void Location_OverlappingAreas_AreOneGroup()
+    public void Location_SimilarRoutesWithDifferentNames_AreOneGroup()
     {
-        var groups = WalkLocationGrouper.Group([Row(Day1, "A", Box(40, -75)), Row(Day1.AddDays(1), "B", Box(40.0005, -75))], null);
+        var loop = new[]
+        {
+            LocationBuilder.At(40.0, -75.0),
+            LocationBuilder.At(40.0, -74.994),
+            LocationBuilder.At(40.003, -74.994),
+            LocationBuilder.At(40.003, -75.0),
+            LocationBuilder.At(40.0, -75.0),
+        };
+        var a = RowWithRoute(Day1, "A", loop, distanceMeters: 1700);
+        var b = RowWithRoute(Day1.AddDays(1), "B", loop.Reverse().ToArray(), distanceMeters: 1720);
+
+        var groups = RouteSimilarity.Group([a, b], null);
 
         Assert.HasCount(1, groups);
+    }
+
+    [TestMethod]
+    public void Location_OverlappingBoxesWithDifferentRoutes_AreSeparateGroups()
+    {
+        var perimeter = new[]
+        {
+            LocationBuilder.At(40.0, -75.0),
+            LocationBuilder.At(40.0, -74.995),
+            LocationBuilder.At(40.004, -74.995),
+            LocationBuilder.At(40.004, -75.0),
+            LocationBuilder.At(40.0, -75.0),
+        };
+        var bowtie = new[]
+        {
+            LocationBuilder.At(40.0, -75.0),
+            LocationBuilder.At(40.004, -74.995),
+            LocationBuilder.At(40.0, -74.995),
+            LocationBuilder.At(40.004, -75.0),
+            LocationBuilder.At(40.0, -75.0),
+        };
+        var a = RowWithRoute(Day1, "Perimeter", perimeter, distanceMeters: 1700);
+        var b = RowWithRoute(Day1.AddDays(1), "Cross", bowtie, distanceMeters: 1900);
+
+        Assert.HasCount(2, RouteSimilarity.Group([a, b], null));
+    }
+
+    [TestMethod]
+    public void Location_SameRouteWithDissimilarDistance_AreSeparateGroups()
+    {
+        var loop = new[]
+        {
+            LocationBuilder.At(40.0, -75.0),
+            LocationBuilder.At(40.0, -74.994),
+            LocationBuilder.At(40.003, -74.994),
+            LocationBuilder.At(40.003, -75.0),
+            LocationBuilder.At(40.0, -75.0),
+        };
+        var oneLap = RowWithRoute(Day1, "One Lap", loop, distanceMeters: 1700);
+        var twoLaps = RowWithRoute(Day1.AddDays(1), "Two Laps", loop, distanceMeters: 3400);
+
+        Assert.HasCount(2, RouteSimilarity.Group([oneLap, twoLaps], null));
     }
 
     [TestMethod]
@@ -49,7 +111,7 @@ public class WalkGrouperTests
         var b = Row(Day1.AddDays(1), "Park", Box(42, -75));
         var c = Row(Day1.AddDays(2), "River", Box(42, -75));
 
-        Assert.HasCount(1, WalkLocationGrouper.Group([a, b, c], null));
+        Assert.HasCount(1, RouteSimilarity.Group([a, b, c], null));
     }
 
     [TestMethod]
@@ -60,7 +122,7 @@ public class WalkGrouperTests
         var c = Row(Day1, null, Box(44, -75));
         var d = Row(Day1, null, Box(46, -75));
 
-        Assert.HasCount(4, WalkLocationGrouper.Group([a, b, c, d], null));
+        Assert.HasCount(4, RouteSimilarity.Group([a, b, c, d], null));
     }
 
     [TestMethod]
@@ -70,7 +132,7 @@ public class WalkGrouperTests
         var near = Row(Day1, "Near", Box(40, -75));
         var unknown = Row(Day1.AddDays(5), "Unknown");
 
-        var groups = WalkLocationGrouper.Group([far, unknown, near], LocationBuilder.At(40.001, -74.999));
+        var groups = RouteSimilarity.Group([far, unknown, near], LocationBuilder.At(40.001, -74.999));
 
         CollectionAssert.AreEqual(new[] { "Near", "Far", "Unknown" }, groups.Select(group => group.Title).ToArray());
         Assert.AreEqual(0, groups[0].DistanceMeters);
@@ -83,7 +145,7 @@ public class WalkGrouperTests
         var older = Row(Day1, "Older", Box(40, -75));
         var newer = Row(Day1.AddDays(1), "Newer", Box(41, -75));
 
-        var groups = WalkLocationGrouper.Group([older, newer], null);
+        var groups = RouteSimilarity.Group([older, newer], null);
 
         CollectionAssert.AreEqual(new[] { "Newer", "Older" }, groups.Select(group => group.Title).ToArray());
         Assert.IsNull(groups[0].DistanceMeters);
@@ -93,9 +155,9 @@ public class WalkGrouperTests
     public void Location_Title_IsTheMostCommonName_TiesToTheNewest()
     {
         var area = Box(40, -75);
-        var common = WalkLocationGrouper.Group(
+        var common = RouteSimilarity.Group(
             [Row(Day1, "Park", area), Row(Day1.AddDays(1), "Park", area), Row(Day1.AddDays(2), "River", area)], null);
-        var tie = WalkLocationGrouper.Group([Row(Day1, "Park", area), Row(Day1.AddDays(1), "River", area)], null);
+        var tie = RouteSimilarity.Group([Row(Day1, "Park", area), Row(Day1.AddDays(1), "River", area)], null);
 
         Assert.AreEqual("Park", common.Single().Title);
         Assert.AreEqual("River", tie.Single().Title);
@@ -106,7 +168,7 @@ public class WalkGrouperTests
     {
         var walk = Row(Day1, null, Box(40, -75));
 
-        Assert.AreEqual(walk.TitleText, WalkLocationGrouper.Group([walk], null).Single().Title);
+        Assert.AreEqual(walk.TitleText, RouteSimilarity.Group([walk], null).Single().Title);
     }
 
     [TestMethod]
@@ -115,7 +177,7 @@ public class WalkGrouperTests
         var older = Row(Day1, "Park");
         var newer = Row(Day1.AddDays(1), "Park");
 
-        Assert.AreEqual(older.Id.ToString("N"), WalkLocationGrouper.Group([newer, older], null).Single().Key);
+        Assert.AreEqual(older.Id.ToString("N"), RouteSimilarity.Group([newer, older], null).Single().Key);
     }
 
     // ---------------------------------------------------------------- Date

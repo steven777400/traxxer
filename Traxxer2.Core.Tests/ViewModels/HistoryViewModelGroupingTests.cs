@@ -193,4 +193,41 @@ public class HistoryViewModelGroupingTests
 
         Assert.AreEqual("2025", ((HistoryGroupHeader)_vm.Items[0]).Title);
     }
+
+    [TestMethod]
+    public async Task Location_DifferentRoutesFromSameStart_AreSeparateSections()
+    {
+        var origin = LocationBuilder.At(47.02, -122.92);
+        var westLoop = WalkBuilder.Create(
+                distanceMeters: 1800,
+                startedAt: At(2025, 3, 1),
+                points:
+                [
+                    origin,
+                    LocationBuilder.At(47.02, -122.928),
+                    LocationBuilder.At(47.023, -122.928),
+                    LocationBuilder.At(47.023, -122.92),
+                    origin,
+                ]) with { Name = "West Loop" };
+        var eastLoop = WalkBuilder.Create(
+                distanceMeters: 1800,
+                startedAt: At(2025, 3, 2),
+                points:
+                [
+                    origin,
+                    LocationBuilder.At(47.02, -122.912),
+                    LocationBuilder.At(47.023, -122.912),
+                    LocationBuilder.At(47.023, -122.92),
+                    origin,
+                ]) with { Name = "East Loop" };
+        ArrangeWalks(westLoop, eastLoop);
+        _map.Center.Returns((Location?)null);
+        await _vm.LoadAsync();
+
+        _vm.SetGroupingCommand.Execute(HistoryGrouping.Location);
+
+        CollectionAssert.AreEqual(
+            new[] { "East Loop", "West Loop" },
+            _vm.Items.OfType<HistoryGroupHeader>().Select(header => header.Title).ToArray());
+    }
 }

@@ -18,7 +18,7 @@ namespace Traxxer2.Core.ViewModels;
 /// once per app run. Failures to read walks are reported through <see cref="IDialogService"/>. Opening a walk shows it on
 /// the main page through <see cref="IWalkDetailPresenter"/> and then raises <see cref="WalkOpened"/>, so the host can
 /// dismiss the list. The walks are shown through <see cref="Items"/>, grouped by date (year, month, day) or by location
-/// (see <see cref="WalkLocationGrouper"/>, nearest the map center first), in collapsible sections. Must be used from the UI thread.
+/// (see <see cref="RouteSimilarity.Group"/>, nearest the map center first), in collapsible sections. Must be used from the UI thread.
 /// </summary>
 public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 {
@@ -437,7 +437,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     List<HistoryListItem> BuildLocationItems()
     {
         var items = new List<HistoryListItem>();
-        var groups = WalkLocationGrouper.Group(Walks, _reference);
+        var groups = RouteSimilarity.Group(Walks, _reference);
 
         for (var i = 0; i < groups.Count; i++)
         {

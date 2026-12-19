@@ -1,8 +1,6 @@
 using Microsoft.Maui.Networking;
-using Traxxer2.Core.History;
 using Traxxer2.Core.Persistence;
 using Traxxer2.Core.Tracking;
-using Traxxer2.Core.ViewModels;
 
 namespace Traxxer2.Core.Naming;
 
@@ -24,8 +22,6 @@ public interface IWalkNamedSource
 /// </summary>
 public sealed class WalkNamingService : IWalkNamedSource, IDisposable
 {
-    const double MaximumDistanceRatioForNameReuse = 1.25;
-
     readonly IWalkRepository _repository;
     readonly IWalkSavedSource _walkSaved;
     readonly IWalkNamer _namer;
@@ -138,7 +134,7 @@ public sealed class WalkNamingService : IWalkNamedSource, IDisposable
             if (walk is not { NamePending: true, NameIsAutomatic: true })
                 return false;
 
-            var name = await FindLocationNameAsync(walk, cancellationToken);
+            var name = await FindSimilarWalkNameAsync(walk, cancellationToken);
             if (name is null && IsOnline)
             {
                 try
@@ -180,8 +176,12 @@ public sealed class WalkNamingService : IWalkNamedSource, IDisposable
 
     bool IsOnline => _connectivity.NetworkAccess == NetworkAccess.Internet;
 
-    async Task<string?> FindLocationNameAsync(WalkSummary walk, CancellationToken cancellationToken)
+    async Task<string?> FindSimilarWalkNameAsync(WalkSummary walk, CancellationToken cancellationToken)
     {
+        var walkArea = WalkArea.From(walk.Points);
+        if (walkArea is null || walk.Points.Count < 2)
+            return null;
+
         WalkListResult result;
         try
         {
@@ -195,35 +195,56 @@ public sealed class WalkNamingService : IWalkNamedSource, IDisposable
         if (result?.Walks is null)
             return null;
 
-        var entries = result.Walks
-            .Where(entry => entry.Id != walk.Id)
-            .Append(WalkListEntry.From(walk))
-            .Select(entry => WalkHistoryRow.From(entry))
-            .ToArray();
-        var group = WalkLocationGrouper.Group(entries, reference: null)
-            .FirstOrDefault(candidate => candidate.Walks.Any(row => row.Id == walk.Id));
+        var candidates = result.Walks
+            .Where(entry =>
+                entry.Id != walk.Id &&
+                !entry.NameIsAutomatic &&
+                !entry.NamePending &&
+                !string.IsNullOrWhiteSpace(entry.Name) &&
+                RouteSimilarity.HasSimilarDistance(walk.DistanceMeters, entry.DistanceMeters) &&
+                entry.Area is not null &&
+                RouteSimilarity.AreasWithinTolerance(walkArea, entry.Area))
+            .OrderByDescending(entry => entry.StartedAt)
+            .ThenBy(entry => entry.Id);
 
-        return group?.Walks
-            .FirstOrDefault(row =>
-                row.Id != walk.Id &&
-                !row.NameIsAutomatic &&
-                row.HasName &&
-                !row.NamePending &&
-                HasSimilarDistance(walk.DistanceMeters, row.DistanceMeters))
-            ?.Name;
+        string? bestName = null;
+        var bestMatch = RouteSimilarityResult.None;
+
+        foreach (var entry in candidates)
+        {
+            var candidate = await TryGetAsync(entry.Id, cancellationToken);
+            if (candidate is null ||
+                candidate.NameIsAutomatic ||
+                candidate.NamePending ||
+                string.IsNullOrWhiteSpace(candidate.Name))
+                continue;
+
+            var similarity = RouteSimilarity.Compare(walk, candidate);
+            if (!similarity.IsMatch)
+                continue;
+
+            if (bestName is null || IsBetterMatch(similarity, bestMatch))
+            {
+                bestName = candidate.Name.Trim();
+                bestMatch = similarity;
+            }
+        }
+
+        return bestName;
     }
 
-    static bool HasSimilarDistance(double first, double second)
+    static bool IsBetterMatch(RouteSimilarityResult candidate, RouteSimilarityResult current)
     {
-        if (!double.IsFinite(first) || !double.IsFinite(second) || first < 0 || second < 0)
-            return false;
+        const double Epsilon = 1e-9;
 
-        if (first == 0 || second == 0)
-            return first == second;
+        if (Math.Abs(candidate.Coverage - current.Coverage) > Epsilon)
+            return candidate.Coverage > current.Coverage;
 
-        var shorter = Math.Min(first, second);
-        var longer = Math.Max(first, second);
-        return longer <= shorter * MaximumDistanceRatioForNameReuse;
+        if (Math.Abs(candidate.MeanDistanceMeters - current.MeanDistanceMeters) > Epsilon)
+            return candidate.MeanDistanceMeters < current.MeanDistanceMeters;
+
+        // Equal similarity: keep the earlier candidate (candidates are ordered newest first).
+        return false;
     }
 
     async Task<WalkSummary?> TryGetAsync(Guid id, CancellationToken cancellationToken)

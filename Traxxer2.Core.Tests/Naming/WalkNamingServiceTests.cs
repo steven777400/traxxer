@@ -78,6 +78,7 @@ public class WalkNamingServiceTests
             NamePending = false,
         };
         ArrangeStored(pending);
+        ArrangeStored(custom);
         _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(new WalkListResult(
             [WalkListEntry.From(custom), WalkListEntry.From(pending)], 0));
 
@@ -137,6 +138,7 @@ public class WalkNamingServiceTests
             NamePending = false,
         };
         ArrangeStored(pending);
+        ArrangeStored(similar);
         _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(new WalkListResult(
             [WalkListEntry.From(newestButLong), WalkListEntry.From(similar), WalkListEntry.From(pending)], 0));
 
@@ -144,6 +146,164 @@ public class WalkNamingServiceTests
 
         _ = _repository.Received(1).SaveAsync(
             Arg.Is<WalkSummary>(walk => walk.Name == "Short loop"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task NameAsync_CustomNamedWalkWithSameStartAndSimilarDistanceButDifferentRoute_DoesNotReuseName()
+    {
+        var origin = LocationBuilder.At(47.02, -122.92);
+        var spsccLoop = WalkBuilder.Create(
+                distanceMeters: 4500,
+                startedAt: WalkBuilder.StartedAt.AddDays(-3),
+                points:
+                [
+                    origin,
+                    LocationBuilder.At(47.02, -122.94),
+                    LocationBuilder.At(47.023, -122.94),
+                    LocationBuilder.At(47.023, -122.92),
+                    origin,
+                ]) with
+        {
+            Name = "SPSCC Loop",
+            NameIsAutomatic = false,
+            NamePending = false,
+        };
+        var pausedElsewhere = WalkBuilder.Create(
+                distanceMeters: 4250,
+                startedAt: WalkBuilder.StartedAt,
+                points:
+                [
+                    origin,
+                    LocationBuilder.At(47.022, -122.923),
+                    LocationBuilder.At(47.041, -122.892),
+                    LocationBuilder.At(47.046, -122.895),
+                    LocationBuilder.At(47.037, -122.913),
+                ],
+                resumeIndexes: [2]) with
+        {
+            Name = "Afternoon walk",
+            NameIsAutomatic = true,
+            NamePending = true,
+        };
+        ArrangeStored(spsccLoop);
+        ArrangeStored(pausedElsewhere);
+        ArrangeSuggestion("Capitol Lake Loop");
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(new WalkListResult(
+            [WalkListEntry.From(pausedElsewhere), WalkListEntry.From(spsccLoop)], 0));
+
+        Assert.IsTrue(await _service.NameAsync(pausedElsewhere.Id));
+
+        _ = _repository.Received(1).SaveAsync(
+            Arg.Is<WalkSummary>(walk => walk.Id == pausedElsewhere.Id && walk.Name == "Capitol Lake Loop"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task NameAsync_WalkTransitivelyLinkedThroughBridgeWalk_DoesNotReuseCustomName()
+    {
+        _connectivity.NetworkAccess.Returns(NetworkAccess.None);
+        var custom = WalkBuilder.Create(
+                distanceMeters: 1000,
+                startedAt: WalkBuilder.StartedAt.AddDays(-2),
+                points: [LocationBuilder.At(40.0, -75.0), LocationBuilder.At(40.009, -75.0)]) with
+        {
+            Name = "West Trail",
+            NameIsAutomatic = false,
+            NamePending = false,
+        };
+        var bridge = WalkBuilder.Create(
+                distanceMeters: 3000,
+                startedAt: WalkBuilder.StartedAt.AddDays(-1),
+                points: [LocationBuilder.At(40.0, -75.0), LocationBuilder.At(40.02, -74.98)]) with
+        {
+            Name = "Bridge Walk",
+            NameIsAutomatic = true,
+            NamePending = false,
+        };
+        var pending = WalkBuilder.Create(
+                distanceMeters: 1000,
+                startedAt: WalkBuilder.StartedAt,
+                points: [LocationBuilder.At(40.015, -74.98), LocationBuilder.At(40.024, -74.98)]) with
+        {
+            Name = "Morning walk",
+            NameIsAutomatic = true,
+            NamePending = true,
+        };
+        ArrangeStored(pending);
+        ArrangeStored(custom);
+        ArrangeStored(bridge);
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(new WalkListResult(
+            [WalkListEntry.From(pending), WalkListEntry.From(bridge), WalkListEntry.From(custom)], 0));
+
+        Assert.IsFalse(await _service.NameAsync(pending.Id));
+
+        _ = _repository.DidNotReceive().GetAsync(custom.Id, Arg.Any<CancellationToken>());
+        _ = _repository.DidNotReceiveWithAnyArgs().SaveAsync(default!, default);
+    }
+
+    [TestMethod]
+    public async Task NameAsync_MultipleMatchingCustomNames_PrefersClosestRouteAndBreaksTiesByNewest()
+    {
+        _connectivity.NetworkAccess.Returns(NetworkAccess.None);
+        var exactRoute = new[]
+        {
+            LocationBuilder.At(40.0, -75.0),
+            LocationBuilder.At(40.0, -74.994),
+            LocationBuilder.At(40.0036, -74.994),
+            LocationBuilder.At(40.0036, -75.0),
+            LocationBuilder.At(40.0, -75.0),
+        };
+        var shortcutRoute = new[]
+        {
+            LocationBuilder.At(40.0, -75.0),
+            LocationBuilder.At(40.0, -74.994),
+            LocationBuilder.At(40.0026, -74.994),
+            LocationBuilder.At(40.0036, -74.9955),
+            LocationBuilder.At(40.0036, -75.0),
+            LocationBuilder.At(40.0, -75.0),
+        };
+        var pending = WalkBuilder.Create(distanceMeters: 1800, startedAt: WalkBuilder.StartedAt, points: exactRoute) with
+        {
+            Name = "Morning walk",
+            NameIsAutomatic = true,
+            NamePending = true,
+        };
+        var newerShortcut = WalkBuilder.Create(distanceMeters: 1730, startedAt: WalkBuilder.StartedAt.AddDays(-1), points: shortcutRoute) with
+        {
+            Name = "Shortcut loop",
+            NameIsAutomatic = false,
+            NamePending = false,
+        };
+        var olderExact = WalkBuilder.Create(distanceMeters: 1800, startedAt: WalkBuilder.StartedAt.AddDays(-2), points: exactRoute) with
+        {
+            Name = "Exact loop",
+            NameIsAutomatic = false,
+            NamePending = false,
+        };
+        var oldestExact = WalkBuilder.Create(distanceMeters: 1800, startedAt: WalkBuilder.StartedAt.AddDays(-3), points: exactRoute) with
+        {
+            Name = "Old name for exact loop",
+            NameIsAutomatic = false,
+            NamePending = false,
+        };
+        ArrangeStored(pending);
+        ArrangeStored(newerShortcut);
+        ArrangeStored(olderExact);
+        ArrangeStored(oldestExact);
+        _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(new WalkListResult(
+            [
+                WalkListEntry.From(pending),
+                WalkListEntry.From(newerShortcut),
+                WalkListEntry.From(olderExact),
+                WalkListEntry.From(oldestExact),
+            ],
+            0));
+
+        Assert.IsTrue(await _service.NameAsync(pending.Id));
+
+        _ = _repository.Received(1).SaveAsync(
+            Arg.Is<WalkSummary>(walk => walk.Id == pending.Id && walk.Name == "Exact loop"),
             Arg.Any<CancellationToken>());
     }
 
@@ -236,7 +396,7 @@ public class WalkNamingServiceTests
     public async Task RetryPendingAsync_NamesOnlyPendingWalks()
     {
         var pending = Pending();
-        var done = WalkBuilder.Create() with { Name = "Done" };
+        var done = WalkBuilder.Create() with { Name = "Done", NameIsAutomatic = true };
         _repository.ListAsync(Arg.Any<CancellationToken>()).Returns(new WalkListResult(
             [WalkListEntry.From(pending), WalkListEntry.From(done)], 0));
         ArrangeStored(pending);
@@ -244,7 +404,9 @@ public class WalkNamingServiceTests
 
         await _service.RetryPendingAsync();
 
-        _ = _repository.Received(1).SaveAsync(Arg.Is<WalkSummary>(w => w.Id == pending.Id), Arg.Any<CancellationToken>());
+        _ = _repository.Received(1).SaveAsync(
+            Arg.Is<WalkSummary>(w => w.Id == pending.Id && w.Name == "Lakeside Park Loop"),
+            Arg.Any<CancellationToken>());
         _ = _repository.DidNotReceive().GetAsync(done.Id, Arg.Any<CancellationToken>());
     }
 
