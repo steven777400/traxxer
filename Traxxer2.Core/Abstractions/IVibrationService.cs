@@ -6,6 +6,9 @@ namespace Traxxer2.Core.Abstractions;
 /// </summary>
 public interface IVibrationService
 {
-    /// <summary>Vibrates the device for <paramref name="duration"/>. Does nothing when unsupported.</summary>
-    void Vibrate(TimeSpan duration);
+    /// <summary>
+    /// Plays <paramref name="pattern"/> on the device vibration motor at maximum supported amplitude. Does nothing
+    /// when unsupported or when the pattern contains no positive on-pulses.
+    /// </summary>
+    void Vibrate(VibrationPattern pattern);
 }

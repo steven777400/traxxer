@@ -15,6 +15,13 @@ public interface IBackgroundTrackingService
     /// </summary>
     void Refresh();
 
-    /// <summary>Leaves background mode. Safe to call when not started.</summary>
+    /// <summary>Leaves background mode immediately. Safe to call when not started.</summary>
     void Stop();
+
+    /// <summary>
+    /// Leaves background mode after <paramref name="delay"/>, unless <see cref="Start"/> or <see cref="Stop"/> is
+    /// called first. Keeps the foreground service alive briefly after an automatic stop so completion alerts (such as
+    /// vibration while the screen is off) finish before the app drops out of foreground-service state.
+    /// </summary>
+    void StopAfter(TimeSpan delay);
 }

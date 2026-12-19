@@ -28,6 +28,8 @@ public class TrackingForegroundService : Service
 
     Handler? _handler;
     Java.Lang.Runnable? _refresh;
+    Java.Lang.Runnable? _pendingStop;
+    bool _isStopping;
 
     public override IBinder? OnBind(Intent? intent) => null;
 
@@ -44,6 +46,9 @@ public class TrackingForegroundService : Service
 
             _handler ??= new Handler(Looper.MainLooper!);
             _refresh ??= new Java.Lang.Runnable(Refresh);
+            _pendingStop ??= new Java.Lang.Runnable(StopSelf);
+            _isStopping = false;
+            _handler.RemoveCallbacks(_pendingStop);
             _handler.RemoveCallbacks(_refresh);
             _handler.PostDelayed(_refresh, (long)RefreshInterval.TotalMilliseconds);
         }
@@ -63,8 +68,14 @@ public class TrackingForegroundService : Service
         if (ReferenceEquals(s_running, this))
             s_running = null;
 
-        if (_handler is not null && _refresh is not null)
-            _handler.RemoveCallbacks(_refresh);
+        _isStopping = false;
+        if (_handler is not null)
+        {
+            if (_refresh is not null)
+                _handler.RemoveCallbacks(_refresh);
+            if (_pendingStop is not null)
+                _handler.RemoveCallbacks(_pendingStop);
+        }
 
         StopForeground(StopForegroundFlags.Remove);
         base.OnDestroy();
@@ -72,9 +83,20 @@ public class TrackingForegroundService : Service
 
     internal static void RefreshIfRunning() => s_running?.RefreshNow();
 
+    internal static bool TryStopAfter(TimeSpan delay)
+    {
+        if (s_running is not { } running)
+            return false;
+
+        running.ScheduleStop(delay);
+        return true;
+    }
+
+    internal static void CancelPendingStop() => s_running?.CancelStop();
+
     void RefreshNow()
     {
-        if (_handler is null || _refresh is null)
+        if (_isStopping || _handler is null || _refresh is null)
             return;
 
         _handler.RemoveCallbacks(_refresh);
@@ -82,6 +104,49 @@ public class TrackingForegroundService : Service
             Refresh();
         else
             _handler.Post(_refresh);
+    }
+
+    void ScheduleStop(TimeSpan delay)
+    {
+        if (_handler is null)
+            return;
+
+        if (Looper.MyLooper() == Looper.MainLooper)
+            ScheduleStopOnMainThread(delay);
+        else
+            _handler.Post(() => ScheduleStopOnMainThread(delay));
+    }
+
+    void ScheduleStopOnMainThread(TimeSpan delay)
+    {
+        if (_handler is null)
+            return;
+
+        _isStopping = true;
+        if (_refresh is not null)
+            _handler.RemoveCallbacks(_refresh);
+
+        _pendingStop ??= new Java.Lang.Runnable(StopSelf);
+        _handler.RemoveCallbacks(_pendingStop);
+        _handler.PostDelayed(_pendingStop, (long)delay.TotalMilliseconds);
+    }
+
+    void CancelStop()
+    {
+        if (_handler is null)
+            return;
+
+        if (Looper.MyLooper() == Looper.MainLooper)
+            CancelStopOnMainThread();
+        else
+            _handler.Post(CancelStopOnMainThread);
+    }
+
+    void CancelStopOnMainThread()
+    {
+        _isStopping = false;
+        if (_handler is not null && _pendingStop is not null)
+            _handler.RemoveCallbacks(_pendingStop);
     }
 
     static ITrackingService? GetTracking() => IPlatformApplication.Current?.Services.GetService<ITrackingService>();
@@ -92,6 +157,9 @@ public class TrackingForegroundService : Service
 
     void Refresh()
     {
+        if (_isStopping)
+            return;
+
         var tracking = GetTracking();
         if (tracking is null || tracking.State != TrackingState.Tracking)
         {

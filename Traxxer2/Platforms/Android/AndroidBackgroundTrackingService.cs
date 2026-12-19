@@ -16,6 +16,7 @@ public sealed class AndroidBackgroundTrackingService : IBackgroundTrackingServic
     {
         try
         {
+            TrackingForegroundService.CancelPendingStop();
             var context = Platform.AppContext;
             context.StartForegroundService(new Intent(context, typeof(TrackingForegroundService)));
         }
@@ -41,12 +42,32 @@ public sealed class AndroidBackgroundTrackingService : IBackgroundTrackingServic
     {
         try
         {
+            TrackingForegroundService.CancelPendingStop();
             var context = Platform.AppContext;
             context.StopService(new Intent(context, typeof(TrackingForegroundService)));
         }
         catch (Exception ex)
         {
             Log.Warn(LogTag, $"Could not stop the tracking foreground service: {ex}");
+        }
+    }
+
+    public void StopAfter(TimeSpan delay)
+    {
+        if (delay <= TimeSpan.Zero)
+        {
+            Stop();
+            return;
+        }
+
+        try
+        {
+            if (!TrackingForegroundService.TryStopAfter(delay))
+                Stop();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(LogTag, $"Could not schedule stopping the tracking foreground service: {ex}");
         }
     }
 }

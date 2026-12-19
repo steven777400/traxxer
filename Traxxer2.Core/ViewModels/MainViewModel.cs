@@ -24,7 +24,6 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
 {
     const DistanceUnit DisplayUnit = TrackingStatusFormatter.DisplayUnit;
     static readonly TimeSpan StatsRefreshInterval = TimeSpan.FromSeconds(1);
-    static readonly TimeSpan AutoStopVibrationDuration = TimeSpan.FromMilliseconds(500);
     const int AutoStopNotificationId = 1002;
     const double MinRotationDegrees = 1;
     const string NoReturnText = "--";
@@ -1201,7 +1200,7 @@ public sealed partial class MainViewModel : ObservableObject, IWalkDetailPresent
     {
         try
         {
-            _vibration?.Vibrate(AutoStopVibrationDuration);
+            _vibration?.Vibrate(VibrationPattern.WalkAutoStopped);
         }
         catch (Exception)
         {

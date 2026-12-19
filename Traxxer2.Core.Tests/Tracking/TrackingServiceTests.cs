@@ -911,6 +911,7 @@ public class TrackingServiceTests
         _service.Stop();
 
         _background.Received(1).Stop();
+        _background.DidNotReceive().StopAfter(Arg.Any<TimeSpan>());
     }
 
     [TestMethod]
@@ -922,12 +923,13 @@ public class TrackingServiceTests
         _location.RaiseListeningFailed(GeolocationError.PositionUnavailable);
 
         _background.Received(1).Stop();
+        _background.DidNotReceive().StopAfter(Arg.Any<TimeSpan>());
     }
 
     // ---------------------------------------------------------------- Auto-stop on return to start
 
     [TestMethod]
-    public async Task LocationChanged_ReturningToStart_AutoStopsAndRaisesWalkFinishedThenAutoStopped()
+    public async Task LocationChanged_ReturningToStart_AutoStopsAndDelaysBackgroundStopUntilAfterAutoStopped()
     {
         var start = await StartTrackingAsync();
         _location.RaiseLocation(start.MetersNorthOf(60, accuracy: 5, secondsLater: 30));
@@ -937,19 +939,85 @@ public class TrackingServiceTests
 
         _log.Clear();
         _background.ClearReceivedCalls();
+        _background.When(b => b.StopAfter(Arg.Any<TimeSpan>())).Do(_ => _log.Add("BackgroundStopAfter"));
         var finalFix = start.MetersNorthOf(5, accuracy: 5, secondsLater: 81);
         _location.RaiseLocation(finalFix);
 
         AssertReturnedToIdle();
         Assert.IsFalse(_service.Session.IsActive);
-        _background.Received(1).Stop();
+        _background.DidNotReceive().Stop();
+        _background.Received(1).StopAfter(_options.AutoStopBackgroundStopDelay);
+        Assert.IsGreaterThan(VibrationPattern.WalkAutoStopped.TotalDuration, _options.AutoStopBackgroundStopDelay);
         Assert.HasCount(1, _finishedWalks);
         Assert.HasCount(1, _autoStoppedWalks);
         Assert.AreSame(_finishedWalks[0], _autoStoppedWalks[0]);
         Assert.AreSame(finalFix, _finishedWalks[0].Points[^1]);
         CollectionAssert.AreEqual(
-            new[] { "TrackUpdated", "State:Idle", "WalkFinished", "AutoStopped" },
+            new[] { "TrackUpdated", "State:Idle", "WalkFinished", "AutoStopped", "BackgroundStopAfter" },
             _log);
+    }
+
+    [TestMethod]
+    public async Task LocationChanged_ReturningToStart_WithZeroBackgroundStopDelay_StopsBackgroundAfterAutoStopped()
+    {
+        var options = new TrackingOptions
+        {
+            StopMinDuration = TimeSpan.FromSeconds(60),
+            AutoStopBackgroundStopDelay = TimeSpan.Zero,
+        };
+        var background = Substitute.For<IBackgroundTrackingService>();
+        var location = new FakeLocationService();
+        var pipeline = new LocationFilterPipeline([new AccuracyFilter(options), new MinMovementFilter(options)]);
+        var service = new TrackingService(location, _screenWake, background, pipeline, options, _time);
+
+        var order = new List<string>();
+        service.AutoStopped += (_, _) => order.Add("AutoStopped");
+        background.When(b => b.Stop()).Do(_ => order.Add("BackgroundStop"));
+
+        var start = AccurateFix();
+        var startTask = service.StartAsync();
+        location.RaiseLocation(start);
+        Assert.AreEqual(StartResult.Started, await startTask);
+        background.ClearReceivedCalls();
+        order.Clear();
+
+        location.RaiseLocation(start.MetersNorthOf(60, accuracy: 5, secondsLater: 30));
+        location.RaiseLocation(start.MetersNorthOf(70, accuracy: 5, secondsLater: 40));
+        location.RaiseLocation(start.MetersNorthOf(10, accuracy: 5, secondsLater: 80));
+        location.RaiseLocation(start.MetersNorthOf(5, accuracy: 5, secondsLater: 81));
+
+        background.Received(1).Stop();
+        background.DidNotReceive().StopAfter(Arg.Any<TimeSpan>());
+        CollectionAssert.AreEqual(new[] { "AutoStopped", "BackgroundStop" }, order);
+    }
+
+    [TestMethod]
+    public async Task LocationChanged_ReturningToStart_AutoStoppedSubscriberThrows_StillSchedulesBackgroundStop()
+    {
+        var start = await StartTrackingAsync();
+        _location.RaiseLocation(start.MetersNorthOf(60, accuracy: 5, secondsLater: 30));
+        _location.RaiseLocation(start.MetersNorthOf(70, accuracy: 5, secondsLater: 40));
+        _location.RaiseLocation(start.MetersNorthOf(10, accuracy: 5, secondsLater: 80));
+
+        _background.ClearReceivedCalls();
+        _service.AutoStopped += (_, _) => throw new InvalidOperationException("boom");
+
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            _location.RaiseLocation(start.MetersNorthOf(5, accuracy: 5, secondsLater: 81)));
+
+        _background.Received(1).StopAfter(_options.AutoStopBackgroundStopDelay);
+    }
+
+    [TestMethod]
+    public void VibrationPattern_WalkAutoStopped_HasMultiplePositivePulsesAndAccurateTotalDuration()
+    {
+        var pattern = VibrationPattern.WalkAutoStopped;
+
+        Assert.IsGreaterThanOrEqualTo(5, pattern.Pulses.Count);
+        var onPulses = pattern.Pulses.Where((_, index) => index % 2 == 0).ToList();
+        Assert.IsGreaterThanOrEqualTo(3, onPulses.Count);
+        Assert.IsTrue(pattern.Pulses.All(p => p > TimeSpan.Zero));
+        Assert.AreEqual(TimeSpan.FromMilliseconds(1700), pattern.TotalDuration);
     }
 
     [TestMethod]

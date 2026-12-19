@@ -212,7 +212,7 @@ public sealed class TrackingService : ITrackingService
             WalkFinished?.Invoke(this, summary);
     }
 
-    void Teardown(bool keepWarmup)
+    void Teardown(bool keepWarmup, bool stopBackground = true)
     {
         var pending = _pendingStartFix;
         _pendingStartFix = null;
@@ -225,7 +225,8 @@ public sealed class TrackingService : ITrackingService
         }
 
         _isReturnToStartActive = false;
-        _background.Stop();
+        if (stopBackground)
+            _background.Stop();
         _screenWake.KeepScreenOn = false;
         SetState(TrackingState.Idle);
     }
@@ -432,10 +433,25 @@ public sealed class TrackingService : ITrackingService
 
         var summary = Session.Stop();
 
-        Teardown(keepWarmup: _warmupRequested);
+        Teardown(keepWarmup: _warmupRequested, stopBackground: false);
 
-        WalkFinished?.Invoke(this, summary);
-        AutoStopped?.Invoke(this, summary);
+        try
+        {
+            WalkFinished?.Invoke(this, summary);
+            AutoStopped?.Invoke(this, summary);
+        }
+        finally
+        {
+            // Keep the foreground service alive until the completion vibration finishes; on Android, leaving
+            // foreground-service state while the screen is off ignores or cancels app-initiated vibration.
+            if (State == TrackingState.Idle)
+            {
+                if (_options.AutoStopBackgroundStopDelay > TimeSpan.Zero)
+                    _background.StopAfter(_options.AutoStopBackgroundStopDelay);
+                else
+                    _background.Stop();
+            }
+        }
     }
 
     void OnListeningFailed(object? sender, GeolocationError error)

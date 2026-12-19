@@ -1,3 +1,5 @@
+using Traxxer2.Core.Abstractions;
+
 namespace Traxxer2.Core.Tracking;
 
 /// <summary>
@@ -132,4 +134,11 @@ public sealed record TrackingOptions
     /// stop the walk, so hovering around the start never stops a walk that has barely begun.
     /// </summary>
     public double AutoStopDepartureMeters { get; init; } = 50;
+
+    /// <summary>
+    /// How long the background-tracking foreground service stays alive after an automatic stop so the completion
+    /// vibration waveform finishes before the app loses foreground-service state while the screen is off.
+    /// </summary>
+    public TimeSpan AutoStopBackgroundStopDelay { get; init; } =
+        VibrationPattern.WalkAutoStopped.TotalDuration + TimeSpan.FromMilliseconds(500);
 }

@@ -13,11 +13,31 @@ namespace Traxxer2.Services;
 public sealed class AndroidVibrationService : IVibrationService
 {
     const string LogTag = "Traxxer2";
+    const int MaxAmplitude = 255;
 
-    public void Vibrate(TimeSpan duration)
+    public void Vibrate(VibrationPattern pattern)
     {
-        var milliseconds = (long)duration.TotalMilliseconds;
-        if (milliseconds <= 0)
+        if (pattern is null || pattern.Pulses.Count == 0)
+            return;
+
+        var timings = new long[pattern.Pulses.Count];
+        var amplitudes = new int[pattern.Pulses.Count];
+        var hasOnPulse = false;
+
+        for (var i = 0; i < pattern.Pulses.Count; i++)
+        {
+            var milliseconds = (long)pattern.Pulses[i].TotalMilliseconds;
+            if (milliseconds < 0)
+                return;
+
+            timings[i] = milliseconds;
+            var isOn = (i % 2) == 0;
+            amplitudes[i] = isOn && milliseconds > 0 ? MaxAmplitude : 0;
+            if (amplitudes[i] > 0)
+                hasOnPulse = true;
+        }
+
+        if (!hasOnPulse)
             return;
 
         try
@@ -30,7 +50,7 @@ public sealed class AndroidVibrationService : IVibrationService
             if (!vibrator.HasVibrator)
                 return;
 
-            var effect = VibrationEffect.CreateOneShot(milliseconds, VibrationEffect.DefaultAmplitude)!;
+            var effect = BuildEffect(vibrator, timings, amplitudes);
             var attributes = VibrationAttributes.CreateForUsage((int)VibrationAttributesUsageType.Alarm)!;
             vibrator.Vibrate(effect, attributes);
         }
@@ -38,5 +58,23 @@ public sealed class AndroidVibrationService : IVibrationService
         {
             Log.Warn(LogTag, $"Could not vibrate device: {ex}");
         }
+    }
+
+    static VibrationEffect BuildEffect(Vibrator vibrator, long[] timings, int[] amplitudes)
+    {
+        if (timings.Length == 1)
+        {
+            var amplitude = vibrator.HasAmplitudeControl ? amplitudes[0] : VibrationEffect.DefaultAmplitude;
+            return VibrationEffect.CreateOneShot(timings[0], amplitude)!;
+        }
+
+        if (vibrator.HasAmplitudeControl)
+            return VibrationEffect.CreateWaveform(timings, amplitudes, repeat: -1)!;
+
+        // Without amplitude control, CreateWaveform(long[], int) treats index 0 as an initial off-delay,
+        // followed by alternating on/off durations.
+        var fallbackTimings = new long[timings.Length + 1];
+        Array.Copy(timings, 0, fallbackTimings, 1, timings.Length);
+        return VibrationEffect.CreateWaveform(fallbackTimings, repeat: -1)!;
     }
 }

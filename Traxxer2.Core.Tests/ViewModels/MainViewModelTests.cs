@@ -3424,7 +3424,7 @@ public class MainViewModelTests
 
         _tracking.RaiseAutoStopped(walk);
 
-        vibration.Received(1).Vibrate(Arg.Is<TimeSpan>(d => d > TimeSpan.Zero));
+        vibration.Received(1).Vibrate(VibrationPattern.WalkAutoStopped);
         notifications.Received(1).TryNotify(expectedMessage, Arg.Any<int>());
         VerifyNoAlert();
     }
@@ -3444,7 +3444,7 @@ public class MainViewModelTests
 
         _tracking.RaiseAutoStopped(walk);
 
-        vibration.Received(1).Vibrate(Arg.Is<TimeSpan>(d => d > TimeSpan.Zero));
+        vibration.Received(1).Vibrate(VibrationPattern.WalkAutoStopped);
         notifications.Received(1).TryNotify(expectedMessage, Arg.Any<int>());
         VerifyAlert(expectedMessage);
     }
@@ -3457,7 +3457,7 @@ public class MainViewModelTests
         var expectedMessage = WalkMessages.AutoStopped(walk, TrackingStatusFormatter.DisplayUnit);
         var notifications = Substitute.For<IUserNotificationService>();
         var vibration = Substitute.For<IVibrationService>();
-        vibration.When(v => v.Vibrate(Arg.Any<TimeSpan>())).Do(_ => throw new InvalidOperationException("no motor"));
+        vibration.When(v => v.Vibrate(Arg.Any<VibrationPattern>())).Do(_ => throw new InvalidOperationException("no motor"));
         notifications.TryNotify(expectedMessage, Arg.Any<int>()).Returns(true);
         using var vm = new MainViewModel(
             _tracking, _permissions, _dialogs, _map, _ticker, _saved,
@@ -3485,7 +3485,7 @@ public class MainViewModelTests
 
         _tracking.RaiseAutoStopped(walk);
 
-        vibration.Received(1).Vibrate(Arg.Is<TimeSpan>(d => d > TimeSpan.Zero));
+        vibration.Received(1).Vibrate(VibrationPattern.WalkAutoStopped);
         VerifyAlert(expectedMessage);
     }
 }

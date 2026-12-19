@@ -19,4 +19,8 @@ public sealed class NoOpBackgroundTrackingService : IBackgroundTrackingService
     public void Stop()
     {
     }
+
+    public void StopAfter(TimeSpan delay)
+    {
+    }
 }
