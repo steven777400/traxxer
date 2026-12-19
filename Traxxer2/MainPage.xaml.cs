@@ -37,10 +37,33 @@ namespace Traxxer2
                     cardView.Touch += OnMapPointCardTouch;
                 }
             };
-            
+
+            // Hiding walkNameEntry after a hardware-keyboard rename (or starting outside touch mode) leaves focus on
+            // Shell's full-screen ViewPager2 RecyclerView, whose default focus highlight tints the whole app.
+            Loaded += (_, _) => DisableShellAncestorFocusHighlight();
         }
 
-        
+        void DisableShellAncestorFocusHighlight()
+        {
+            if (Handler?.PlatformView is not Android.Views.View pageView)
+                return;
+
+            Android.Views.View? focusedAncestor = null;
+            for (var parent = pageView.Parent; parent is Android.Views.View ancestor; parent = ancestor.Parent)
+            {
+                ancestor.DefaultFocusHighlightEnabled = false;
+                if (ancestor.IsFocused)
+                    focusedAncestor = ancestor;
+            }
+
+            if (focusedAncestor is not null)
+            {
+                focusedAncestor.ClearFocus();
+                focusedAncestor.Invalidate();
+            }
+        }
+
+
         static void OnMapPointCardTouch(object? sender, Android.Views.View.TouchEventArgs e) => e.Handled = true;
         
 
