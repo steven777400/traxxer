@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.Maui.ApplicationModel;
 using Microsoft.Maui.Networking;
+using Microsoft.Maui.Storage;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using Traxxer2.Core.Abstractions;
@@ -265,13 +267,20 @@ public class AppUpdateServiceTests
         Assert.AreEqual(release, service.AvailableUpdate);
         Assert.AreEqual(1, changedCount);
 
-        // A fresh service instance (next app launch within the throttle window) immediately knows about the update.
+        // A fresh service instance (next app launch within the throttle window) loads the cached update without hitting
+        // the network.
         var restarted = CreateService();
+        var restartedChangedCount = 0;
+        restarted.AvailableUpdateChanged += (_, _) => restartedChangedCount++;
+
+        Assert.IsFalse(await restarted.CheckForUpdateAsync());
         Assert.AreEqual(release, restarted.AvailableUpdate);
+        Assert.AreEqual(1, restartedChangedCount);
+        await _client.Received(1).GetLatestReleaseAsync(Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
-    public async Task Constructor_CachedReleaseNowInstalled_HidesAvailableUpdate()
+    public async Task CheckForUpdateAsync_CachedReleaseNowInstalled_HidesAvailableUpdate()
     {
         var release = new LatestRelease("v2026.12.12", new Version(2026, 12, 12, 0), ReleasePageV12);
         _client.GetLatestReleaseAsync(Arg.Any<CancellationToken>()).Returns(release);
@@ -283,17 +292,181 @@ public class AppUpdateServiceTests
         // After installing 2026.12.12, the cached v2026.12.12 release is no longer newer.
         _appInfo.VersionString.Returns("2026.12.12");
         var upgraded = CreateService();
+        await upgraded.CheckForUpdateAsync();
         Assert.IsNull(upgraded.AvailableUpdate);
     }
 
     [TestMethod]
-    public void Constructor_UntrustedCachedReleaseUrl_IsIgnored()
+    public async Task CheckForUpdateAsync_UntrustedCachedReleaseUrl_IsIgnored()
     {
         _preferences.Set(AppUpdateService.LatestTagKey, "v2026.12.12");
         _preferences.Set(AppUpdateService.LatestUrlKey, "https://evil.example/steven777400/traxxer/releases/tag/v2026.12.12");
 
         var service = CreateService();
+        await service.CheckForUpdateAsync();
 
         Assert.IsNull(service.AvailableUpdate);
+    }
+
+    [TestMethod]
+    public void Constructor_DoesNotAccessPreferences()
+    {
+        var trackingPreferences = new TrackingPreferences(_preferences);
+
+        var service = new AppUpdateService(
+            _client,
+            _appInfo,
+            _connectivity,
+            trackingPreferences,
+            _dialogs,
+            _launcher,
+            _time,
+            _options);
+
+        Assert.IsNull(service.AvailableUpdate);
+        Assert.IsEmpty(trackingPreferences.Accesses);
+    }
+
+    [TestMethod]
+    public void CheckForUpdateAsync_AccessesPreferencesOffCallingThreadAndRaisesCallbacksOnCallerContext()
+    {
+        var release = new LatestRelease("v2026.12.12", new Version(2026, 12, 12, 0), ReleasePageV12);
+        _client.GetLatestReleaseAsync(Arg.Any<CancellationToken>()).Returns(release);
+
+        var trackingPreferences = new TrackingPreferences(_preferences);
+        int uiThreadId = -1;
+        int? eventThreadId = null;
+        int? dialogThreadId = null;
+        int? launcherThreadId = null;
+
+        _dialogs.ShowConfirmationAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>())
+            .Returns(_ =>
+            {
+                dialogThreadId = Environment.CurrentManagedThreadId;
+                return Task.FromResult(true);
+            });
+        _launcher.TryOpenAsync(ReleasePageV12)
+            .Returns(_ =>
+            {
+                launcherThreadId = Environment.CurrentManagedThreadId;
+                return Task.FromResult(true);
+            });
+
+        var prompted = RunOnSingleThreadContext(() =>
+        {
+            uiThreadId = Environment.CurrentManagedThreadId;
+            var service = new AppUpdateService(
+                _client,
+                _appInfo,
+                _connectivity,
+                trackingPreferences,
+                _dialogs,
+                _launcher,
+                _time,
+                _options);
+            service.AvailableUpdateChanged += (_, _) => eventThreadId = Environment.CurrentManagedThreadId;
+            return service.CheckForUpdateAsync();
+        });
+
+        Assert.IsTrue(prompted);
+        Assert.IsNotEmpty(trackingPreferences.Accesses);
+        foreach (var access in trackingPreferences.Accesses)
+        {
+            Assert.IsTrue(access.IsThreadPoolThread, "IPreferences must be accessed on a thread-pool thread.");
+            Assert.AreNotEqual(uiThreadId, access.ThreadId, "IPreferences must not be accessed on the UI thread.");
+        }
+
+        Assert.AreEqual(uiThreadId, eventThreadId);
+        Assert.AreEqual(uiThreadId, dialogThreadId);
+        Assert.AreEqual(uiThreadId, launcherThreadId);
+    }
+
+    static T RunOnSingleThreadContext<T>(Func<Task<T>> action)
+    {
+        Exception? failure = null;
+        T result = default!;
+
+        var thread = new Thread(() =>
+        {
+            using var context = new SingleThreadSynchronizationContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            try
+            {
+                var task = action();
+                task.ContinueWith(_ => context.Complete(), TaskScheduler.Default);
+                context.RunPump();
+                result = task.GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(null);
+            }
+        });
+
+        thread.Start();
+        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(10)), "Timed out waiting for single-thread pump.");
+
+        if (failure is not null)
+            throw failure;
+
+        return result;
+    }
+
+    sealed class SingleThreadSynchronizationContext : SynchronizationContext, IDisposable
+    {
+        readonly BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = [];
+
+        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+
+        public void Complete() => _queue.CompleteAdding();
+
+        public void RunPump()
+        {
+            foreach (var (callback, state) in _queue.GetConsumingEnumerable())
+                callback(state);
+        }
+
+        public void Dispose() => _queue.Dispose();
+    }
+
+    sealed class TrackingPreferences(IPreferences inner) : IPreferences
+    {
+        public ConcurrentQueue<(int ThreadId, bool IsThreadPoolThread)> Accesses { get; } = new();
+
+        void Record() => Accesses.Enqueue((Environment.CurrentManagedThreadId, Thread.CurrentThread.IsThreadPoolThread));
+
+        public bool ContainsKey(string key, string? sharedName = null)
+        {
+            Record();
+            return inner.ContainsKey(key, sharedName);
+        }
+
+        public void Remove(string key, string? sharedName = null)
+        {
+            Record();
+            inner.Remove(key, sharedName);
+        }
+
+        public void Clear(string? sharedName = null)
+        {
+            Record();
+            inner.Clear(sharedName);
+        }
+
+        public void Set<T>(string key, T value, string? sharedName = null)
+        {
+            Record();
+            inner.Set(key, value, sharedName);
+        }
+
+        public T Get<T>(string key, T defaultValue, string? sharedName = null)
+        {
+            Record();
+            return inner.Get(key, defaultValue, sharedName);
+        }
     }
 }

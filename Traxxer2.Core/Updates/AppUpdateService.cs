@@ -68,8 +68,6 @@ public sealed class AppUpdateService : IAppUpdateService
         _launcher = launcher;
         _time = time;
         _options = options;
-
-        _availableUpdate = LoadCachedUpdate();
     }
 
     public async Task<bool> CheckForUpdateAsync(CancellationToken cancellationToken = default)
@@ -83,7 +81,15 @@ public sealed class AppUpdateService : IAppUpdateService
                 return false;
 
             var now = _time.GetUtcNow();
-            if (IsWithinCheckInterval(now))
+
+            // Preferences touches Android SharedPreferences on disk; keep every IPreferences call off the UI thread.
+            var (cachedUpdate, isWithinCheckInterval) = await Task.Run(
+                () => (LoadCachedUpdate(currentVersion), IsWithinCheckInterval(now)),
+                cancellationToken);
+
+            SetAvailableUpdate(cachedUpdate);
+
+            if (isWithinCheckInterval)
                 return false;
 
             if (_connectivity.NetworkAccess != NetworkAccess.Internet)
@@ -93,23 +99,30 @@ public sealed class AppUpdateService : IAppUpdateService
             if (latest is null)
                 return false;
 
-            _preferences.Set(LastCheckedUtcTicksKey, _time.GetUtcNow().UtcTicks);
-            _preferences.Set(LatestTagKey, latest.Tag);
-            _preferences.Set(LatestUrlKey, latest.ReleasePageUri.AbsoluteUri);
-
             var isNewer = latest.Version > currentVersion;
+            var shouldPrompt = await Task.Run(() =>
+            {
+                _preferences.Set(LastCheckedUtcTicksKey, _time.GetUtcNow().UtcTicks);
+                _preferences.Set(LatestTagKey, latest.Tag);
+                _preferences.Set(LatestUrlKey, latest.ReleasePageUri.AbsoluteUri);
+
+                if (!isNewer)
+                    return false;
+
+                var promptedTag = _preferences.Get(PromptedTagKey, string.Empty);
+                if (string.Equals(promptedTag, latest.Tag, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                // Record before showing the dialog so tapping "View release" (or closing the app mid-prompt) never
+                // re-prompts for the same immutable tag.
+                _preferences.Set(PromptedTagKey, latest.Tag);
+                return true;
+            });
+
             SetAvailableUpdate(isNewer ? latest : null);
 
-            if (!isNewer)
+            if (!shouldPrompt)
                 return false;
-
-            var promptedTag = _preferences.Get(PromptedTagKey, string.Empty);
-            if (string.Equals(promptedTag, latest.Tag, StringComparison.OrdinalIgnoreCase))
-                return false;
-
-            // Record before showing the dialog so tapping "View release" (or closing the app mid-prompt) never
-            // re-prompts for the same immutable tag.
-            _preferences.Set(PromptedTagKey, latest.Tag);
 
             var message = UpdateMessages.UpdateAvailable(latest.Tag, _appInfo.VersionString);
             var openReleasePage = await _dialogs.ShowConfirmationAsync(
@@ -142,11 +155,8 @@ public sealed class AppUpdateService : IAppUpdateService
         return now >= lastChecked && now - lastChecked < _options.CheckInterval;
     }
 
-    LatestRelease? LoadCachedUpdate()
+    LatestRelease? LoadCachedUpdate(Version currentVersion)
     {
-        if (!ReleaseTagParser.TryParseVersion(_appInfo.VersionString, out var currentVersion))
-            return null;
-
         var cachedUrl = _preferences.Get(LatestUrlKey, string.Empty);
         if (!Uri.TryCreate(cachedUrl, UriKind.Absolute, out var uri))
             return null;
