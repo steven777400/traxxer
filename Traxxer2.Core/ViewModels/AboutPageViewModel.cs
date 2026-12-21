@@ -29,9 +29,13 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsUpdateAvailable))]
+    [NotifyPropertyChangedFor(nameof(IsUpToDate))]
     [NotifyPropertyChangedFor(nameof(UpdateFlagText))]
     [NotifyPropertyChangedFor(nameof(UpdateLinkText))]
+    [NotifyPropertyChangedFor(nameof(UpToDateText))]
     LatestRelease? _availableUpdate;
+
+    AppUpdateStatus _updateStatus;
 
     public AboutPageViewModel(
         INavigationService navigation,
@@ -56,6 +60,7 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
         if (_updates is not null)
         {
             _availableUpdate = _updates.AvailableUpdate;
+            _updateStatus = _updates.Status;
             _updates.AvailableUpdateChanged += OnAvailableUpdateChanged;
         }
     }
@@ -66,8 +71,25 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
     /// <summary>Formatted version string, for example "Version 2026.12.11 (build 1021742)".</summary>
     public string VersionText { get; }
 
+    /// <summary>Outcome of the latest update check.</summary>
+    public AppUpdateStatus UpdateStatus
+    {
+        get => _updateStatus;
+        private set
+        {
+            if (SetProperty(ref _updateStatus, value))
+            {
+                OnPropertyChanged(nameof(IsUpToDate));
+                OnPropertyChanged(nameof(UpToDateText));
+            }
+        }
+    }
+
     /// <summary>True when a newer GitHub release is known to be available.</summary>
     public bool IsUpdateAvailable => AvailableUpdate is not null;
+
+    /// <summary>True when the latest check confirmed the installed version is current or newer.</summary>
+    public bool IsUpToDate => AvailableUpdate is null && UpdateStatus == AppUpdateStatus.UpToDate;
 
     /// <summary>Short banner text naming the newer release tag, or empty when up to date.</summary>
     public string UpdateFlagText => AvailableUpdate is { } update
@@ -77,6 +99,11 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
     /// <summary>Link text for opening the newer GitHub release page, or empty when up to date.</summary>
     public string UpdateLinkText => AvailableUpdate is not null
         ? UpdateMessages.AboutLinkText
+        : string.Empty;
+
+    /// <summary>Short banner text shown when the installed version is confirmed up to date, or empty otherwise.</summary>
+    public string UpToDateText => IsUpToDate
+        ? UpdateMessages.AboutUpToDateText
         : string.Empty;
 
     /// <summary>Brief summary of what the app does.</summary>
@@ -133,8 +160,11 @@ public sealed partial class AboutPageViewModel : ObservableObject, IDisposable
         ? OpenUriAsync(update.ReleasePageUri, update.ReleasePageUri.AbsoluteUri)
         : Task.CompletedTask;
 
-    void OnAvailableUpdateChanged(object? sender, EventArgs e) =>
+    void OnAvailableUpdateChanged(object? sender, EventArgs e)
+    {
         AvailableUpdate = _updates?.AvailableUpdate;
+        UpdateStatus = _updates?.Status ?? AppUpdateStatus.Unknown;
+    }
 
     public void Dispose()
     {

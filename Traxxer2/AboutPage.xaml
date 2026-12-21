@@ -86,6 +86,28 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <Border IsVisible="{Binding IsUpToDate}"
+                        Padding="14,12"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light=#2E7D32, Dark=#66BB6A}"
+                        StrokeShape="RoundRectangle 10"
+                        BackgroundColor="{AppThemeBinding Light=#E8F5E9, Dark=#1B2E1E}">
+                    <Grid ColumnDefinitions="Auto,*"
+                          ColumnSpacing="10">
+                        <Image Grid.Column="0"
+                               Source="{AppThemeBinding Light=check_circle, Dark=check_circle_dark}"
+                               WidthRequest="20"
+                               HeightRequest="20"
+                               VerticalOptions="Center"
+                               AutomationProperties.IsInAccessibleTree="False" />
+                        <Label Grid.Column="1"
+                               Text="{Binding UpToDateText}"
+                               FontSize="14"
+                               FontAttributes="Bold"
+                               VerticalOptions="Center" />
+                    </Grid>
+                </Border>
+
                 <Label Text="{Binding Description}"
                        FontSize="15"
                        LineHeight="1.35" />

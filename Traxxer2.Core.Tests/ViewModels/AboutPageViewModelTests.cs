@@ -170,8 +170,10 @@ public class AboutPageViewModelTests
     public async Task UpdateFlag_WhenNoUpdateAvailable_IsHiddenAndCommandDoesNothing()
     {
         Assert.IsFalse(_vm.IsUpdateAvailable);
+        Assert.IsFalse(_vm.IsUpToDate);
         Assert.AreEqual(string.Empty, _vm.UpdateFlagText);
         Assert.AreEqual(string.Empty, _vm.UpdateLinkText);
+        Assert.AreEqual(string.Empty, _vm.UpToDateText);
 
         await _vm.OpenUpdateReleaseCommand.ExecuteAsync(null);
 
@@ -184,13 +186,16 @@ public class AboutPageViewModelTests
         var releaseUri = new Uri("https://github.com/steven777400/traxxer/releases/tag/v2026.12.12");
         var release = new LatestRelease("v2026.12.12", new Version(2026, 12, 12, 0), releaseUri);
         var updates = Substitute.For<IAppUpdateService>();
+        updates.Status.Returns(AppUpdateStatus.UpdateAvailable);
         updates.AvailableUpdate.Returns(release);
 
         using var vm = new AboutPageViewModel(_navigation, _appInfo, _launcher, _dialogs, updates);
 
         Assert.IsTrue(vm.IsUpdateAvailable);
+        Assert.IsFalse(vm.IsUpToDate);
         Assert.AreEqual(UpdateMessages.AboutFlagText("v2026.12.12"), vm.UpdateFlagText);
         Assert.AreEqual(UpdateMessages.AboutLinkText, vm.UpdateLinkText);
+        Assert.AreEqual(string.Empty, vm.UpToDateText);
 
         await vm.OpenUpdateReleaseCommand.ExecuteAsync(null);
 
@@ -199,11 +204,66 @@ public class AboutPageViewModelTests
     }
 
     [TestMethod]
+    public void UpdateStatus_WhenUpToDateAtConstruction_ShowsUpToDateAndHidesUpdateFlag()
+    {
+        var updates = Substitute.For<IAppUpdateService>();
+        updates.Status.Returns(AppUpdateStatus.UpToDate);
+        updates.AvailableUpdate.Returns((LatestRelease?)null);
+
+        using var vm = new AboutPageViewModel(_navigation, _appInfo, _launcher, _dialogs, updates);
+
+        Assert.IsFalse(vm.IsUpdateAvailable);
+        Assert.IsTrue(vm.IsUpToDate);
+        Assert.AreEqual(UpdateMessages.AboutUpToDateText, vm.UpToDateText);
+        Assert.AreEqual(string.Empty, vm.UpdateFlagText);
+        Assert.AreEqual(string.Empty, vm.UpdateLinkText);
+    }
+
+    [TestMethod]
+    public void UpdateStatus_WhenUnknownAtConstruction_HidesBothBanners()
+    {
+        var updates = Substitute.For<IAppUpdateService>();
+        updates.Status.Returns(AppUpdateStatus.Unknown);
+        updates.AvailableUpdate.Returns((LatestRelease?)null);
+
+        using var vm = new AboutPageViewModel(_navigation, _appInfo, _launcher, _dialogs, updates);
+
+        Assert.IsFalse(vm.IsUpdateAvailable);
+        Assert.IsFalse(vm.IsUpToDate);
+        Assert.AreEqual(string.Empty, vm.UpToDateText);
+    }
+
+    [TestMethod]
+    public void UpdateStatus_WhenStatusChangesToUpToDate_UpdatesBoundProperties()
+    {
+        var updates = Substitute.For<IAppUpdateService>();
+        updates.Status.Returns(AppUpdateStatus.Unknown);
+        updates.AvailableUpdate.Returns((LatestRelease?)null);
+
+        using var vm = new AboutPageViewModel(_navigation, _appInfo, _launcher, _dialogs, updates);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        Assert.IsFalse(vm.IsUpToDate);
+        Assert.IsFalse(vm.IsUpdateAvailable);
+
+        updates.Status.Returns(AppUpdateStatus.UpToDate);
+        updates.AvailableUpdateChanged += Raise.Event();
+
+        Assert.IsTrue(vm.IsUpToDate);
+        Assert.IsFalse(vm.IsUpdateAvailable);
+        Assert.AreEqual(UpdateMessages.AboutUpToDateText, vm.UpToDateText);
+        CollectionAssert.Contains(changed, nameof(AboutPageViewModel.IsUpToDate));
+        CollectionAssert.Contains(changed, nameof(AboutPageViewModel.UpToDateText));
+    }
+
+    [TestMethod]
     public void UpdateFlag_WhenAvailableUpdateChanges_UpdatesBoundProperties()
     {
         var releaseUri = new Uri("https://github.com/steven777400/traxxer/releases/tag/v2026.12.13");
         var release = new LatestRelease("v2026.12.13", new Version(2026, 12, 13, 0), releaseUri);
         var updates = Substitute.For<IAppUpdateService>();
+        updates.Status.Returns(AppUpdateStatus.Unknown);
         updates.AvailableUpdate.Returns((LatestRelease?)null);
 
         using var vm = new AboutPageViewModel(_navigation, _appInfo, _launcher, _dialogs, updates);
@@ -211,11 +271,14 @@ public class AboutPageViewModelTests
         vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
         Assert.IsFalse(vm.IsUpdateAvailable);
+        Assert.IsFalse(vm.IsUpToDate);
 
+        updates.Status.Returns(AppUpdateStatus.UpdateAvailable);
         updates.AvailableUpdate.Returns(release);
         updates.AvailableUpdateChanged += Raise.Event();
 
         Assert.IsTrue(vm.IsUpdateAvailable);
+        Assert.IsFalse(vm.IsUpToDate);
         Assert.AreEqual(UpdateMessages.AboutFlagText("v2026.12.13"), vm.UpdateFlagText);
         Assert.AreEqual(UpdateMessages.AboutLinkText, vm.UpdateLinkText);
         CollectionAssert.Contains(changed, nameof(AboutPageViewModel.IsUpdateAvailable));
@@ -229,6 +292,7 @@ public class AboutPageViewModelTests
         var releaseUri = new Uri("https://github.com/steven777400/traxxer/releases/tag/v2026.12.12");
         var release = new LatestRelease("v2026.12.12", new Version(2026, 12, 12, 0), releaseUri);
         var updates = Substitute.For<IAppUpdateService>();
+        updates.Status.Returns(AppUpdateStatus.UpdateAvailable);
         updates.AvailableUpdate.Returns(release);
         _launcher.TryOpenAsync(releaseUri).Returns(false);
 
@@ -246,14 +310,17 @@ public class AboutPageViewModelTests
         var releaseUri = new Uri("https://github.com/steven777400/traxxer/releases/tag/v2026.12.14");
         var release = new LatestRelease("v2026.12.14", new Version(2026, 12, 14, 0), releaseUri);
         var updates = Substitute.For<IAppUpdateService>();
+        updates.Status.Returns(AppUpdateStatus.Unknown);
         updates.AvailableUpdate.Returns((LatestRelease?)null);
 
         var vm = new AboutPageViewModel(_navigation, _appInfo, _launcher, _dialogs, updates);
         vm.Dispose();
 
+        updates.Status.Returns(AppUpdateStatus.UpdateAvailable);
         updates.AvailableUpdate.Returns(release);
         updates.AvailableUpdateChanged += Raise.Event();
 
         Assert.IsFalse(vm.IsUpdateAvailable);
+        Assert.IsFalse(vm.IsUpToDate);
     }
 }

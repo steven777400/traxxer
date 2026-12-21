@@ -6,6 +6,7 @@ public static class UpdateMessages
     public const string OpenReleasePageAction = "View release";
     public const string DismissAction = "Later";
     public const string AboutLinkText = "View release on GitHub";
+    public const string AboutUpToDateText = "Up to date";
 
     public static string AboutFlagText(string releaseTag)
     {

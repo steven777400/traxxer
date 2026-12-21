@@ -35,7 +35,10 @@ public sealed class AppUpdateService : IAppUpdateService
     readonly AppUpdateOptions _options;
 
     int _isChecking;
+    AppUpdateStatus _status;
     LatestRelease? _availableUpdate;
+
+    public AppUpdateStatus Status => _status;
 
     public LatestRelease? AvailableUpdate => _availableUpdate;
 
@@ -83,11 +86,16 @@ public sealed class AppUpdateService : IAppUpdateService
             var now = _time.GetUtcNow();
 
             // Preferences touches Android SharedPreferences on disk; keep every IPreferences call off the UI thread.
-            var (cachedUpdate, isWithinCheckInterval) = await Task.Run(
-                () => (LoadCachedUpdate(currentVersion), IsWithinCheckInterval(now)),
+            var (cachedRelease, isWithinCheckInterval) = await Task.Run(
+                () => (LoadCachedRelease(), IsWithinCheckInterval(now)),
                 cancellationToken);
 
-            SetAvailableUpdate(cachedUpdate);
+            if (cachedRelease is not null && cachedRelease.Version > currentVersion)
+                SetUpdateState(AppUpdateStatus.UpdateAvailable, cachedRelease);
+            else if (isWithinCheckInterval && cachedRelease is not null)
+                SetUpdateState(AppUpdateStatus.UpToDate, null);
+            else
+                SetUpdateState(AppUpdateStatus.Unknown, null);
 
             if (isWithinCheckInterval)
                 return false;
@@ -119,7 +127,9 @@ public sealed class AppUpdateService : IAppUpdateService
                 return true;
             });
 
-            SetAvailableUpdate(isNewer ? latest : null);
+            SetUpdateState(
+                isNewer ? AppUpdateStatus.UpdateAvailable : AppUpdateStatus.UpToDate,
+                isNewer ? latest : null);
 
             if (!shouldPrompt)
                 return false;
@@ -155,7 +165,7 @@ public sealed class AppUpdateService : IAppUpdateService
         return now >= lastChecked && now - lastChecked < _options.CheckInterval;
     }
 
-    LatestRelease? LoadCachedUpdate(Version currentVersion)
+    LatestRelease? LoadCachedRelease()
     {
         var cachedUrl = _preferences.Get(LatestUrlKey, string.Empty);
         if (!Uri.TryCreate(cachedUrl, UriKind.Absolute, out var uri))
@@ -171,14 +181,15 @@ public sealed class AppUpdateService : IAppUpdateService
             return null;
         }
 
-        return release.Version > currentVersion ? release : null;
+        return release;
     }
 
-    void SetAvailableUpdate(LatestRelease? update)
+    void SetUpdateState(AppUpdateStatus status, LatestRelease? update)
     {
-        if (Equals(_availableUpdate, update))
+        if (_status == status && Equals(_availableUpdate, update))
             return;
 
+        _status = status;
         _availableUpdate = update;
         AvailableUpdateChanged?.Invoke(this, EventArgs.Empty);
     }
